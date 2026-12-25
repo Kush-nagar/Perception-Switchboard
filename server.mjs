@@ -1,5 +1,7 @@
 // Two servers, both on 127.0.0.1 only: the Studio for the operator, and the study for participants.
 // They have separate addresses because the Studio serves the library, and its manifest says which track is calm or tense.
+//   node server.mjs         both addresses
+//   node server.mjs study   the study alone, for when a participant sits at this computer
 import http from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
@@ -56,10 +58,15 @@ function serve(db,routes){
  server.on('close',()=>db.close());
  return server;
 }
+/** Opens the addresses and prints them. @param {string} file @param {{studyOnly?:boolean,port?:number,studyPort?:number,log?:(line:string)=>void}} [options] */
+export function start(file,{studyOnly=false,port=4173,studyPort=port+1,log=console.log}={}){
+ const study=createStudyApp(file),studio=studyOnly?null:createApp(file);
+ studio?.listen(port,'127.0.0.1',()=>log('Studio, for you only:    http://127.0.0.1:'+studio.address().port));
+ study.listen(studyPort,'127.0.0.1',()=>log('Study, for participants: http://127.0.0.1:'+study.address().port+'/study/'));
+ return [study,...(studio?[studio]:[])];
+}
 if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
- const dir=new URL('./data/',import.meta.url);
+ const dir=new URL('./data/',import.meta.url),port=Number(process.env.PORT||4173);
  mkdirSync(dir,{recursive:true});
- const port=Number(process.env.PORT||4173),studyPort=Number(process.env.STUDY_PORT||port+1),file=fileURLToPath(new URL('sessions.db',dir));
- createApp(file).listen(port,'127.0.0.1',()=>console.log('Studio, for you only:    http://127.0.0.1:'+port));
- createStudyApp(file).listen(studyPort,'127.0.0.1',()=>console.log('Study, for participants: http://127.0.0.1:'+studyPort+'/study/'));
+ start(fileURLToPath(new URL('sessions.db',dir)),{studyOnly:process.argv[2]==='study',port,studyPort:Number(process.env.STUDY_PORT||port+1)});
 }

@@ -16,7 +16,7 @@ node server.mjs
 
 Open [the studio](http://127.0.0.1:4173). Stop with Ctrl+C. Set PORT to choose another local port.
 
-The command also opens a second address for people who take part in a study, [http://127.0.0.1:4174/study/](http://127.0.0.1:4174/study/) (one port higher, or STUDY_PORT). It serves only the study. Never show participants the studio address: it can reveal which soundtrack is which.
+The command also opens a second address for people who take part in a study, [http://127.0.0.1:4174/study/](http://127.0.0.1:4174/study/) (one port higher, or STUDY_PORT). It serves only the study. Never show participants the studio address: it can reveal which soundtrack is which. When someone takes part on this computer, start with `node server.mjs study` instead. Then the studio is not running at all.
 
 For the portable edition run `npm ci`, then `npm run build`, and open `Perception-Switchboard.html` in a modern desktop browser. The portable edition uses browser storage and omits the model service. Storage can vary by file location and browser. Export before moving the file.
 

@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {mkdirSync,mkdtempSync,readFileSync,readdirSync,writeFileSync,rmSync} from 'node:fs';
 import {once} from 'node:events';
 import {crc32,deflateSync} from 'node:zlib';
-import {createApp,createStudyApp} from '../server.mjs';
+import {createApp,createStudyApp,start} from '../server.mjs';
 import {createSessions} from '../server/study/sessions.mjs';
 import {openStudyStore} from '../server/study/store.mjs';
 import {buildLightSound} from '../server/study/design.mjs';
@@ -371,4 +371,18 @@ test('the participant address serves the study and nothing else, and the Studio 
  for(const path of ['/study/','/study/index.html','/study/study.mjs'])assert.equal((await ask(ports[1],'GET',path)).status,404,path);
  for(const action of ['claim','next','answer','withdraw'])assert.equal((await ask(ports[1],'POST','/api/study/'+action,JSON.stringify({study:id}))).status,404);
  assert.equal((await ask(ports[1],'GET','/library/tracks/manifest.json')).status,200);
+});
+
+test('both addresses are printed at start, and the study can start without the Studio',async t=>{
+ const {apps,db}=await setup(t);
+ for(const studyOnly of [false,true]){
+  const lines=[],servers=start(db,{studyOnly,port:0,studyPort:0,log:x=>lines.push(x)});
+  apps.push(...servers);
+  await Promise.all(servers.map(s=>once(s,'listening')));
+  const [study,studio]=servers.map(s=>'http://127.0.0.1:'+s.address().port);
+  assert.deepEqual(lines.sort(),[...(studyOnly?[]:['Studio, for you only:    '+studio]),'Study, for participants: '+study+'/study/']);
+  assert.equal(studio===undefined,studyOnly);
+  assert.equal((await fetch(study+'/study/')).status,200);
+  assert.equal((await fetch(study+'/library/tracks/manifest.json')).status,404);
+ }
 });
