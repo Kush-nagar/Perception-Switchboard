@@ -87,7 +87,8 @@ export function createPanel(viewers,{heldOut=heldOutViewer,cards=()=>readCards()
     const points=round(Math.abs(a.mean-b.mean));
     return {between:[a.viewer,b.viewer],points,distance:distance(a.dist,b.dist),...beyondNoise(points,a.noise_sd,repeats,b.noise_sd,repeats)};
    }));
-   const dist=average(viewers.map(v=>v.dist));
+   // One vote per maker, however many of its models are in.
+   const dist=average(Object.values(Object.groupBy(viewers,v=>v.maker)).map(own=>average(own.map(v=>v.dist))));
    return {stimulus:stimulus.id,question,viewers,combined:{dist,...spread(dist)},note,
     disagreement:{points:Math.max(...pairs.map(p=>p.points)),distance:Math.max(...pairs.map(p=>p.distance)),pairs}};
   }

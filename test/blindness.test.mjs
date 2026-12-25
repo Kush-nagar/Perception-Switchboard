@@ -26,12 +26,12 @@ function provider(reply,more={}){
  const request=async(url,init)=>{
   const gemini=url.includes('googleapis'),body=JSON.parse(init.body);
   const parts=gemini?body.contents[0].parts.filter(p=>p.inlineData).map(p=>Buffer.from(p.inlineData.data,'base64'))
-   :[Buffer.from(body.messages[0].content[1].image_url.url.split(',')[1],'base64')];
-  const name=gemini?'gemini':url.includes('groq')?'groq':'openrouter';
+   :[Buffer.from(body.messages[0].images?.[0]??body.messages[0].content[1].image_url.url.split(',')[1],'base64')];
+  const name=gemini?'gemini':url.includes('groq')?'groq':url.includes('11434')?'ollama':'openrouter';
   calls.push(name);
   const text=reply({name,image:parts[0],audio:parts[1]??null,n:calls.length});
   return Response.json(gemini?{candidates:[{content:{parts:[{text}]}}],modelVersion:config.gemini.model}
-   :{model:config[name].model,choices:[{message:{content:text}}],usage:{cost:0}});
+   :{model:config[name].model,message:{content:text},choices:[{message:{content:text}}],usage:{cost:0}});
  };
  const roomy=Object.fromEntries(Object.entries(config).map(([k,v])=>[k,{...v,per_minute:1000}]));
  const load=(/** @type {any} */options={})=>loadViewers({config:roomy,env:keys,request:/** @type {any} */(request),store,...more,...options});
@@ -103,6 +103,10 @@ test('sound: a shift is only called real when it is larger than the viewer\'s ow
   assert.equal(sound.status,'recorded');assert.equal(c.status,'passed');
   assert.equal(sound.shifts.length,6);assert.equal(sound.shifts.filter(s=>s.beyond_noise).length,wanted);
  }
+ const {load}=provider(s=>s.audio?'no idea':looks()(s),{config:{gemini:{...config.gemini,per_day:100,per_minute:1000}}});
+ const {card:deaf}=await run(load().gemini,{load,folder:folder(t)});
+ assert.equal(status(deaf,'sound'),'fail','no usable answer is not the same as ignoring the sound');
+ assert.match(deaf.probes.find(p=>p.id==='sound').finding,/0 of 0 measured .* 6 could not be measured/);
  assert.equal(noise([[1,3],[5]]),Math.sqrt(2));assert.equal(noise([[5]]),null);
  assert.equal(beyondNoise(9,null,1,.1,1).beyond_noise,null);
  assert.equal(beyondNoise(0,0,3,0,3).beyond_noise,false);
@@ -114,6 +118,9 @@ test('request inspection: every real adapter is clean, and a leak is caught',asy
   assert.deepEqual([r.requests,r.found],[3,[]],name);assert.equal(r.same_for_all_tracks,name!=='gemini',name);
  }
  assert.equal(calls.length,0,'nothing is sent');
+ const started=Date.now();
+ assert.equal((await inspect('groq',options=>load({config,...options}))).requests,3);
+ assert.ok(Date.now()-started<5000,'the real limit of 2 a minute is not waited out');
  const leak=text=>(/** @type {any} */{request})=>({groq:{ask:async({stimulus})=>{
   await request('https://example.test',{headers:{},body:JSON.stringify({text:text(stimulus)})}).catch(()=>{});throw Object.assign(Error('x'),{kind:'trouble'})}}});
  assert.deepEqual((await inspect('groq',leak(()=>'Make it Welcoming'))).found,['Welcoming']);
@@ -172,6 +179,8 @@ test('panel: single answers, the combined one and the disagreement',async()=>{
  for(const v of r.viewers)for(const x of v.results)assert.deepEqual(problems('viewer-result',x),[]);
  assert.equal(r.combined.mean,6);assert.equal(r.combined.dist[7],50);assert.equal(r.combined.dist[3],50);
  assert.equal(r.disagreement.points,4);assert.equal(r.disagreement.distance,4);assert.equal(r.disagreement.pairs[0].beyond_noise,true);
+ const three=await createPanel(load(),{cards:()=>['gemini','groq','ollama'].map(n=>card(id(n)))}).ask(call);
+ assert.equal(three.viewers.length,3);assert.equal(three.combined.mean,6,'two Qwen models share one vote');
  const noisy=()=>[card(id('gemini'),{noise_sd:2}),card(id('groq'),{noise_sd:2})];
  assert.equal((await createPanel(load(),{cards:noisy}).ask(call)).disagreement.pairs[0].beyond_noise,false);
  assert.equal(distance([50,0,0,0,0,0,0,0,0,50],[0,0,0,0,50,50,0,0,0,0]),4,'equal means can hide a difference');

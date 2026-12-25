@@ -40,8 +40,9 @@ export function steps(hears){
  */
 export async function inspect(name,load){
  const sent=[],store=openStore(':memory:');
+ let clock=0; // its own, so that a limit per minute is not waited out for nothing
  const env=Object.fromEntries(Object.values(adapters).filter(a=>a.key).map(a=>[a.key,'no-key']));
- const viewer=load({env,store,request:async(url,init)=>{sent.push({url,init});throw Error('caught')}})[name];
+ const viewer=load({env,store,now:()=>clock,sleep:async ms=>{clock+=ms},request:async(url,init)=>{sent.push({url,init});throw Error('caught')}})[name];
  const secret={scene:'planted-scene-name',file:'planted-file-name',goal:'planted-goal-name',reason:'planted-director-reason'};
  const image=writePng(blank(4,4),secret.file);
  // A WAV whose own title tag names the file.
@@ -118,7 +119,7 @@ export function judge(answers,inspection,hears){
   const shift=round(mean(m)-mean(silent));
   return {track,cue,ratings:m,shift,...beyondNoise(shift,sd,m.length,sd,silent.length)};
  });
- const wholeSound=answers.length>=steps(hears).length,clear=shifts.filter(s=>s.beyond_noise).length;
+ const wholeSound=answers.length>=steps(hears).length,measured=shifts.filter(s=>s.beyond_noise!==null),clear=measured.filter(s=>s.beyond_noise).length;
  const probes=[
   sees('blank','Blank warm rectangle','blank',false),
   sees('shuffled','Store photo, pixels shuffled','shuffled',false),
@@ -133,8 +134,10 @@ export function judge(answers,inspection,hears){
    :probe('request','Request inspection',inspection.requests===3&&!inspection.found.length?'pass':'fail',
     inspection.requests!==3?'no request to inspect':inspection.found.length?'the request holds: '+inspection.found.join(', '):'no goal, file name, track label or other score in the request',{found:inspection.found}),
   !hears?probe('sound','Silence against each track','none','this viewer is not sent sound')
-   :probe('sound','Silence against each track',wholeSound?'recorded':'open',
-    `${clear} of ${shifts.length} tracks moved the rating by more than the viewer's own noise`,{shifts})
+   // How far the rating moves has no pass mark. Giving no usable answer to any sound is not a rating.
+   :probe('sound','Silence against each track',!wholeSound?'open':measured.length?'recorded':'fail',
+    `${clear} of ${measured.length} measured tracks moved the rating by more than the viewer's own noise`+
+    (shifts.length>measured.length?`; ${shifts.length-measured.length} could not be measured`:''),{shifts})
  ];
  const has=s=>probes.some(p=>p.status===s);
  return {status:has('fail')?'failed':has('open')?'open':'passed',noise_sd:sd===null?null:Math.round(sd*1000)/1000,probes};
