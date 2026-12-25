@@ -1,11 +1,10 @@
 data/
 private/
 node_modules/
-# Files the app exports. Test fixtures with these names are fine.
+# Files the app exports hold participant ratings, so they stay ignored everywhere. Give fixtures other names.
 ratings*.csv
 sessions*.json
 director-run*.json
-!**/fixtures/**
 *.db*
 .env*
 Perception-Switchboard.html

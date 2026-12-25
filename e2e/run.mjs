@@ -125,6 +125,16 @@ try {
     return route.abort('blockedbyclient');
   });
 
+  // Count the locked rating buttons at the moment each clip starts, so a short clip cannot end first.
+  await context.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    const locked = (/** @type {any} */ (window).lockedAtPlay = []);
+    HTMLMediaElement.prototype.play = function () {
+      locked.push(document.querySelectorAll('#scale button:disabled').length);
+      return play.call(this);
+    };
+  });
+
   const attach = (p) => {
     p.on('console', (msg) => {
       if (msg.type() === 'error' || msg.type() === 'warning') {
@@ -247,9 +257,6 @@ try {
   for (let i = 0; i < 2; i++) {
     await page.locator('#step', { hasText: `SCENE ${i + 1} / 2` }).waitFor({ state: 'visible' });
     const buttons = page.locator('#scale button');
-    // One read for all buttons: the clip lasts only half a second.
-    const locked = await page.locator('#scale button:disabled').count();
-    assert.equal(locked, 10, `Trial ${i + 1}: rating buttons should start disabled`);
     await page.locator('#scale button:not([disabled])').first().waitFor({ state: 'visible', timeout: 5000 });
     for (let j = 0; j < 10; j++) {
       assert.equal(await buttons.nth(j).isEnabled(), true, `Trial ${i + 1} button ${j + 1} should enable after audio`);
@@ -257,6 +264,11 @@ try {
     await buttons.nth(soundRatings[i] - 1).click();
     await page.locator('#advance').click();
   }
+  assert.deepEqual(
+    await page.evaluate(() => /** @type {any} */ (window).lockedAtPlay),
+    [10, 10],
+    'All rating buttons should be locked when each clip starts'
+  );
   await page.locator('#thanks').waitFor({ state: 'visible' });
   await page.locator('#done').click();
   await page.locator('#study').waitFor({ state: 'hidden' });
