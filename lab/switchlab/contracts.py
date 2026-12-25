@@ -14,9 +14,18 @@ _registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for 
 _validators = {n: Draft202012Validator(s, registry=_registry) for n, s in SCHEMAS.items()}
 
 
+def _plain(value):
+    """JavaScript has one number type and writes 0.0 as 0, so whole floats become integers here."""
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_plain(v) for v in value]
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
 def canonical(value) -> str:
     """JSON with sorted keys and no spaces: the text that ids and hashes are made of."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return json.dumps(_plain(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def stimulus_id(stimulus: dict) -> str:

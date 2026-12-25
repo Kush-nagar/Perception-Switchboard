@@ -25,4 +25,6 @@ def test_rules_that_a_schema_cannot_express():
     assert "sum to 100" in problems("viewer-result", {**v, "dist": [0, 0, 5, 10, 20, 30, 20, 10, 4, 0]})[0]
     assert "does not follow" in problems("viewer-result", {**v, "mean": 7})[0]
     assert "id does not match" in problems("stimulus", {**s, "scene": "coast"})[0]
+    level = {k: float(x) for k, x in s["recipe"]["global"].items()}
+    assert problems("stimulus", {**s, "recipe": {**s["recipe"], "global": level}}) == [], "0.0 and 0 are one number"
     assert "unknown stimulus" in problems("study", {**y, "lists": [["0" * 64]]})[0]

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import {once} from 'node:events';
 import {createApp} from '../server.mjs';
 test('static folders serve listed files only, and unbuilt route groups answer 404',async t=>{
- const app=createApp(':memory:','');await new Promise(ok=>app.listen(0,'127.0.0.1',()=>ok()));
+ const app=createApp(':memory:','');app.listen(0,'127.0.0.1');await once(app,'listening');
  t.after(()=>app[Symbol.asyncDispose]());
  const port=app.address().port;
  // Raw requests: fetch would tidy up the ../ before sending.

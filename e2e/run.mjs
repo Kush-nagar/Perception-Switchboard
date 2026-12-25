@@ -333,13 +333,14 @@ try {
         const hashes = {};
         for (const [name, g] of Object.entries(grades))
           hashes[name] = [await hex(grade(src, g)), await hex(render(src, toRecipe(g)))];
-        return { hashes, sample: await hex(new Uint8Array(sample)) };
+        return { source: await hex(src), hashes, sample: await hex(new Uint8Array(sample)) };
       },
       { scene, grades: golden.grades }
     );
     for (const [name, [v1, v2]] of Object.entries(got.hashes)) assert.equal(v2, v1, `${scene} ${name}: version 2 differs`);
+    // The neutral grade changes nothing, so its golden hash is also the hash of the decoded photo.
     // Another browser version may decode or scale the photo differently. Then there is nothing to compare with.
-    if (got.hashes.neutral[0] !== want.full.neutral) {
+    if (got.source !== want.full.neutral) {
       console.log(`NOTE ${scene}: this browser decodes the photo differently, so the full-frame hashes were not compared`);
       continue;
     }
