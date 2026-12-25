@@ -200,7 +200,8 @@ def markdown(summary, made) -> str:
     known = s["recognized"]
     out += ["### Secondary: the same effects without recognized scenes", "",
             "This is not the main result. After all ratings, people were asked about each scene whether they recognized the place from a film, show or game. "
-            "This leaves out the trials they answered with yes. \"Not sure\" and missing answers stay in, and so does every person. "
+            "This leaves out the trials they answered with yes. \"Not sure\" and missing answers stay in. "
+            "A person or scene that then lacks a version an effect compares is not in the p-value for it, so the sample can shrink a little. "
             "Everything else in this report uses all scenes. "
             + ("Nobody answered the question, so this says nothing about recognition. " if known["missing"] == s["trials"] else "" if known["yes"] else "No scene was recognized, so it is the same. ")
             + ("" if summary["secondary_without_recognized"] else "Nothing is left to test. "), "", recognized_text(s), ""]
