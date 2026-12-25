@@ -39,6 +39,13 @@ def analyze(data: Data, n=DRAWS, seed=0) -> list[dict]:
     return rows
 
 
+def secondary(data: Data, n=DRAWS, seed=0) -> dict | None:
+    """The primary test once more, with people who failed the attention check left in. None if the rules keep them anyway."""
+    if data.with_failed is None:
+        return None
+    return next((r for r in analyze(data.with_failed, n, seed) if r["primary"]), None)
+
+
 def size(row) -> str:
     return f"{row['n_people']} people, {row['n_scenes']} scenes, {row['n_ratings']} ratings"
 
@@ -71,6 +78,7 @@ def open_export(o) -> Data:
         print("SIMULATED DATA. These are not real people.")
     s = data.sample
     print(f"{s['people']} people kept of {s['people_joined']} who joined, {s['scenes']} scenes, {s['trials']} trials.")
+    print(f"{s['attention_missing']} of them have no attention check result because of a technical error. They stay in.")
     for note in data.notes:
         print("Note: " + note)
     return data
@@ -78,7 +86,11 @@ def open_export(o) -> Data:
 
 def main(argv: list[str]) -> None:
     o = options("analyze", "Effects of light and sound on each question.").parse_args(argv)
-    for r in analyze(open_export(o), o.draws, o.seed):
+    data = open_export(o)
+    again = secondary(data, o.draws, o.seed)
+    for r in [*analyze(data, o.draws, o.seed), *([again] if again else [])]:
+        if r is again:
+            print(f"SECONDARY, not the main result: the same with the {data.sample['people_excluded']['failed the attention check']} people who failed the attention check left in:")
         print(f"{r['question']:9}{r['effect']:12}{r['estimate']:+.2f} points (95% {span(r['interval'])}), "
               f"p people {p_text(r['p_people'])}, scenes {p_text(r['p_scenes'])}, together {p_text(r['p_together'])}. "
-              f"{'PRIMARY. ' if r['primary'] else ''}{r['verdict']} ({size(r)})")
+              f"{'PRIMARY. ' if r['primary'] and r is not again else ''}{r['verdict']} ({size(r)})")

@@ -49,8 +49,9 @@ def ratings(rng, cell, person, scene, effect, noise, person_sd, scene_sd, level=
 
 
 def build(people=40, scenes=12, sound=0.8, light=1.0, interaction=0.0, bright_sound=0.0, bright_light=2.0, noise=1.7,
-          person_sd=0.7, scene_sd=0.5, dropouts=2, seed=1) -> tuple[dict, dict]:
-    """Returns (export, files). files maps a picture hash to its bytes."""
+          person_sd=0.7, scene_sd=0.5, dropouts=2, seed=1, failed=0, missing=0) -> tuple[dict, dict]:
+    """Returns (export, files). files maps a picture hash to its bytes. Of the people who finish, the last ones fail the attention check
+    and those before them have no result. Their ratings are made like everyone else's."""
     rng = np.random.default_rng(seed)
     study_id, stimuli, files, grid = f"sim-{seed}", [], {}, {}
     for i in range(scenes):
@@ -75,15 +76,19 @@ def build(people=40, scenes=12, sound=0.8, light=1.0, interaction=0.0, bright_so
         y = ratings(rng, cell, person, scene, effects[q], noise, person_sd, scene_sd, level=0, scene_level=0)[:, 0] + base[q][scene]
         answers[q] = np.clip(np.round(y), 1, 10).astype(int)
 
-    responses, participants = [], []
+    responses, participants, attention = [], [], []
     for p in range(total):
         code = f"sim-{seed}-{p + 1:04d}"
         done = scenes if p < people else int(rng.integers(1, scenes))
         participants.append({"code": code, "list": p % 4, "status": "complete" if p < people else "dropped", "answered": done, "questions": list(QUESTIONS)})
+        before = 1 + p % (scenes - 1)
+        if done > before:
+            outcome = "passed" if not people - failed - missing <= p < people else "failed" if p >= people - failed else "missing"
+            attention.append({"study": study_id, "participant": code, "position": before, "expected": 2, "answer": {"passed": 2, "failed": 7, "missing": None}[outcome], "outcome": outcome})
         for position, i in enumerate(rng.permutation(scenes)[:done]):
             row = p * scenes + int(i)
             responses.append({"study": study_id, "participant": code, "list": p % 4, "position": position, "stimulus": grid[int(i), int(cell[row])],
-                              "answers": {q: int(answers[q][row]) for q in QUESTIONS}, "audio_ok": True, "ms": int(rng.integers(5000, 15000))})
+                              "answers": {q: int(answers[q][row]) for q in QUESTIONS}, "audio_ok": True, "ms": int(rng.integers(16000, 45000))})
 
     predictions = []
     for name, v in VIEWERS.items():
@@ -102,7 +107,7 @@ def build(people=40, scenes=12, sound=0.8, light=1.0, interaction=0.0, bright_so
     planted = {"inviting": {"light": light, "sound": sound, "interaction": interaction}, "bright": {"light": bright_light, "sound": bright_sound, "interaction": 0},
                "noise": noise, "person_sd": person_sd, "scene_sd": scene_sd}
     return {"simulated": True, "planted": planted, "study": study, "places": -(-total // 4), "stimuli": stimuli,
-            "participants": participants, "responses": responses}, files
+            "participants": participants, "responses": responses, "attention": attention}, files
 
 
 def _prediction(name, v, stimulus, question, mean, repeat):
@@ -135,11 +140,15 @@ def main(argv: list[str]) -> None:
                               ("person-sd", 0.7, "how much each effect differs between people"), ("scene-sd", 0.5, "how much each effect differs between scenes")):
         p.add_argument(f"--{name}", type=float, default=value, help=f"{text} (default {value})")
     p.add_argument("--dropouts", type=int, default=2)
+    p.add_argument("--failed", type=int, default=0, help="how many of those who finish fail the attention check")
+    p.add_argument("--missing", type=int, default=0, help="how many of those who finish have no attention check result")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--out", default="data/simulated")
     o = vars(p.parse_args(argv))
     out = o.pop("out")
     if o["scenes"] < 4 or o["scenes"] % 4 or o["people"] < 1 or o["dropouts"] < 0 or o["seed"] < 0 or min(o["noise"], o["person_sd"], o["scene_sd"]) < 0:
         p.error("scenes must be a multiple of 4, people at least 1, and the other numbers not negative")
+    if min(o["failed"], o["missing"]) < 0 or o["failed"] + o["missing"] > o["people"]:
+        p.error("failed and missing can't be more than the people who finish")
     path = write(out, *build(**o))
     print(f"SIMULATED data: {o['people']} made-up people who finished and {o['dropouts']} who did not. Wrote {path}")
