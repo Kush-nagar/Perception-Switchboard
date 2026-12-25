@@ -1,0 +1,264 @@
+﻿import http from 'node:http';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {once} from 'node:events';
+import {crc32,deflateSync} from 'node:zlib';
+import {createApp} from '../server.mjs';
+import {createSessions} from '../server/study/sessions.mjs';
+import {openStudyStore} from '../server/study/store.mjs';
+import {buildLightSound} from '../server/study/design.mjs';
+import {createStudyEngine,csv} from '../server/study/engine.mjs';
+import {decode,encode} from '../server/study/png.mjs';
+import {main} from '../tools/study.mjs';
+import {sha256,problems} from '../contracts/index.mjs';
+
+const read=file=>JSON.parse(readFileSync(file,'utf8'));
+const write=(file,data)=>writeFileSync(file,JSON.stringify(data));
+function fixture(t,places=10){
+ const data=mkdtempSync(join(tmpdir(),'study-')),db=join(data,'sessions.db'),library=join(data,'library');
+ const connections=[],apps=[];
+ t.after(async()=>{
+  for(const app of apps)await app[Symbol.asyncDispose]();
+  for(const db of connections)db.close();
+  rmSync(data,{recursive:true,force:true});
+ });
+ for(const kind of ['scenes','tracks']){
+  const dir=join(library,kind),items=[];
+  mkdirSync(dir,{recursive:true});
+  for(let i=0;i<(kind==='scenes'?12:6);i++){
+   const id='simulated-private-'+kind+'-'+i,file=id+(kind==='scenes'?'.png':'.mp3');
+   const bytes=kind==='scenes'?encode({width:1,height:1,rgba:[50+i*6,90,140,255]}):Buffer.from([0,255,127,i]);
+   writeFileSync(join(dir,file),bytes);
+   items.push({id,file,sha256:sha256(bytes),license:'made up',source:'simulated',approved_by:'made up',
+    ...kind==='tracks'?{cue:i<3?'calm':'tense',seconds:15,lufs:-23}:{}});
+  }
+  write(join(dir,'manifest.json'),{version:1,items});
+ }
+ const bundle=buildLightSound({library,places,seed:48729365}),id=bundle.study.id;
+ const predictions=bundle.stimuli.map(s=>({stimulus:s.id,viewer:'fake:made-up',question:'inviting',repeat:0,
+  dist:[0,0,0,100,0,0,0,0,0,0],mean:4,sd:0,heard_audio:true,place_visible:true,prompt_version:'v1',reason:'simulated',ms:2,cached:false}));
+ let time=100;
+ function open(){
+  const connection=new DatabaseSync(db),store=openStudyStore(connection);
+  connections.push(connection);
+  return {connection,store,engine:createStudyEngine(store,{library,now:()=>time})};
+ }
+ return {apps,data,db,library,bundle,id,predictions,open,advance:()=>time+=3600001};
+}
+async function setup(t,places){
+ const f=fixture(t,places),o=f.open();
+ await o.engine.create(f.bundle);
+ await o.engine.importPredictions(f.predictions);
+ await o.engine.freeze(f.id);
+ return {...f,...o};
+}
+const answer=(code,id)=>({code,id,answers:{inviting:7,bright:3},audio_ok:true,ms:100});
+
+test('PNG RGB round trip, five filters and library dimensions',()=>{
+ const image={width:2,height:1,rgba:new Uint8ClampedArray([1,2,3,255,4,5,6,255])};
+ assert.deepEqual(decode(encode(image)),image);
+ assert.throws(()=>decode(Buffer.from('bad')),/PNG/);
+ const {width,height}=decode(readFileSync('library/scenes/store.png'));
+ assert.deepEqual([width,height],[1280,720]);
+ const raw=Buffer.from([0,10,20,30,40,50,60, 1,10,20,30,30,30,30, 2,0,0,0,0,0,0,
+  3,5,10,15,15,15,15, 4,0,0,0,0,0,0]);
+ const base=encode(image),header=base.subarray(0,33);
+ header.writeUInt32BE(5,20);
+ header.writeUInt32BE(crc32(header.subarray(12,29)),29);
+ const compressed=deflateSync(raw),chunk=Buffer.alloc(compressed.length+12);
+ chunk.writeUInt32BE(compressed.length);
+ chunk.write('IDAT',4);
+ chunk.set(compressed,8);
+ chunk.writeUInt32BE(crc32(chunk.subarray(4,-4)),chunk.length-4);
+ const decoded=decode(Buffer.concat([header,chunk,base.subarray(-12)]));
+ assert.deepEqual([...decoded.rgba],Array(5).fill([10,20,30,255,40,50,60,255]).flat());
+});
+
+test('40 simulated people complete balanced lists with reproducible orders',async t=>{
+ const {engine,id,open,bundle}=await setup(t);
+ assert.equal(bundle.stimuli.length,48);
+ assert.equal(bundle.media.length,30);
+ for(const s of bundle.stimuli)assert.deepEqual(problems('stimulus',s),[]);
+ const reopened=open().engine,orders=new Set();
+ for(let i=0;i<40;i++){
+  const {code,total}=await engine.claim(id);
+  assert.equal(total,12);
+  const seen=[];
+  for(let j=0;j<total;j++){
+   const next=await engine.next(code);
+   assert.deepEqual(await reopened.next(' '+code.toLowerCase()+' '),next);
+   seen.push(sha256((await engine.media(next.trial.id,'image')).data));
+   await engine.answer(answer(code,next.trial.id));
+  }
+  orders.add(seen.join());
+  assert.equal((await engine.next(code)).trial,null);
+ }
+ assert.ok(orders.size>1);
+ const result=await engine.export(id);
+ for(const p of result.participants){
+  assert.equal(p.status,'complete');
+  const rows=result.responses.filter(r=>r.participant===p.code).map(r=>result.stimuli.find(s=>s.id===r.stimulus));
+  assert.equal(new Set(rows.map(s=>s.scene)).size,12);
+  for(const light of ['warm','cold'])for(const sound of ['calm','tense']){
+   const group=rows.filter(s=>s.light===light&&s.sound===sound);
+   assert.equal(group.length,3);
+   assert.equal(new Set(group.map(s=>s.track)).size,3);
+  }
+ }
+ for(let i=0;i<4;i++)assert.equal(result.participants.filter(p=>p.list===i).length,10);
+ for(const s of result.stimuli)assert.equal(result.responses.filter(r=>r.stimulus===s.id).length,10);
+});
+
+test('two connections balance simultaneous claims, expire unfinished places and reuse withdrawals',async t=>{
+ const {engine,id,open,advance}=await setup(t,2),other=open().engine;
+ const people=await Promise.all(Array.from({length:8},(_,i)=>(i%2?engine:other).claim(id)));
+ const {participants}=await engine.export(id);
+ assert.deepEqual(participants.map(p=>p.list),[0,1,2,3,0,1,2,3]);
+ await assert.rejects(other.claim(id),/full/);
+ const {code}=people[0],body=answer(code,(await engine.next(code)).trial.id);
+ await engine.answer(body);
+ await engine.withdraw(people[1].code);
+ await other.claim(id);
+ advance();
+ await other.claim(id);
+ await assert.rejects(engine.next(code),/expired/);
+ assert.equal(await engine.answer({...body,ms:1}),'same');
+});
+
+test('freeze aggregates readiness errors and seals the exact checked predictions',async t=>{
+ const {open,id,bundle,library,predictions}=fixture(t),{engine,store}=open();
+ await engine.create(bundle);
+ await assert.rejects(engine.freeze(id),/Missing predictions/);
+ await assert.rejects(engine.importPredictions([predictions[0],{...predictions[1],mean:10}]),/Entry 2/);
+ assert.deepEqual((await store.getStudy(id)).predictions,[]);
+ await engine.importPredictions(predictions.slice(1));
+ await assert.rejects(engine.importPredictions([{...predictions[0],stimulus:'a'.repeat(64)}],id),/unknown stimulus/);
+ const scenes=join(library,'scenes','manifest.json'),tracks=join(library,'tracks','manifest.json');
+ const a=read(scenes),b=read(tracks);
+ write(scenes,{items:a.items.map((x,i)=>i?x:{...x,approved_by:null})});
+ write(tracks,{items:b.items.map((x,i)=>i?x:{...x,placeholder:true,sha256:'0'.repeat(64)})});
+ await assert.rejects(engine.freeze(id),e=>['placeholder','unapproved','hash mismatch',predictions[0].stimulus].every(x=>String(e).includes(x)));
+ write(scenes,a);
+ write(tracks,b);
+ await engine.importPredictions([{...predictions[0],prompt_version:'v2'}]);
+ await assert.rejects(engine.freeze(id),/mixes prompt/);
+ await engine.importPredictions([predictions[0]],id);
+ await assert.rejects(createStudyEngine(store).freeze(id),/missing/);
+ assert.throws(()=>buildLightSound(),/2 scenes/);
+ await engine.freeze(id);
+ const before=await store.getStudy(id);
+ await assert.rejects(engine.freeze(id),/draft/);
+ await assert.rejects(engine.importPredictions(predictions,id),/draft/);
+ assert.equal(await store.setPredictions(id,[]),false);
+ assert.equal(await store.freeze(before.study,[]),false);
+ assert.deepEqual(await store.getStudy(id),before);
+});
+
+test('tool writes a score set and exports joined repeats, detecting tampering',async t=>{
+ const {data,db,library,open}=fixture(t),logs=[];
+ const run=(...args)=>main(args,{data,db,library,log:x=>logs.push(x)});
+ await run('create','--design','light-sound','--places','2');
+ const id=logs[0],dir=join(data,'studies',id),set=read(join(dir,'set.json'));
+ assert.match(logs[1],/score.mjs/);
+ for(const s of set.stimuli)for(const sha of [s.render_sha,s.track_sha])
+  assert.equal(sha256(readFileSync(join(dir,set.media[sha]))),sha);
+ const file=join(data,'scores.json');
+ write(file,set.stimuli.flatMap(s=>[0,1].map(repeat=>({stimulus:s.id,viewer:'fake:made-up',question:'inviting',repeat,
+  dist:repeat?[0,0,0,0,0,100,0,0,0,0]:[0,0,0,100,0,0,0,0,0,0],mean:repeat?6:4,sd:0,heard_audio:true,
+  place_visible:true,prompt_version:'v1',reason:'simulated',ms:2,cached:false}))));
+ await run('import-predictions',file,'--study',id);
+ await run('freeze',id);
+ assert.match(logs.join(),/Warning/);
+ const {engine,connection}=open(),{code}=await engine.claim(id);
+ await engine.answer(answer(code,(await engine.next(code)).trial.id));
+ await run('close',id);
+ await run('export',id);
+ const base=join(data,'exports','ratings-'+id),result=read(base+'.json'),table=readFileSync(base+'.csv','utf8');
+ assert.equal(table,csv(result));
+ assert.equal(result.responses.length,1);
+ assert.equal(table.trim().split('\r\n').length,3);
+ assert.match(table,/inviting,\w+,7,true,100,5,1/);
+ assert.match(table,/bright,\w+,3,true,100,,/);
+ connection.exec("UPDATE studies SET predictions=json_set(predictions,'$[0].mean',9)");
+ await assert.rejects(engine.export(id),/hash mismatch/);
+});
+
+test('real HTTP keeps every trial blind, rejects invalid answers and erases withdrawals',async t=>{
+ const {apps,db,id,connection,engine,bundle}=await setup(t,1);
+ const practice={id:'a'.repeat(36),scene:'practice',time:'today',order:'AB',condition:'Light only',engine:'rules',
+  arms:[0,1].map(light=>({g:{light,heat:0,contrast:0,color:0},track:'',goal:'Welcoming',y:5,score:5,x:[1,0,0,0,0,0,0]}))};
+ createSessions(connection).save(practice);
+ const app=createApp(db,'');
+ app.listen(0,'127.0.0.1');
+ await once(app,'listening');
+ apps.push(app);
+ const origin='http://127.0.0.1:'+app.address().port,wire=[];
+ async function ask(path,body,status=200,keys=['error']){
+  const url=origin+path;
+  const result=await new Promise((resolve,reject)=>http.request(url,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json'}},r=>{
+   const chunks=[];
+   r.on('data',d=>chunks.push(d));
+   r.on('end',()=>resolve({status:r.statusCode,headers:r.headers,data:Buffer.concat(chunks)}));
+  }).on('error',reject).end(JSON.stringify(body)));
+  assert.equal(result.status,status,path);
+  if(path.startsWith('/api/study/'))wire.push(url,JSON.stringify(result.headers),String(result.status),result.data.toString('latin1'));
+  if(result.headers['content-type']!=='application/json')return result.data;
+  const value=JSON.parse(result.data.toString());
+  if(keys)assert.deepEqual(Object.keys(value),keys);
+  return value;
+ }
+ const post=(path,body,status,keys)=>ask('/api/study/'+path,body,status,keys);
+ const claim=()=>post('claim',{study:id},200,['code','total']);
+ const {code}=await claim(),other=await claim(),next=()=>post('next',{code},200,['done','total','trial','upcoming']);
+ await claim();
+ await claim();
+ await post('claim',{study:id},409);
+ const first=await next(),body=answer(code,first.trial.id);
+ await post('answer',{...body,code:other.code},404);
+ await post('answer',answer(code,first.upcoming.id),409);
+ await ask(first.trial.image.replace('-0/','-2/'),undefined,404);
+ for(const bad of [null,[],{},1,{code:3},{code,id:3}])await post('answer',bad,400);
+ for(const bad of [{answers:{inviting:4}},{answers:{inviting:11,bright:1}},{prediction:1},{stimulus:'x'},{ms:'1'},{answers:null}])
+  await post('answer',{...body,...bad},422);
+ await post('claim',{study:'unknown'},404);
+ await post('next',{code:'unknown'},404);
+ for(let i=0;i<12;i++){
+  const state=await next();
+  assert.equal(state.done,i);
+  for(const trial of [state.trial,state.upcoming].filter(Boolean)){
+   assert.deepEqual(Object.keys(trial),['id','image','audio','questions']);
+   assert.deepEqual(trial.questions,first.trial.questions);
+   await ask(trial.image);
+   await ask(trial.audio);
+  }
+  await post('answer',answer(code,state.trial.id),200,['saved']);
+ }
+ assert.equal((await next()).trial,null);
+ await post('answer',{...body,ms:1},200,['saved']);
+ await post('answer',{...body,audio_ok:false},409);
+ connection.prepare('UPDATE participants SET seen=0 WHERE code=?').run(other.code);
+ await claim();
+ await post('next',{code:other.code},410);
+ await post('withdraw',{code:other.code},200,['removed']);
+ const forbidden=['warm','cold','calm','tense','light-sound','Welcoming','Eerie','Nostalgic','Lonely','Energetic','recipe','light','heat','color','contrast','predict','fake:made-up','list','seed',String(bundle.study.seed),
+  ...bundle.stimuli.flatMap(s=>[s.scene,s.track,s.id,s.source_sha,s.render_sha,s.track_sha])];
+ const captured=wire.join('\n').toLowerCase();
+ for(const word of forbidden)assert.ok(!captured.includes(word.toLowerCase()),word);
+ const prefix='/api/operator/studies/'+id;
+ assert.equal((await ask('/api/operator/studies',undefined,200,null))[0].id,id);
+ assert.equal((await ask(prefix+'/export.csv')).toString().trim().split('\r\n').length,25);
+ const result=await ask(prefix+'/export.json',undefined,200,null);
+ assert.equal(result.responses.length,12);
+ assert.ok(!JSON.stringify(result).includes('practice'));
+ assert.deepEqual((await ask('/api/state',undefined,200,null)).records,[practice]);
+ await ask(prefix+'/close',{},200,['closed']);
+ await post('next',{code},409);
+ await post('withdraw',{code},200,['removed']);
+ assert.equal((await engine.export(id)).responses.length,0);
+ for(const {name} of connection.prepare("SELECT name FROM sqlite_master WHERE type='table'").all())
+  assert.ok(!JSON.stringify(connection.prepare('SELECT * FROM '+name).all()).includes(code));
+});

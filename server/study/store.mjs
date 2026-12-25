@@ -1,7 +1,29 @@
-// Where a study is stored. The engine only knows this interface. Task T05 defines its methods and a shared test suite.
-import {DatabaseSync} from 'node:sqlite';
+﻿import {DatabaseSync} from 'node:sqlite';
 import {createSqliteStore} from './sqlite.mjs';
 import {createPostgresStore} from './postgres.mjs';
-/** @typedef {{kind:'sqlite'|'postgres'}} StudyStore */
+
+/**
+ * @template T
+ * @typedef {T|Promise<T>} Awaitable
+ */
+/** @typedef {{study:any,stimuli:any[],conditions:Record<string,any>,places:number,predictions:any[]}} Stored */
+/** @typedef {{code:string,handle:string,study:string,list:number,dropped:boolean,answered:number}} Participant */
+/**
+ * @typedef {object} StudyStore
+ * @property {'sqlite'|'postgres'} kind
+ * @property {(bundle:Omit<Stored,'predictions'>&{media:any[]})=>Awaitable<boolean>} createStudy Insert once, false on duplicate.
+ * @property {(id:string)=>Awaitable<Stored|null>} getStudy Read without media.
+ * @property {()=>Awaitable<any[]>} listStudies Study headers only.
+ * @property {(sha:string)=>Awaitable<{type:string,data:Uint8Array}|null>} getMedia Read by hash.
+ * @property {(id:string,list:any[])=>Awaitable<boolean>} setPredictions Replace a draft's predictions.
+ * @property {(study:any,predictions:any[])=>Awaitable<boolean>} freeze Seal a draft with the checked predictions.
+ * @property {(id:string)=>Awaitable<boolean>} close Close a frozen study.
+ * @property {(id:string,claim:{code:string,handle:string,now:number,stale:number})=>Awaitable<{list:number}|'full'|'closed'>} claim Expire unfinished places and assign the emptiest list.
+ * @property {(key:{code:string}|{handle:string})=>Awaitable<Participant|null>} participant Look up either identifier.
+ * @property {(code:string,now:number)=>Awaitable<void>} seen Refresh activity.
+ * @property {(response:any,now:number)=>Awaitable<'created'|'same'|'conflict'|'order'|'closed'|'gone'>} saveAnswer Append once in order.
+ * @property {(code:string)=>Awaitable<boolean>} withdraw Erase a participant and answers at any stage.
+ * @property {(id:string)=>Awaitable<{participants:Omit<Participant,'study'|'handle'>[],responses:any[]}>} results Read a study's ratings and progress.
+ */
 /** @param {DatabaseSync|string} target an open SQLite database, or a Postgres address @returns {StudyStore} */
 export const openStudyStore=target=>target instanceof DatabaseSync?createSqliteStore(target):createPostgresStore(target);
