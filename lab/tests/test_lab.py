@@ -155,7 +155,7 @@ def test_failed_checks_leave_the_main_result_and_missing_ones_stay(tmp_path, cap
     capsys.readouterr()
     analyze.main([str(path), "--draws", "100"])
     said = capsys.readouterr().out
-    assert said.count("PRIMARY. ") == 1 and said.index("PRIMARY. ") < said.index("SECONDARY, not the main result")
+    assert said.count("PRIMARY. ") == 1 and said.index("PRIMARY. ") < said.index("SECONDARY, not the main result: the same with 5 people")
     rules = tmp_path / "rules.toml"
     rules.write_text(data.RULES.read_text(encoding="utf-8").replace("drop_failed_attention = true", "drop_failed_attention = false"), encoding="utf-8")
     kept = data.load(path, rules)

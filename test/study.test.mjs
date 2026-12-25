@@ -1,3 +1,4 @@
+import {spawnSync} from 'node:child_process';
 import http from 'node:http';
 import {createServer} from 'node:net';
 import test from 'node:test';
@@ -328,6 +329,13 @@ test('passed, failed and missing checks reach both exports, and a technical erro
  assert.deepEqual(logs,['counted']);
  assert.deepEqual(given,[result]);
  assert.ok(!readdirSync(data).includes('exports'));
+});
+
+test('the count command reaches the lab',{skip:spawnSync('uv',['--version']).error?'uv is not installed':false},async t=>{
+ const {engine,id,data,db}=await setup(t),{code}=await engine.claim(id),logs=[];
+ await engine.answer(answer(code,(await engine.next(code)).trial.id));
+ await main(['count',id],{data,db,log:x=>logs.push(x)});
+ assert.match(logs.join(),/^Usable people: 0 of 40\r?\n[^]*did not finish \(or still taking part\): 1/);
 });
 
 test('only study-ready scenes enter the design, and two unapproved demo scenes stay out',t=>{

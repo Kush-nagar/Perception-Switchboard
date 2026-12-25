@@ -90,7 +90,7 @@ def main(argv: list[str]) -> None:
     again = secondary(data, o.draws, o.seed)
     for r in [*analyze(data, o.draws, o.seed), *([again] if again else [])]:
         if r is again:
-            print(f"SECONDARY, not the main result: the same with the {data.sample['people_excluded']['failed the attention check']} people who failed the attention check left in:")
+            print(f"SECONDARY, not the main result: the same with {data.with_failed.sample['people'] - data.sample['people']} people left in who failed the attention check but keep every other rule:")
         print(f"{r['question']:9}{r['effect']:12}{r['estimate']:+.2f} points (95% {span(r['interval'])}), "
               f"p people {p_text(r['p_people'])}, scenes {p_text(r['p_scenes'])}, together {p_text(r['p_together'])}. "
               f"{'PRIMARY. ' if r['primary'] and r is not again else ''}{r['verdict']} ({size(r)})")
