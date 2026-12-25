@@ -1,13 +1,12 @@
 data/
 private/
 node_modules/
-.env*
-*.db*
-*.csv
-*.wav
-*.mp3
+# Files the app exports hold participant ratings, so they stay ignored everywhere. Give fixtures other names.
+ratings*.csv
 sessions*.json
 director-run*.json
+*.db*
+.env*
 Perception-Switchboard.html
 .env
 .env.*

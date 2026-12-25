@@ -50,6 +50,7 @@ export async function infer(body,model,request=fetch){
 export function createApp(path=':memory:',model=process.env.PS_MODEL||''){
  const db=new DatabaseSync(path);
  db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, data TEXT NOT NULL)');
+ /** @type {any} */
  const list=db.prepare('SELECT data FROM sessions ORDER BY rowid');
  const put=db.prepare('INSERT OR IGNORE INTO sessions VALUES (?,?)');
  const get=db.prepare('SELECT data FROM sessions WHERE id=?');

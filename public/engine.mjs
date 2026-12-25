@@ -93,6 +93,7 @@ export function evaluate(src,g,sound,model){
 }
 // Bounded search: a director proposes, critics evaluate independent cues, a guard vetoes lost detail.
 // An optional vision agent sees only the candidate image. Its critique feeds the next proposal.
+/** @param {{src:Uint8ClampedArray, goal:string, allowed?:string[], sound?:number, model?:number[]|null, ask?:any, frame?:any, progress?:(pass:number)=>void}} options */
 export async function direct({src,goal,allowed=axes,sound=0,model=null,ask=null,frame=null,progress=()=>{}}){
   if(!Object.hasOwn(goals,goal))throw Error('Unknown goal');
   const [target]=goals[goal], trace=[];
