@@ -157,6 +157,14 @@ test('a rate limit waits as told, and a daily one stops',async()=>{
  for(const step of [limit({'retry-after':'3600'}),limit({},{details:[{violations:[{quotaId:'GenerateRequestsPerDayPerProjectPerModel-FreeTier'}]},{retryDelay:'1s'}]})]){
   const s=setup([step]);await assert.rejects(s.viewers.gemini.ask(call),{kind:'budget'});assert.equal(s.calls.length,1);
  }
+ // A new start remembers the pause. A daily one ends when the provider's day does: midnight in California is 08:00 UTC.
+ const long=setup([limit({'retry-after':'3600'}),good]);
+ await assert.rejects(long.viewers.groq.ask(call),{kind:'budget'});
+ const again=setup([good],{store:long.store});await assert.rejects(again.viewers.groq.ask(call),{kind:'budget'});assert.equal(again.calls.length,0);
+ again.clock.now+=3600000;await again.viewers.groq.ask(call);assert.equal(again.calls.length,1);
+ const day=setup([limit({},{details:[{violations:[{quotaId:'PerDay'}]}]}),good]);await assert.rejects(day.viewers.gemini.ask(call),{kind:'budget'});
+ day.clock.now+=19*3600000;await assert.rejects(day.viewers.gemini.ask(call),{kind:'budget'});assert.equal(day.calls.length,1);
+ day.clock.now+=1.5*3600000;await day.viewers.gemini.ask(call);assert.equal(day.calls.length,2);
  const always=setup([limit({'retry-after':'1'})]);
  await assert.rejects(always.viewers.gemini.ask(call),{kind:'budget'});assert.equal(always.calls.length,6);
 });
@@ -170,6 +178,8 @@ test('never a paid or a different model',async()=>{
  const reply=more=>()=>Response.json({...wrap('openrouter',good),...more});
  await assert.rejects(setup([reply({usage:{cost:.01}})]).viewers.openrouter.ask(call),/price/);
  await assert.rejects(setup([reply({model:'other/model'})]).viewers.openrouter.ask(call),/another model/);
+ await assert.rejects(setup([()=>Response.json({...wrap('groq',good),model:file.groq.model+'-other'})]).viewers.groq.ask(call),/another model/);
+ for(const model of ['google/gemma-4-31b-it','google/gemma-4-31b-it-20260402:free'])await setup([reply({model})]).viewers.openrouter.ask(call);
  const {viewers,calls}=setup();await viewers.openrouter.ask(call);
  const body=JSON.parse(calls[0].init.body);
  assert.equal(body.model,file.openrouter.model);assert.ok(!('models' in body)&&!('route' in body));assert.deepEqual(body.provider.max_price,{prompt:0,completion:0});
@@ -180,6 +190,7 @@ test('provider trouble is not recorded, and keys stay out of messages',async()=>
  const {viewers,calls}=setup(steps);
  for(let i=0;i<5;i++)await assert.rejects(viewers.openrouter.ask(call),(/** @type {any} */e)=>e.kind==='trouble'&&!e.message.includes('key-or'));
  assert.equal((await viewers.openrouter.ask(call)).cached,false);assert.equal(calls.length,6);
+ const echo=setup([good.replace('Made-up answer.','key-groq-123')]);assert.equal((await echo.viewers.groq.ask(call)).reason,'[key]');
  const none=setup([good],{env:{}});
  await assert.rejects(none.viewers.groq.ask(call),{kind:'setup',message:'PS_GROQ_API_KEY is not set'});
  assert.equal(none.calls.length,0);assert.equal(none.viewers.groq.left(),60);
@@ -222,6 +233,11 @@ test('tools: dry run counts, a stopped batch continues, finished calls are never
   assert.equal(second.calls.length,2);assert.equal(out().length,12);
   for(const r of out())assert.deepEqual(problems('viewer-result',r),[]);
   const third=open([good],1);assert.equal(await scoreMain(args,{viewers:third.viewers,log}),true);assert.equal(third.calls.length,0);
+  // Two stimuli share one picture and one question: two requests when it fails, and two more per later run with --retry-failed.
+  const bad=setup(['no idea'],{config});
+  for(const total of [4,8]){
+   bad.clock.now+=86400000;await scoreMain([...args,'--repeats','1','--retry-failed'],{viewers:bad.viewers,log});assert.equal(bad.calls.length,total);
+  }
   await assert.rejects(scoreMain(['--set',set,'--viewers','nobody'],{viewers:third.viewers,log}),/Unknown viewer/);
  }finally{for(const s of stores)s.close();rmSync(dir,{recursive:true})}
 });

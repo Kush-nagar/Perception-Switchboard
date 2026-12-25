@@ -38,14 +38,14 @@ export function forecast(viewer,calls,retryFailed=false){
 
 /** Runs one viewer over all calls. Stops at the budget, a missing key, or three provider errors in a row. */
 export async function score(viewer,calls,load,{retryFailed=false,log=console.error}={}){
- const results=[],retried=new Set();
+ const results=[],asked=new Set(); // stimuli can share a call; each is asked once per run
  let failed=0,missing=0,trouble=0,stopped='';
  for(const call of calls){
   const {stimulus}=call,at=viewer.key(call),state=viewer.state(call);
-  const again=retryFailed&&state==='failed'&&!retried.has(at);
-  if(again)retried.add(at);
+  const again=retryFailed&&state==='failed'&&!asked.has(at);
   // After a stop, stored answers are still collected.
   if(stopped&&(!state||again)){missing++;continue}
+  if(!state||again)asked.add(at);
   try{
    results.push(await viewer.ask({...call,again,image:load(stimulus.render_sha),audio:viewer.hears&&stimulus.track_sha?load(stimulus.track_sha):null}));
    trouble=0;

@@ -6,7 +6,11 @@ import {answerSchema} from './prompt.mjs';
 /** @typedef {{text:string, image:{type:string,data:Buffer}, audio:{type:string,data:Buffer}|null}} Input */
 const b64=part=>part.data.toString('base64');
 const sees=(v,bad)=>{if(v.audio)bad(v.adapter+' viewers are not sent sound, so audio must be false')};
-const same=(got,wanted)=>String(got).startsWith(wanted.replace(/:free$/,''));
+/** The same model, also when the provider adds a revision or date in digits, or leaves out ":free". */
+const same=(got,wanted)=>{
+ const base=wanted.replace(/:free$/,''),text=String(got);
+ return text.startsWith(base)&&/^(-\d+)*(:free)?$/.test(text.slice(base.length));
+};
 
 /** Groq and OpenRouter share the chat completions format. */
 const chat=(url,key,extra)=>({

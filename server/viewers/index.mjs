@@ -66,6 +66,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
   for(let limited=0;;){
    for(let wait;(wait=db().book(limits,now()))!==0;){
     if(wait===null)throw new ViewerError('budget','the daily cap of '+config.per_day+' calls is reached');
+    if(wait>maxWait)throw new ViewerError('budget','a limit asks us to wait another '+Math.ceil(wait/1000)+' s');
     await sleep(wait);
    }
    const start=performance.now();
@@ -76,7 +77,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
     const response=await request(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(config.timeout_ms??120000),
      headers:{'Content-Type':'application/json',...extra},body:JSON.stringify(payload)});
     ({status,headers}=response);
-    const text=await response.text();
+    const text=(await response.text()).replaceAll(secret||'\0','[key]');
     try{body=JSON.parse(text)}catch{body={error:{message:text}}}
    }catch(e){
     if(adapter.local&&e?.name!=='TimeoutError')throw new ViewerError('setup','no answer from '+adapter.local+'. Is it running?');
@@ -90,9 +91,10 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
    const said=hide(inside?.message??(typeof inside==='string'?inside:''));
    if(code!==429)throw new ViewerError('trouble','HTTP '+code+' '+said);
    const wait=toldWait(headers,body,now());
+   db().pause(limits,wait,now());
    if(wait===Infinity||wait>maxWait||++limited>5)
     throw new ViewerError('budget','the provider limits us'+(Number.isFinite(wait)?' for '+Math.ceil(wait/1000)+' s':' for today')+': '+said);
-   await sleep(wait);
+   // book() above now waits until the pause is over.
   }
  }
  /** The model's text, once it is certain that the model we asked for gave it for free. */
