@@ -1,4 +1,96 @@
-// Combines the viewers that passed the blindness suite. Task T07.
-import {probes} from './probes/index.mjs';
-/** @param {Record<string,any>} viewers */
-export function createPanel(viewers){return {viewers:[],probes}}
+// The viewer panel: only viewers whose own scorecard shows that they look at the scene.
+//
+//   const panel=createPanel(loadViewers());
+//   panel.status()                                  // who is in, who is not and why
+//   await panel.ask({stimulus,image,audio,question:'inviting'},{repeats:1})
+import {spread} from '../../contracts/index.mjs';
+import {ViewerError} from './index.mjs';
+import {promptVersion} from './prompt.mjs';
+import {beyondNoise,readCards,suiteVersion} from './probes/index.mjs';
+
+/** The viewer that checks the Director from outside. Its name in config.json. */
+export const heldOutViewer='openrouter';
+
+/** Who made the model behind an id. Two viewers from one maker do not count as two opinions. */
+export function maker(id){
+ const model=id.slice(id.indexOf(':')+1).toLowerCase();
+ return /gemini|gemma/.test(model)?'google':/qwen/.test(model)?'qwen':/llama/.test(model)?'meta':/mistral|pixtral/.test(model)?'mistral':model;
+}
+const average=lists=>lists[0].map((_,i)=>lists.reduce((s,l)=>s+l[i],0)/lists.length);
+const round=x=>Math.round(x*100)/100;
+/** How many rating points the average person must move to turn one distribution into the other. Also sees a difference that equal means hide. */
+export function distance(a,b){
+ let gap=0,sum=0;
+ for(let i=0;i<9;i++){gap+=(a[i]-b[i])/100;sum+=Math.abs(gap)}
+ return round(sum);
+}
+
+/**
+ * The held-out viewer is also taken out of `viewers` itself: the server hands that same record to its routes, which serve the Director.
+ * Tools that need the held-out viewer load it on their own.
+ * @param {Record<string,any>} viewers
+ * @param {{heldOut?:string|null, cards?:()=>any[]}} [options] cards are read again every time, so a new scorecard counts at once
+ */
+export function createPanel(viewers,{heldOut=heldOutViewer,cards=()=>readCards()}={}){
+ if(heldOut!==null&&!Object.hasOwn(viewers,heldOut))throw Error('The held-out viewer '+heldOut+' is not in config.json');
+ const out=heldOut===null?null:viewers[heldOut].id;
+ // By id: a second entry for the same model would be a way around.
+ for(const name of Object.keys(viewers))if(viewers[name].id===out)delete viewers[name];
+ const candidates=Object.values(viewers);
+
+ function look(){
+  const all=cards(),members=[],refused=[];
+  for(const v of candidates){
+   const mine=all.filter(c=>c.viewer===v.id),current=mine.filter(c=>c.prompt_version===promptVersion&&c.suite===suiteVersion&&c.hears===v.hears);
+   const card=current.findLast(c=>c.status!=='open');
+   // Every run stays visible, so nobody can repeat a probe until it passes and keep quiet about it.
+   const entry={name:v.name,id:v.id,maker:maker(v.id),runs:mine.map(c=>({started:c.started,prompt_version:c.prompt_version,suite:c.suite,status:c.status}))};
+   if(card?.status==='passed')members.push({...entry,noise_sd:card.noise_sd,viewer:v});
+   else refused.push({...entry,why:card?'failed: '+card.probes.filter(p=>p.status==='fail').map(p=>p.id).join(', ')
+    :current.length?'the blindness suite is not finished':mine.length?'no scorecard for prompt '+promptVersion+' and suite '+suiteVersion:'no scorecard'});
+  }
+  return {members,refused};
+ }
+ const makersOf=list=>new Set(list.map(m=>m.maker)).size;
+
+ return {
+  status(){
+   const {members,refused}=look(),same=members.filter(m=>out&&m.maker===maker(out)).map(m=>m.id);
+   return {members:members.map(({viewer,...m})=>m),refused,ready:makersOf(members)>1,
+    held_out:out&&{id:out,maker:maker(out),note:same.length?'From the same maker as '+same.join(', ')+', so not fully independent.':null}};
+  },
+  /**
+   * Every viewer's own answers, then the combined distribution and how far they disagree.
+   * combined is null, with the reason in `note`, when a member is missing or all members come from one maker:
+   * the average of a smaller panel would look like the real one.
+   * @param {{stimulus:any, image:Buffer, audio?:Buffer|null, question?:string}} call
+   * @param {{repeats?:number}} [options] more repeats lower each viewer's noise and cost that many calls
+   */
+  async ask({stimulus,image,audio=null,question='inviting'},{repeats=1}={}){
+   if(!Number.isInteger(repeats)||repeats<1)throw Error('repeats must be 1 or more');
+   const {members}=look();
+   if(!members.length)throw new ViewerError('setup','no viewer has a passing scorecard. Run node tools/blindness.mjs');
+   const viewers=await Promise.all(members.map(async m=>{
+    const results=[];let problem=null;
+    // One after the other, so the limits of a provider are kept in order.
+    for(let repeat=0;repeat<repeats&&!problem;repeat++){
+     try{results.push(await m.viewer.ask({stimulus,image,audio,question,repeat}))}
+     catch(e){if(!e.kind)throw e;problem={kind:e.kind,message:e.message}}
+    }
+    const dist=results.length?average(results.map(r=>r.dist)):null;
+    return {name:m.name,viewer:m.id,maker:m.maker,noise_sd:m.noise_sd,results,problem,dist,...(dist?spread(dist):{mean:null,sd:null})};
+   }));
+   const missing=viewers.filter(v=>v.problem).map(v=>v.name);
+   const note=missing.length?'no answer from '+missing.join(', '):makersOf(members)<2?'all members come from one maker':null;
+   if(note)return {stimulus:stimulus.id,question,viewers,combined:null,disagreement:null,note};
+   const pairs=viewers.flatMap((a,i)=>viewers.slice(i+1).map(b=>{
+    const points=round(Math.abs(a.mean-b.mean));
+    return {between:[a.viewer,b.viewer],points,distance:distance(a.dist,b.dist),...beyondNoise(points,a.noise_sd,repeats,b.noise_sd,repeats)};
+   }));
+   // One vote per maker, however many of its models are in.
+   const dist=average(Object.values(Object.groupBy(viewers,v=>v.maker)).map(own=>average(own.map(v=>v.dist))));
+   return {stimulus:stimulus.id,question,viewers,combined:{dist,...spread(dist)},note,
+    disagreement:{points:Math.max(...pairs.map(p=>p.points)),distance:Math.max(...pairs.map(p=>p.distance)),pairs}};
+  }
+ };
+}
