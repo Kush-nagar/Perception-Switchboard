@@ -1,0 +1,206 @@
+"""The analysis on made-up people: it must find what was planted and stay quiet when nothing was."""
+import copy
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from switchlab import analyze, data, effects, models, power, report, simulate
+from switchlab.contracts import problems
+
+
+@pytest.fixture(scope="module")
+def made():
+    return simulate.build(people=40, sound=1.5, light=2, bright_light=2, person_sd=0.5, scene_sd=0.3, seed=3)
+
+
+@pytest.fixture(scope="module")
+def export_file(made, tmp_path_factory):
+    return simulate.write(tmp_path_factory.mktemp("sim"), *made)
+
+
+@pytest.fixture(scope="module")
+def loaded(export_file):
+    return data.load(export_file)
+
+
+def save(tmp_path, export):
+    path = tmp_path / "export.json"
+    path.write_text(json.dumps(export), encoding="utf-8")
+    return path
+
+
+def test_made_up_studies_keep_the_contract_and_the_balance(made, loaded):
+    export = made[0]
+    assert problems("study", export["study"]) == []
+    t = loaded.trials
+    assert loaded.simulated and len(t) == 480 and t.groupby("person").scene.nunique().eq(12).all()
+    assert t.groupby(["person", "light", "sound"]).size().eq(3).all()
+    assert t.groupby("stimulus").size().eq(10).all()
+    assert loaded.sample["people_excluded"]["did not finish"] == 2
+
+
+def test_planted_effects_are_recovered(loaded):
+    rows = {(r["question"], r["effect"]): r for r in analyze.analyze(loaded, n=300)}
+    for key, planted in {("inviting", "light"): 2, ("inviting", "sound"): 1.5, ("bright", "light"): 2}.items():
+        r = rows[key]
+        assert r["found"] and r["interval"][0] < planted < r["interval"][1] and abs(r["estimate"] - planted) < 0.6, key
+        assert (r["n_people"], r["n_scenes"], r["n_ratings"]) == (40, 12, 480)
+    assert not rows["bright", "sound"]["found"]
+    assert [k for k, r in rows.items() if r["primary"]] == [("inviting", "sound")]
+
+
+@pytest.mark.parametrize("people, person_sd, scene_sd", [(40, 0, 0), (40, 0.7, 0.5), (12, 0.7, 0.5), (24, 1.5, 1), (40, 3, 2)])
+def test_without_an_effect_false_alarms_stay_near_five_percent(people, person_sd, scene_sd):
+    r = power.chance(people, 12, 0, 1.7, person_sd, scene_sd, runs=3000)
+    # 5% plus three standard errors of 3000 runs, plus half a point because the third test is an approximation.
+    assert r["found"] < 0.05 + 3 * (0.05 * 0.95 / 3000) ** 0.5 + 0.005
+
+
+def test_an_effect_of_one_scene_or_one_person_is_not_found():
+    person, scene = np.repeat(np.arange(40), 12), np.tile(np.arange(12), 40)
+    cell, rng = (scene + person) % 4, np.random.default_rng(1)
+    calm = np.where(cell % 2 == 0, 0.5, -0.5)
+    noise = rng.normal(0, 0.5, 480)
+    d = effects.Design(person, scene, cell)
+    one_scene = d.test(noise + calm * 12 * (scene == 0), "sound")
+    assert one_scene["p_people"] < 0.05 < one_scene["p_scenes"] and not one_scene["found"]
+    one_person = d.test(noise + calm * 40 * (person == 0), "sound")
+    assert one_person["p_scenes"] < 0.05 < one_person["p_people"] and not one_person["found"]
+
+
+def test_who_is_in_which_list_does_not_look_like_an_effect():
+    # List 0 has twice the people and rates everything 3 points higher; one scene is much liked.
+    lists = np.array([0] * 20 + [1] * 10 + [2] * 10 + [3] * 10)
+    person, scene = np.repeat(np.arange(50), 12), np.tile(np.arange(12), 50)
+    cell = (scene + lists[person]) % 4
+    y = 3.0 * (lists[person] == 0) + 4.0 * (scene == 1) + np.where(cell < 2, 0.5, -0.5)
+    d = effects.Design(person, scene, cell)
+    for effect, planted in {"light": 1, "sound": 0, "both": 1, "interaction": 0}.items():
+        assert d.test(y, effect)["estimate"] == pytest.approx(planted, abs=1e-9)
+        for rows in (d.by_person, d.by_scene):
+            assert np.allclose(rows[effect] @ y, planted)
+
+
+def test_the_power_table_of_the_plan_comes_back():
+    plan = [24, 50, 84, 41, 80, 97, 57, 93, 100]
+    ours = [100 * r["both_hold"] for r in power.table(runs=1500)]
+    assert np.abs(np.subtract(ours, plan)).max() < 7
+    assert abs(100 * power.chance(40, 4, 0.8, **power.ASSUMED, runs=1500)["both_hold"] - 43) < 7
+
+
+def test_noise_values_come_from_a_pilot(tmp_path, capsys):
+    path = simulate.write(tmp_path, *simulate.build(people=60, noise=1.0, person_sd=1.5, scene_sd=0, dropouts=0, seed=5))
+    found = power.noise_from(data.load(path))
+    assert found["noise"] == pytest.approx(1.0, abs=0.15) and found["person_sd"] == pytest.approx(1.5, abs=0.4)
+    small = simulate.write(tmp_path / "small", *simulate.build(people=5, seed=5))
+    power.main(["--people", "12", "--effects", "0.8", "--runs", "20", "--pilot", str(small)])
+    said = capsys.readouterr().out
+    assert "SIMULATED pilot, 5 people" in said and "so few people" in said
+
+
+def test_exclusions_are_counted_and_come_from_the_file(made, tmp_path):
+    export = copy.deepcopy(made[0])
+    codes = [p["code"] for p in export["participants"][:4]]
+    for r in export["responses"]:
+        if r["participant"] == codes[0]:
+            r["answers"] = {"inviting": 5, "bright": 5}
+        if r["participant"] == codes[1] and r["position"] < 3:
+            r["audio_ok"] = False
+        if r["participant"] == codes[2] and r["position"] == 0:
+            r["ms"] = 200
+    path = save(tmp_path, export)
+    d = data.load(path)
+    assert d.sample["people_excluded"] == {"did not finish": 2, "gave one number to everything": 1, "too few usable trials": 1}
+    assert d.sample["trials_excluded"] == {"sound did not play": 3, "too fast": 1, "too slow": 0}
+    assert d.sample["people"] == 38 and len(d.trials) == 38 * 12 - 1
+    assert all(np.isfinite(r["estimate"]) for r in analyze.analyze(d, n=100))
+    rules = tmp_path / "rules.toml"
+    rules.write_text(data.RULES.read_text(encoding="utf-8").replace("need_audio_ok = true", "need_audio_ok = false"), encoding="utf-8")
+    other = data.load(path, rules)
+    assert other.sample["people"] == 39 and other.stamp["exclusions_sha256"] != d.stamp["exclusions_sha256"]
+    rules.write_text(data.RULES.read_text(encoding="utf-8").replace("min_ratings_per_picture = 20 ", "min_ratings_per_picture = 5 "), encoding="utf-8")
+    with pytest.raises(SystemExit, match="can't go below 20"):
+        data.load(path, rules)
+
+
+def test_a_damaged_export_is_refused(made, tmp_path):
+    def refuse(text, change):
+        export = copy.deepcopy(made[0])
+        change(export)
+        with pytest.raises(SystemExit, match=text):
+            data.load(save(tmp_path, export))
+    refuse("bad response", lambda e: e["responses"][0]["answers"].update(inviting=11))
+    refuse("repeated or does not belong", lambda e: e["responses"].append(e["responses"][0]))
+    refuse("repeated or does not belong", lambda e: e["responses"][0].update(list=(e["responses"][0]["list"] + 1) % 4))
+    refuse("not the ones that were frozen", lambda e: e["stimuli"][0]["predictions"].pop())
+    refuse("not a study export", lambda e: e.pop("participants"))
+
+
+def test_viewers_are_scored_on_shift_level_and_spread(loaded):
+    human = models.Human(loaded, "inviting")
+    actual, sd = human.means(), np.sqrt(human.variances())
+    perfect = models.score(human, actual, sd, n=150)
+    assert perfect["level"]["error"] == pytest.approx(0) and perfect["spread"]["ratio"] == pytest.approx(1)
+    flat = models.score(human, np.full(48, actual.mean()), sd / 2, n=150)
+    assert flat["spread"]["ratio"] == pytest.approx(0.5) and flat["shift"]["sound"]["predicted"] == pytest.approx(0)
+    row = next(r for r in analyze.analyze(loaded, n=100) if r["primary"])
+    s = flat["shift"]["sound"]
+    assert s["actual"] == pytest.approx(row["estimate"]) and s["bias"] == pytest.approx(-row["estimate"])
+    assert s["bias_interval"][0] < s["bias"] < s["bias_interval"][1] < 0
+    c = models.ceiling(human, {"perfect": actual, "flat": np.full(48, actual.mean())}, splits=40)["error_on_half"]
+    assert c["perfect"]["level"] < c["half of the people"]["level"] < c["flat"]["level"]
+
+
+def test_baselines_and_the_note_about_the_missing_extra(loaded, export_file, monkeypatch):
+    found = models.find_media(loaded, export_file)
+    monkeypatch.setattr(models, "find_spec", lambda name: None)
+    m = models.models(loaded, found, n=100)
+    scores = m["inviting"]["scores"]
+    assert {"overall mean", "rules baseline", "fake:sim-hears", "fake:sim-sees-only"} == set(scores)
+    assert "not installed" in m["inviting"]["skipped"]["image embedding"] and "only score inviting" in m["bright"]["skipped"]["rules baseline"]
+    assert scores["overall mean"]["shift"]["light"]["predicted"] == pytest.approx(0)
+    assert scores["rules baseline"]["shift"]["light"]["predicted"] > 0 and scores["rules baseline"]["shift"]["sound"]["predicted"] > 0
+    assert scores["fake:sim-sees-only"]["shift"]["sound"]["predicted"] == pytest.approx(0) and not scores["fake:sim-sees-only"]["hears"]
+    assert scores["fake:sim-hears"]["spread"]["ratio"] < 1
+    # A stand-in for CLIP: average color. It knows warm from cold, so it must learn the light effect on unseen scenes.
+    colors = lambda images: pd.DataFrame({k: np.asarray(i, float).mean(axis=(0, 1)) / 255 for k, i in images.items()}).T  # noqa: E731
+    with_images = models.models(loaded, found, n=100, embedder=colors)["bright"]["scores"]["image embedding"]
+    assert with_images["shift"]["light"]["predicted"] > 1 and with_images["shift"]["sound"]["predicted"] == pytest.approx(0)
+    without = models.models(loaded, None, n=100)["inviting"]["skipped"]
+    assert "pictures were not found" in without["rules baseline"] and "pictures were not found" in without["image embedding"]
+
+
+def test_the_embedding_baseline_never_sees_the_scene_it_predicts():
+    rng = np.random.default_rng(0)
+    scene, x, y = np.repeat(np.arange(8), 4), rng.normal(size=(32, 5)), rng.normal(size=32)
+    before = models.ridge_unseen(x, y, scene)
+    y[scene == 3] += 100
+    after = models.ridge_unseen(x, y, scene)
+    assert np.allclose(before[scene == 3], after[scene == 3]) and not np.allclose(before[scene != 3], after[scene != 3])
+
+
+def test_the_report_folder(made, export_file, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(models, "find_spec", lambda name: None)
+    for name in ("one", "two"):
+        report.main([str(export_file), "--draws", "100", "--out", str(tmp_path / name)])
+    assert "SIMULATED DATA" in capsys.readouterr().out
+    text, raw = ((tmp_path / "one" / f).read_text(encoding="utf-8") for f in ("report.md", "summary.json"))
+    summary = json.loads(raw)
+    assert summary["simulated"] and "SIMULATED DATA" in text
+    assert len(summary["stamp"]["data_sha256"]) == 64 and summary["stamp"]["data_sha256"] in text
+    assert summary["stamp"]["commit"] == report.code_stamp()["commit"] and str(summary["stamp"]["commit"] or "unknown") in text
+    assert not any(p["code"] in text + raw for p in made[0]["participants"]), "no participant codes in a report"
+    for c in summary["charts"]:
+        assert c["file"] in text and (tmp_path / "one" / c["file"]).stat().st_size > 5000
+    for f in (tmp_path / "one").iterdir():
+        assert f.read_bytes() == (tmp_path / "two" / f.name).read_bytes(), "the same data gives the same report"
+
+
+def test_no_claim_about_a_picture_with_fewer_than_20_ratings(loaded, tmp_path):
+    few = models.models(loaded, None, n=100)["inviting"]["pictures"]
+    assert len(few) == 48 and all(p["n_ratings"] == 10 and "refused" in p and "mean" not in p for p in few)
+    path = simulate.write(tmp_path, *simulate.build(people=80, dropouts=0))
+    many = models.models(data.load(path), None, n=100)["inviting"]["pictures"]
+    assert all(p["n_ratings"] == 20 and p["interval"][0] <= p["mean"] <= p["interval"][1] for p in many)

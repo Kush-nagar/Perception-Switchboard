@@ -1,0 +1,15 @@
+# Which data counts. Freeze this file together with the study, before the first participant (docs/PLAN.md section 6).
+# The report stamps its hash, so a later change is visible.
+
+[people]
+status = ["complete"]       # only people who finished
+min_trials = 10             # trials that must be left of the 12 after the trial rules below
+drop_constant = true        # drop a person who gave one and the same number to every question of every trial
+
+[trials]
+need_audio_ok = true        # the page confirmed that the sound played
+min_ms = 1500               # faster than this is not an answer
+max_ms = 300000             # slower than this was a break
+
+[claims]
+min_ratings_per_picture = 20    # below this the report says nothing about a single picture. 20 is also the lowest value allowed.
