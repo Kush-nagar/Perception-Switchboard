@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "global": {
+    "light": 0,
+    "heat": 0,
+    "color": 0,
+    "contrast": 0
+  },
+  "regions": [
+    {
+      "mask": "part-1",
+      "light": 5,
+      "heat": 0
+    },
+    {
+      "mask": "part-2",
+      "light": 5,
+      "heat": 0
+    },
+    {
+      "mask": "part-3",
+      "light": 5,
+      "heat": 0
+    },
+    {
+      "mask": "part-4",
+      "light": 5,
+      "heat": 0
+    }
+  ]
+}

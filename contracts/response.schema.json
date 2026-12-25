@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "response.schema.json",
+  "title": "Response",
+  "description": "One rated trial. list and position count from 0. The browser never sends or receives predictions.",
+  "type": "object",
+  "properties": {
+    "study": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+$",
+      "maxLength": 64
+    },
+    "participant": {
+      "description": "Random code, never a name or email.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+$",
+      "minLength": 6,
+      "maxLength": 64
+    },
+    "list": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "position": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stimulus": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "maxLength": 64
+    },
+    "answers": {
+      "type": "object",
+      "properties": {
+        "inviting": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "bright": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "audio_ok": {
+      "type": "boolean"
+    },
+    "ms": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "study",
+    "participant",
+    "list",
+    "position",
+    "stimulus",
+    "answers",
+    "audio_ok",
+    "ms"
+  ],
+  "additionalProperties": false
+}

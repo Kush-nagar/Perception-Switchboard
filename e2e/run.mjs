@@ -3,11 +3,16 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
 import { createApp } from '../server.mjs';
+import participant from './participant.mjs';
+import results from './results.mjs';
 
 const GOAL_NAMES = /\b(welcoming|eerie|nostalgic|lonely|energetic)\b/i;
 
@@ -301,6 +306,78 @@ try {
   await page.locator('#cancel').click();
   await page.locator('#study').waitFor({ state: 'hidden' });
   console.log('PASS 6. 390 px width: Studio, Results and blind-test dialog do not scroll sideways');
+
+  // 7. Full frames of both scenes: a version 1 grade and its version 2 recipe give the build 0.1 pixels
+  const golden = JSON.parse(readFileSync(new URL('../test/golden/renders.json', import.meta.url), 'utf8'));
+  let compared = 0;
+  for (const [scene, want] of Object.entries(golden.scenes)) {
+    const got = await page.evaluate(
+      async ({ scene, grades }) => {
+        const load = (/** @type {string} */ path) => import(path);
+        const { grade, render } = await load('/core/render.mjs');
+        const { toRecipe } = await load('/core/recipe.mjs');
+        const hex = async (data) =>
+          [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map((x) => x.toString(16).padStart(2, '0')).join('');
+        const img = new Image();
+        img.src = `/media/${scene}.webp`;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = 1280;
+        canvas.height = 720;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, 1280, 720);
+        const src = ctx.getImageData(0, 0, 1280, 720).data;
+        const sample = [];
+        for (let y = 0; y < 720; y += 5)
+          for (let x = 0; x < 1280; x += 5) sample.push(...src.subarray((y * 1280 + x) * 4, (y * 1280 + x) * 4 + 3));
+        const hashes = {};
+        for (const [name, g] of Object.entries(grades))
+          hashes[name] = [await hex(grade(src, g)), await hex(render(src, toRecipe(g)))];
+        return { source: await hex(src), hashes, sample: await hex(new Uint8Array(sample)) };
+      },
+      { scene, grades: golden.grades }
+    );
+    for (const [name, [v1, v2]] of Object.entries(got.hashes)) assert.equal(v2, v1, `${scene} ${name}: version 2 differs`);
+    // The neutral grade changes nothing, so its golden hash is also the hash of the decoded photo.
+    // Another browser version may decode or scale the photo differently. Then there is nothing to compare with.
+    if (got.source !== want.full.neutral) {
+      console.log(`NOTE ${scene}: this browser decodes the photo differently, so the full-frame hashes were not compared`);
+      continue;
+    }
+    for (const [name, [v1]] of Object.entries(got.hashes)) assert.equal(v1, want.full[name], `${scene} ${name}: pixels changed`);
+    const sample = gunzipSync(readFileSync(new URL(`../test/golden/${scene}.rgb.gz`, import.meta.url)));
+    assert.equal(got.sample, createHash('sha256').update(sample).digest('hex'), `${scene}: sample is not from this scene`);
+    compared++;
+  }
+  console.log(`PASS 7. Version 1 and 2 render the same pixels; ${compared} of 2 full frames compared with build 0.1`);
+
+  // 8. The portable file works without any server
+  execFileSync(process.execPath, [fileURLToPath(new URL('../bundle.mjs', import.meta.url))]);
+  const portable = await browser.newContext({ offline: true });
+  const file = await portable.newPage();
+  attach(file);
+  const asked = [];
+  file.on('request', (r) => asked.push(r.url()));
+  await file.goto(pathToFileURL(fileURLToPath(new URL('../Perception-Switchboard.html', import.meta.url))).href);
+  await file.locator('#status', { hasText: 'Browser storage' }).waitFor();
+  await runContrarian(file);
+  assert.match(await file.locator('#log').innerText(), /rules baseline/i, 'The old critics are named rules baseline');
+  await file.locator('#start').click();
+  await file.locator('#begin').click();
+  for (const n of [3, 8]) { // simulated ratings
+    await file.locator('#scale button').nth(n - 1).click();
+    await file.locator('#advance').click();
+  }
+  await file.locator('#done').click();
+  await file.reload();
+  await file.locator('#count', { hasText: '1' }).waitFor();
+  assert.deepEqual(asked.filter((u) => !/^(file|data|blob):/.test(u)), [], 'The portable file asked for something');
+  await portable.close();
+  console.log('PASS 8. Portable file: Contrarian and a saved blind test without a server');
+
+  const env = { page, origin };
+  await participant(env);
+  await results(env);
 
   assert.equal(issues.length, 0, `Browser/network issues detected:\n${issues.join('\n')}`);
 } finally {

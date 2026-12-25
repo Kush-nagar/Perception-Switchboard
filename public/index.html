@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Perception Switchboard</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%23888' stroke-width='2.3'%3E%3Cellipse cx='20' cy='20' rx='9' ry='18' transform='rotate(45 20 20)'/%3E%3Cellipse cx='20' cy='20' rx='9' ry='18' transform='rotate(-45 20 20)'/%3E%3Ccircle cx='20' cy='20' r='17'/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"></head>
+<title>Perception Switchboard</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%23888' stroke-width='2.3'%3E%3Cellipse cx='20' cy='20' rx='9' ry='18' transform='rotate(45 20 20)'/%3E%3Cellipse cx='20' cy='20' rx='9' ry='18' transform='rotate(-45 20 20)'/%3E%3Ccircle cx='20' cy='20' r='17'/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="results/results.css"></head>
 <body>
 <header><div class="brand"><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.3"><ellipse cx="20" cy="20" rx="9" ry="18" transform="rotate(45 20 20)"/><ellipse cx="20" cy="20" rx="9" ry="18" transform="rotate(-45 20 20)"/><circle cx="20" cy="20" r="17"/></g><circle cx="20" cy="20" r="4" fill="currentColor"/></svg>Perception Switchboard</div>
 <nav><button class="on" id="studio">Studio</button><button id="results">Results <span id="count">0</span></button></nav>
@@ -27,7 +27,7 @@
 <p id="versus" hidden>Two directors take the same frame. A aims for welcoming, B for eerie.</p>
 <div id="tracks" hidden><p>Use two different audio clips you have permission to play. Each plays from the start for up to 16 seconds.</p>
 <div id="slots"></div></div>
-<label for="engine">Agent engine</label><select id="engine"><option value="local">Local search + cue critics</option></select>
+<label for="engine">Agent engine</label><select id="engine"><option value="local">Local search + rules baseline</option></select>
 <div hidden id="briefBox"><label for="brief">Direction for the vision model</label><input id="brief" maxlength="240" placeholder="Keep the windows inviting but the road cold."></div>
 <button class="primary" id="run">✧ &nbsp; Run director</button>
 <div class="fine" id="info" aria-live="polite">Uses pixel statistics. No model download required.</div>
@@ -42,7 +42,7 @@
 <dialog id="help"><h2>One scene, two readings</h2>
 <p>Pick a scene. In Solo, A stays fixed as B changes. In Contrarian, two directors aim for opposite moods. Drag the split to compare them.</p>
 <p>Try Light only, Palette only or Sound only to isolate a control. Sound only holds every pixel fixed and uses two local tracks. Audio tags are your hypotheses about each track. The model does not hear it.</p>
-<p>Each round evaluates color and exposure and rejects excessive clipping. The optional vision model sees a small still. Predicted invitingness is a hypothesis on a 1–10 scale.</p>
+<p>Each round scores average color and exposure with the rules baseline, which does not see the scene, and rejects excessive clipping. The optional vision model sees a small still. Predicted invitingness is a hypothesis on a 1–10 scale.</p>
 <p>Hand the screen to a fresh viewer before starting. The test hides goals and shuffles the order. Results store paired scores and settings locally. Export before changing devices.</p>
 <button class="primary" id="closeHelp">Got it</button></dialog>
 <dialog id="study"><div class="row spread"><div class="eyebrow" id="step"></div><button class="link" id="cancel">Exit</button></div>

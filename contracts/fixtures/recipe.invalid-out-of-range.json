@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "global": {
+    "light": 101,
+    "heat": 0,
+    "color": 0,
+    "contrast": 0
+  },
+  "regions": [
+    {
+      "mask": "windows",
+      "light": 20,
+      "heat": 30
+    }
+  ]
+}

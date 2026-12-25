@@ -1,0 +1,57 @@
+// The two-scene practice test of build 0.1. Participants of a real study use public/study/ instead.
+import {$,all,el,tell} from '../dom.mjs';
+import {save} from '../storage.mjs';
+import {axes} from '../core/recipe.mjs';
+import {audio,condition,cues,hasSound,refresh,state,tracks} from './state.mjs';
+import {display,render} from './stage.mjs';
+import {sync} from './controls.mjs';
+import {checkSound,preview} from './director.mjs';
+let selected=0,session,order,step;
+function beginStudy(){
+ if(!state.raw||!checkSound())return;
+ if(!hasSound()&&axes.every(k=>state.grades[0][k]===state.grades[1][k]))return tell('Make two different edits or run the director first.');
+ audio.pause();order=crypto.getRandomValues(new Uint8Array(1))[0]%2?[0,1]:[1,0];
+ session={id:crypto.randomUUID(),scene:state.scene,condition:condition(),time:new Date().toISOString(),order:order[0]?'BA':'AB',engine:state.engineId,
+  arms:[0,1].map(i=>{const a=state.run[i]||preview(i);return {g:{...a.best.g},track:cues(i),goal:a.goal,score:a.best.score,x:a.best.x,critics:a.best.p,trace:a.trace,brief:a.brief}})};
+ $('step').textContent='BLIND TEST';$('consent').hidden=false;$('trial').hidden=$('thanks').hidden=true;
+ $('audioNote').textContent=hasSound()?'Use headphones at a comfortable volume. Each clip starts automatically.':'Both scenes are silent.';
+ $('warning').textContent='';$('study').showModal();
+}
+let playingTrial=false;
+function stopTrial(){playingTrial=false;audio.pause();$('study').close();session=null;display()}
+export function playTrack(i){audio.src=tracks[i].url;audio.volume=.55;audio.currentTime=0;return audio.play()}
+function trial(){
+ selected=0;const i=order[step];
+ $('step').textContent='SCENE '+(step+1)+' / 2';$('advance').textContent=step?'Save both ratings':'Next scene →';
+ $('consent').hidden=true;$('trial').hidden=false;$('advance').disabled=true;$('warning').textContent='';
+ $('blind').getContext('2d').putImageData(render(i),0,0);
+ for(const b of all('#scale button')){b.classList.remove('on');b.disabled=hasSound()}
+ if(hasSound()){
+  playingTrial=true;$('warning').textContent='Listen to the clip before rating.';
+  playTrack(i).catch(()=>{$('warning').textContent='Playback failed. Exit and choose a supported file.'});
+ }
+}
+export function ended(){
+ if(!playingTrial)return;
+ playingTrial=false;$('warning').textContent='';for(const b of all('#scale button'))b.disabled=false;
+}
+async function advance(){
+ if(!selected||playingTrial)return;
+ session.arms[order[step]].y=selected;
+ if(!step){step=1;return trial()}
+ $('advance').disabled=$('cancel').disabled=true;
+ try{
+  await save(session,state.records);
+  state.records.push(session);refresh();sync();$('trial').hidden=true;
+  $('step').textContent='COMPLETE';$('thanks').hidden=false;$('warning').textContent='';
+ }catch(e){$('warning').textContent='Not saved. '+e.message;$('advance').disabled=false}
+ finally{$('cancel').disabled=false}
+}
+export function initBlindTest(){
+ for(let i=1;i<=10;i++){
+  const b=el('button',i,$('scale'));b.onclick=()=>{selected=i;for(const x of all('#scale button'))x.classList.toggle('on',x===b);$('advance').disabled=false};
+ }
+ $('start').onclick=beginStudy;$('begin').onclick=()=>{step=0;trial()};
+ $('advance').onclick=advance;$('done').onclick=$('cancel').onclick=stopTrial;
+ $('study').oncancel=e=>{e.preventDefault();if(!$('cancel').disabled)stopTrial()};
+}

@@ -1,11 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
+import {mkdtempSync,rmSync,readFileSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {direct,neutral,grade,evaluate,fit,benchmark,summarize,goals,legal} from '../public/engine.mjs';
-import {createApp,infer,validate} from '../server.mjs';
+import {neutral,legal} from '../public/core/recipe.mjs';
+import {grade} from '../public/core/render.mjs';
+import {evaluate} from '../public/core/rules.mjs';
+import {fit,benchmark,summarize} from '../public/core/ratings.mjs';
+import {direct,goals} from '../public/core/search.mjs';
+import {createApp} from '../server.mjs';
+import {infer} from '../server/routes/infer.mjs';
+import {validate} from '../server/study/sessions.mjs';
 const src=Uint8ClampedArray.from({length:1024},(_,i)=>i%4===3?255:32+(i*11)%155);
 const make=(scene='store',condition='Visual mix')=>({
  id:randomUUID(),time:new Date().toISOString(),engine:'local',order:'AB',scene,condition,
@@ -73,7 +79,7 @@ test('SQLite API integrity, validation, origin restriction and persistence after
  await start();
  const post=(data,path='/api/sessions')=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  const state=async()=> (await (await fetch(base+'/api/state')).json()).records;
- for(const route of ['/','/style.css','/app.mjs','/engine.mjs','/media/store.webp','/media/coast.webp'])assert.equal((await fetch(base+route)).status,200);
+ for(const route of ['/','/style.css','/app.mjs','/core/render.mjs','/media/store.webp','/media/coast.webp'])assert.equal((await fetch(base+route)).status,200);
  assert.equal((await fetch(base+'/server.mjs')).status,404);
  assert.equal((await fetch(base+'/api/state',{headers:{Origin:'https://example.org'}})).status,403);
  const r=make();assert.equal((await post(r)).status,201);assert.equal((await post(r)).status,200);
@@ -85,6 +91,9 @@ test('SQLite API integrity, validation, origin restriction and persistence after
  assert.deepEqual(await state(),[]);
 });
 test('static controls referenced by code are present in the document',()=>{
- const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8'),js=readFileSync(new URL('../public/app.mjs',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8'),
+  js=['app.mjs','dom.mjs','studio','results'].flatMap(f=>f.endsWith('.mjs')?[f]:readdirSync(new URL('../public/'+f,import.meta.url)).filter(n=>n.endsWith('.mjs')).map(n=>f+'/'+n))
+   .map(f=>readFileSync(new URL('../public/'+f,import.meta.url),'utf8')).join('\n');
+ assert.ok(js.includes("$('blind')"));
  for(const [,id] of js.matchAll(/\$\('([A-Za-z]+)'\)/g))assert.ok(html.includes('id="'+id+'"'),id);
 });

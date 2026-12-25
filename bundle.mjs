@@ -1,8 +1,14 @@
+// Builds the portable edition: one HTML file that works without a server.
 import {readFileSync as read,writeFileSync as write} from 'node:fs';
-const src=name=>read('public/'+name,'utf8');
-const scripts=src('engine.mjs').replace(/^export /gm,'')+'\n'+src('app.mjs').replace(/^import .*$/m,'').replace("location.protocol==='file:'","true");
+import {fileURLToPath} from 'node:url';
+import {buildSync} from 'esbuild';
+const root=fileURLToPath(new URL('.',import.meta.url));
+const src=name=>read(root+'public/'+name,'utf8');
+// The portable file always uses browser storage, wherever it is opened from.
+const script=buildSync({entryPoints:[root+'public/app.mjs'],bundle:true,write:false,format:'esm',charset:'utf8',
+ define:{'location.protocol':'"file:"'}}).outputFiles[0].text;
 const html=src('index.html')
- .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+src('style.css')+'</style>')
- .replace('<script type="module" src="app.mjs"></script>',()=>'<script type="module">'+scripts+'</script>')
- .replaceAll(/media\/(store|coast)\.webp/g,name=>'data:image/webp;base64,'+read('public/'+name).toString('base64'));
-write('Perception-Switchboard.html',html);
+ .replace(/<link rel="stylesheet" href="([^"]+)">/g,(_,name)=>'<style>'+src(name)+'</style>')
+ .replace('<script type="module" src="app.mjs"></script>',()=>'<script type="module">'+script+'</script>')
+ .replaceAll(/media\/(store|coast)\.webp/g,name=>'data:image/webp;base64,'+read(root+'public/'+name).toString('base64'));
+write(root+'Perception-Switchboard.html',html);

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stimulus.schema.json",
+  "title": "Stimulus",
+  "description": "One thing a person or model experiences. Immutable once it belongs to a frozen study. id is the SHA-256 of the other fields as JSON with sorted keys and no spaces (stimulusId in contracts/index.mjs and switchlab.contracts).",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "maxLength": 64
+    },
+    "scene": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 64
+    },
+    "source_sha": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "maxLength": 64
+    },
+    "recipe": {
+      "$ref": "recipe.schema.json"
+    },
+    "track": {
+      "description": "null means silent.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 64
+    },
+    "track_sha": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-f0-9]{64}$",
+      "maxLength": 64
+    },
+    "render_sha": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "maxLength": 64
+    },
+    "renderer": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "maxLength": 20
+    }
+  },
+  "required": [
+    "id",
+    "scene",
+    "source_sha",
+    "recipe",
+    "track",
+    "track_sha",
+    "render_sha",
+    "renderer"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "track": {
+        "type": "null"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "track_sha": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "track_sha": {
+        "type": "string"
+      }
+    }
+  }
+}

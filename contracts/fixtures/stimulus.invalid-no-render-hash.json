@@ -1,0 +1,24 @@
+{
+  "id": "221a1be05e5d577054701e3f8c50bd067b59e6d97120292bffe2f0cdf40f1668",
+  "scene": "store",
+  "source_sha": "d910aa8e87ed9a5de3da242eb8668b230daf04a5e0656d7251bd694ffb7b3b19",
+  "recipe": {
+    "version": 2,
+    "global": {
+      "light": 0,
+      "heat": 0,
+      "color": 0,
+      "contrast": 0
+    },
+    "regions": [
+      {
+        "mask": "windows",
+        "light": 20,
+        "heat": 30
+      }
+    ]
+  },
+  "track": "calm-1",
+  "track_sha": "442753d80e045016271ba38d5fb3fa4403628329c26e7fdcc4f86ab38d385fef",
+  "renderer": "2.0.0"
+}

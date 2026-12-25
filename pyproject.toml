@@ -1,0 +1,21 @@
+[project]
+name = "switchlab"
+version = "0.1.0"
+description = "Analysis lab of Perception Switchboard"
+requires-python = ">=3.11"
+dependencies = ["jsonschema>=4.23", "matplotlib>=3.10", "numpy>=2.2", "pandas>=2.2", "pytest>=8.3"]
+
+[project.optional-dependencies]
+# Heavy packages. Every worktree runs `uv run`, so they are never installed by default: uv sync --extra models
+models = ["pillow>=11", "torch>=2.6", "transformers>=4.50"]
+
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = "lab"
+module-name = "switchlab"
+
+[tool.pytest.ini_options]
+testpaths = ["lab/tests"]
