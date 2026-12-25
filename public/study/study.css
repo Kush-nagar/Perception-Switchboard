@@ -1,2 +1,50 @@
-/* Styles of the participant pages. Task T08. */
-body{background:#111;color:#eee;font:18px/1.5 system-ui;margin:0;padding:2rem}
+/* Looks of the study pages. Dark and quiet, nothing moves. */
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color-scheme:dark;--bg:#141515;--panel:#1f2020;--ink:#f4f1e9;--dim:#aeafac;--accent:#ff9668;--edge:#393a39;--control:#7a7c78}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",Arial,sans-serif}
+main{max-width:792px;margin:auto;padding:20px 16px 40px}
+h1,h2{font-weight:normal;font-family:Georgia,serif;line-height:1.2;margin:0 0 12px}
+h1{font-size:30px}h2{font-size:20px;margin-top:24px}h1:focus{outline:none}
+main[data-view=scene] h1,main[data-view=recognize] h1{font-size:20px;margin-bottom:8px}
+p,ul{margin:12px 0}ul{padding-left:22px}li{margin:6px 0}
+
+.picture{aspect-ratio:16/9;background:var(--panel);border-radius:10px;overflow:hidden}
+.picture img{display:block;width:100%;height:100%;object-fit:contain}
+#state{margin:8px 0;min-height:1.5em;color:var(--dim)}
+
+fieldset{border:0;padding:0;margin:14px 0 0;min-width:0}
+legend{padding:0;margin-bottom:8px;font-size:18px;font-weight:600}
+fieldset:disabled legend{color:var(--dim)}
+.scale{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
+.scale label{position:relative;cursor:pointer}
+/* The radio lies unseen over its whole button, so that a click or a tap reaches it. */
+.scale input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.scale span{display:block;line-height:42px;text-align:center;border:1px solid var(--control);border-radius:8px}
+.scale input:disabled+span{color:var(--dim);border-style:dashed}
+.scale input:checked+span{background:var(--accent);border-color:var(--accent);color:#201611;font-weight:700}
+.scale input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
+.scale input:disabled{cursor:default}
+.ends{display:flex;justify-content:space-between;gap:16px;margin:4px 0 0;font-size:14px;color:var(--dim)}
+.ends span:last-child{text-align:right}
+
+.choices label{display:inline-flex;align-items:center;gap:10px;min-height:44px;margin:0 8px 8px 0;padding:8px 18px;border:1px solid var(--control);border-radius:8px;cursor:pointer}
+.choices label:has(:checked){border-color:var(--accent)}
+.check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+input[type=radio],input[type=checkbox]{width:18px;height:18px;flex:none;margin:0;accent-color:var(--accent)}
+
+button{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--control);border-radius:8px;min-height:44px;padding:8px 20px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#201611;font-weight:600}
+button:disabled{background:var(--panel);border-color:var(--control);color:var(--dim);cursor:default}
+button.link{border:0;padding:8px 0;color:var(--dim);text-decoration:underline}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+form>button,form>.row{margin-top:16px}
+
+details{margin-top:32px;border-top:1px solid var(--edge);padding-top:8px}
+summary{cursor:pointer;color:var(--dim);padding:8px 0}
+#oldcode{font:16px Consolas,monospace;min-height:44px;width:16em;max-width:100%;padding:8px 12px;background:var(--panel);color:var(--ink);border:1px solid var(--control);border-radius:8px}
+.code{font:600 20px Consolas,monospace;letter-spacing:.06em;white-space:nowrap}
+.error{color:#ffc6ae}.error:empty{margin:0}
+footer{margin-top:32px;border-top:1px solid var(--edge);padding-top:8px}
+
+@media(max-width:600px){.scale{grid-template-columns:repeat(5,1fr)}}
