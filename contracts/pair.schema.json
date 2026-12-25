@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pair.schema.json",
+  "title": "Pair",
+  "description": "One side-by-side pair of Study 2: the untouched scene and one edit of it, both silent. Server only: a browser gets a PairView instead. Holds no score, those are ViewerResults of the two stimuli. Immutable once it belongs to a frozen study. id is the SHA-256 of the other fields, made like the id of a Stimulus. source and edit must share scene, source_sha and renderer, and their pictures must differ.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "maxLength": 64
+    },
+    "source": {
+      "description": "The scene with a recipe that changes nothing. It goes through the same renderer as the edit, so that nothing but the edit tells the two files apart.",
+      "$ref": "stimulus.schema.json",
+      "properties": {
+        "track": {
+          "type": "null"
+        },
+        "recipe": {
+          "const": {
+            "version": 2,
+            "global": {
+              "light": 0,
+              "heat": 0,
+              "color": 0,
+              "contrast": 0
+            },
+            "regions": []
+          }
+        }
+      }
+    },
+    "edit": {
+      "$ref": "stimulus.schema.json",
+      "properties": {
+        "track": {
+          "type": "null"
+        }
+      }
+    },
+    "budget": {
+      "description": "How many proposals the Director could make.",
+      "enum": [
+        2,
+        8,
+        32
+      ]
+    },
+    "optimizer": {
+      "description": "What the edit was optimized against.",
+      "enum": [
+        "rules",
+        "viewer",
+        "panel"
+      ]
+    },
+    "viewers": {
+      "description": "Who gave the scores the Director saw, named as in ViewerResult: one for rules and viewer, at least two for panel. Never the held-out viewer.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+:[^ ]+$",
+        "maxLength": 120
+      }
+    }
+  },
+  "required": [
+    "id",
+    "source",
+    "edit",
+    "budget",
+    "optimizer",
+    "viewers"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "optimizer": {
+        "const": "panel"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "viewers": {
+        "minItems": 2
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "viewers": {
+        "maxItems": 1
+      }
+    }
+  }
+}

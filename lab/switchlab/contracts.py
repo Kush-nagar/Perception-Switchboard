@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
 FOLDER = Path(__file__).resolve().parents[2] / "contracts"
-NAMES = ("recipe", "stimulus", "viewer-result", "study", "response", "attention")
+NAMES = ("recipe", "stimulus", "viewer-result", "study", "response", "attention", "pair", "pair-view", "choice", "pair-study")
 SCHEMAS = {n: json.loads((FOLDER / f"{n}.schema.json").read_text(encoding="utf-8")) for n in NAMES}
 _registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in SCHEMAS.values())
 _validators = {n: Draft202012Validator(s, registry=_registry) for n, s in SCHEMAS.items()}
@@ -29,6 +29,7 @@ def canonical(value) -> str:
 
 
 def stimulus_id(stimulus: dict) -> str:
+    """The id of a Stimulus, and of a Pair: the hash of all its other fields."""
     fields = {k: v for k, v in stimulus.items() if k != "id"}
     return hashlib.sha256(canonical(fields).encode()).hexdigest()
 
@@ -56,6 +57,18 @@ def _extra(name, v):
         return ["lists name an unknown stimulus"]
     if name == "attention" and v["outcome"] != ("missing" if v["answer"] is None else "passed" if v["answer"] == v["expected"] else "failed"):
         return ["outcome does not follow from answer"]
+    if name == "pair":
+        source, edit = v["source"], v["edit"]
+        if any(x["id"] != stimulus_id(x) for x in (source, edit, v)):
+            return ["id does not match the fields"]
+        if any(source[k] != edit[k] for k in ("scene", "source_sha", "renderer")):
+            return ["source and edit are not the same scene"]
+        if source["render_sha"] == edit["render_sha"]:
+            return ["source and edit are the same picture"]
+    if name == "pair-view" and any(v[side] != f"/api/study/media/{v['id']}/{side}" for side in ("left", "right")):
+        return ["an address does not match its trial and side"]
+    if name == "pair-study" and not {i for ids in v["lists"] for i in ids} <= set(v["pairs"]):
+        return ["lists name an unknown pair"]
     return []
 
 
