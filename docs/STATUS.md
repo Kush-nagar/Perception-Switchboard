@@ -16,6 +16,8 @@ Updated 25 December 2026, about 16:00. Nothing has been pushed. No paid calls we
 | Attention check | `9dc91e9` |
 | Recognition question | `c5404e4` |
 | T08 Participant pages | `cad93f3` |
+| Pair contract (needed by T11) | `b14dbce` |
+| T12 Scout | `db64d25` |
 
 Try the participant flow with `node e2e/demo-study.mjs`. It uses demo material and deletes the answers when stopped with Ctrl+C.
 
@@ -24,15 +26,14 @@ Try the participant flow with `node e2e/demo-study.mjs`. It uses demo material a
 | Task | Branch |
 |---|---|
 | T09 Region light | `task/region-light-00569e` |
-| T12 Scout | `task/scout-56be36` |
-| Pair contract (needed by T11) | `task/pair-contract-614264` |
+| Scout to study (candidate edits, study from picks) | `task/scout-to-study-e3f700` |
 | T13 Results page | `task/results-page-c977d2` |
 | T14 Hosted study | `task/hosted-study-99c719` |
 
 ## Next
 
 1. T10 Director v2, when T09 has landed.
-2. T11 Pressure study, when T10, T14 and the pair contract have landed.
+2. T11 Pressure study, when T10 and T14 have landed. It should accept more than 8 scenes: with 18 pairs from 8 scenes the original keeps coming back. Kushagra chooses the number before Study 2 is frozen.
 3. T15 Report, when there is real study data.
 
 ## Still open
