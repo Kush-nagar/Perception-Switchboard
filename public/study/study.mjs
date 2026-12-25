@@ -138,8 +138,10 @@ function soundCheck(){
   halt();
   if(!running)return failed();
   $('.error').textContent='';
-  halt=play(testSound(side),whole=>{if(!whole)failed()}).stop;
-  $('#next').disabled=false;
+  halt=play(testSound(side),whole=>{
+   if(!whole)return failed();
+   $('#next').disabled=false;
+  }).stop;
  };
  $('form').onsubmit=event=>{
   event.preventDefault();
@@ -300,7 +302,6 @@ function check({attention,trial:coming}){
  }
 }
 
-/** The picture again, without sound. */
 async function recognize({id,image:url,question,done}){
  const mine=turn,image=await picture(url).catch(()=>null);
  if(mine!==turn)return;

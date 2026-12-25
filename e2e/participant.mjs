@@ -17,6 +17,8 @@ function tone(frequency){
 }
 /** Notes in the page when each sound starts and when questions open. Runs before the page's own script. */
 function spy(){
+ // The page picks the ear of its test sound by chance. Here it is always the left one.
+ Math.random=()=>0;
  const log=/** @type {any} */(window).log={sounds:[],opened:[]};
  const start=AudioBufferSourceNode.prototype.start;
  AudioBufferSourceNode.prototype.start=function(...args){
@@ -78,18 +80,16 @@ export default async function participant({page:studio,origin}){
     await view('start');
     await page.locator('#go').click();
    },
-   /** The side of the test sound is random: try both. */
+   /** The test sound ends on the left here, see spy(). First a wrong answer, then the right one. */
    async side(){
-    for(let i=0;await this.current()==='sound';i++){
-     assert.ok(i<6,'The sound check does not end');
-     const radio=page.locator('main input[type=radio]:not(:disabled)').nth(i%2);
-     await radio.waitFor();
-     await radio.check({force:true});
-     await next.click();
-     await page.waitForTimeout(100);
-     const again=page.locator('#play');
-     if(await this.current()==='sound'&&await again.isEnabled())await again.click();
-    }
+    const radios=page.locator('main input[type=radio]');
+    await radios.nth(1).check({force:true});
+    await next.click();
+    await page.locator('.error',{hasText:'That was not it'}).waitFor();
+    assert.equal(await next.isEnabled(),false,'The sound comes again before the next try');
+    await page.locator('#play').click();
+    await radios.nth(0).check({force:true});
+    await next.click();
    },
    async rate(inviting,bright){
     await page.locator('fieldset:not(:disabled)').nth(1).waitFor({timeout:15000});
@@ -275,17 +275,12 @@ export default async function participant({page:studio,origin}){
   await p.view('sound');
   await p.narrow('sound');
   await press('#play');
-  for(let i=0;await p.current()==='sound';i++){
-   assert.ok(i<6,'The sound check does not end');
-   await p.page.locator('main input[type=radio]:not(:disabled)').first().waitFor();
-   await press('input[type=radio]','Space');
-   if(i%2)await keys.press('ArrowRight');
-   await press('#next');
-   await p.page.waitForTimeout(100);
-   if(await p.current()==='sound')await press('#play');
-  }
-  const rate=async()=>{
+  await press('input[type=radio]','Space');
+  await p.page.locator('#next:not(:disabled)').waitFor();
+  await press('#next');
+  const rate=async(opened=async()=>{})=>{
    await p.page.locator('fieldset:not(:disabled)').nth(1).waitFor({timeout:15000});
+   await opened();
    for(const name of await p.page.locator('fieldset').evaluateAll(list=>list.map(f=>f.querySelector('input').name))){
     await press(`input[name="${name}"]`,'Space');
     await keys.press('ArrowRight');
@@ -311,7 +306,8 @@ export default async function participant({page:studio,origin}){
    await p.scene(n);
    const running=await p.page.evaluate(()=>document.getAnimations().length);
    assert.equal(running,0,'Nothing moves with reduced motion');
-   await rate();
+   const box=()=>p.page.locator('fieldset').first().boundingBox(),locked=await box();
+   await rate(async()=>assert.deepEqual(await box(),locked,'Nothing jumps when the questions open'));
    n++;
    await p.page.waitForFunction(n=>document.getElementById('study').dataset.view!=='scene'||document.querySelector('h1').textContent.startsWith(`Scene ${n} of`),n);
   }
