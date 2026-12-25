@@ -50,7 +50,7 @@ T09 to T15 have not started. T11's contract change is a separate task that lands
 - Choose 3 calm and 3 tense tracks with a license that allows this use. Save each license page. The six tracks in the library are placeholders.
 
 **Before the freeze**
-- Read the cut-offs in `lab/switchlab/exclusions.toml`.
+- Read the cut-offs in `lab/switchlab/exclusions.toml`. Decided on 25 December: the fastest allowed answer stays at 1.5 seconds for now. Set the final limit from the pilot's real answer times, before the freeze.
 - Decide whether the AI viewers also predict "bright". At 18 calls a day, Gemini needs at least 8 days for "inviting" alone and 16 for both.
 - Confirm when the answer timer starts. It must start with the scene and sound. Nothing measures it yet; Attention check defines it and T08 builds it.
 
