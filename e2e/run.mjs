@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
-import { createApp } from '../server.mjs';
+import { createApp, createStudyApp } from '../server.mjs';
 import participant from './participant.mjs';
 import results from './results.mjs';
 
@@ -113,17 +113,21 @@ async function assertNoOverflow(page, label, checkDialog = false) {
 const browser = await launchBrowser();
 const tmpDir = mkdtempSync(join(tmpdir(), 'ps-e2e-'));
 const server = createApp(join(tmpDir, 'sessions.db'), '');
+const study = createStudyApp(join(tmpDir, 'sessions.db'));
 const issues = [];
 
 try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
+  study.listen(0, '127.0.0.1');
+  await once(study, 'listening');
+  const studyOrigin = `http://127.0.0.1:${study.address().port}`;
 
   const context = await browser.newContext();
   await context.route('**/*', (route) => {
     const url = route.request().url();
-    if (url === origin || url.startsWith(`${origin}/`) || url.startsWith('blob:') || url.startsWith('data:')) {
+    if (url === origin || url.startsWith(`${origin}/`) || url.startsWith(`${studyOrigin}/`) || url.startsWith('blob:') || url.startsWith('data:')) {
       return route.continue();
     }
     issues.push(`Blocked external request: ${url}`);
@@ -376,14 +380,14 @@ try {
   console.log('PASS 8. Portable file: Contrarian and a saved blind test without a server');
 
   const env = { page, origin };
-  await participant(env);
+  await participant({ page, origin: studyOrigin });
   await results(env);
 
   assert.equal(issues.length, 0, `Browser/network issues detected:\n${issues.join('\n')}`);
 } finally {
   await browser.close().catch(() => {});
-  if (server.listening) {
-    await new Promise((resolve) => server.close(resolve));
+  for (const s of [server, study]) {
+    if (s.listening) await new Promise((resolve) => s.close(resolve));
   }
   rmSync(tmpDir, { recursive: true, force: true });
 }

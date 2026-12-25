@@ -1,4 +1,5 @@
-// The local operator server. It listens on 127.0.0.1 only.
+// Two servers, both on 127.0.0.1 only: the Studio for the operator, and the study for participants.
+// They have separate addresses because the Studio serves the library, and its manifest says which track is calm or tense.
 import http from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
@@ -10,6 +11,7 @@ import {openStudyStore} from './server/study/store.mjs';
 import {createStudyEngine} from './server/study/engine.mjs';
 import {loadViewers} from './server/viewers/index.mjs';
 import {createPanel} from './server/viewers/panel.mjs';
+import {folder} from './server/static.mjs';
 import pages from './server/routes/pages.mjs';
 import library from './server/routes/library.mjs';
 import sessions from './server/routes/sessions.mjs';
@@ -19,12 +21,27 @@ import operator from './server/routes/operator.mjs';
 import viewers from './server/routes/viewers.mjs';
 import results from './server/routes/results.mjs';
 
-export function createApp(path=':memory:',model=process.env.PS_MODEL||''){
+function open(path){
  const db=new DatabaseSync(path);
  db.exec('PRAGMA journal_mode=WAL');
+ return db;
+}
+/** The Studio. It answers neither the participant pages nor their routes. */
+export function createApp(path=':memory:',model=process.env.PS_MODEL||''){
+ const db=open(path);
  const loaded=loadViewers();
  const context={model,sessions:createSessions(db),study:createStudyEngine(openStudyStore(db)),viewers:loaded,panel:createPanel(loaded)};
- const routes=[pages,library,sessions,infer,participant,operator,viewers,results].map(group=>group(context));
+ /** @type {import('./server/http.mjs').Handler} */
+ const noStudy=({url,send})=>{if(url.startsWith('/study/'))return send(404,{error:'Unknown route'})};
+ return serve(db,[noStudy,...[pages,library,sessions,infer,operator,viewers,results].map(group=>group(context))]);
+}
+/** What a participant can reach: public/study/ and the participant routes. A new route group is never added here by itself. @param {string} path the database file of the Studio */
+export function createStudyApp(path){
+ const db=open(path),context=/** @type {any} */({study:createStudyEngine(openStudyStore(db))});
+ return serve(db,[folder(new URL('./public/study/',import.meta.url),'/study/'),participant(context)]);
+}
+/** @param {DatabaseSync} db closed with the server @param {import('./server/http.mjs').Handler[]} routes */
+function serve(db,routes){
  const server=http.createServer(async(req,res)=>{
    const send=sender(res);
    try {
@@ -42,6 +59,7 @@ export function createApp(path=':memory:',model=process.env.PS_MODEL||''){
 if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
  const dir=new URL('./data/',import.meta.url);
  mkdirSync(dir,{recursive:true});
- const port=Number(process.env.PORT||4173);
- createApp(fileURLToPath(new URL('sessions.db',dir))).listen(port,'127.0.0.1',()=>console.log('Perception Switchboard • http://127.0.0.1:'+port));
+ const port=Number(process.env.PORT||4173),studyPort=Number(process.env.STUDY_PORT||port+1),file=fileURLToPath(new URL('sessions.db',dir));
+ createApp(file).listen(port,'127.0.0.1',()=>console.log('Studio, for you only:    http://127.0.0.1:'+port));
+ createStudyApp(file).listen(studyPort,'127.0.0.1',()=>console.log('Study, for participants: http://127.0.0.1:'+studyPort+'/study/'));
 }

@@ -4,16 +4,15 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,readFileSync,readdirSync,writeFileSync,rmSync} from 'node:fs';
 import {once} from 'node:events';
 import {crc32,deflateSync} from 'node:zlib';
-import {createApp} from '../server.mjs';
+import {createApp,createStudyApp} from '../server.mjs';
 import {createSessions} from '../server/study/sessions.mjs';
 import {openStudyStore} from '../server/study/store.mjs';
 import {buildLightSound} from '../server/study/design.mjs';
 import {createStudyEngine,csv} from '../server/study/engine.mjs';
 import {decode,encode} from '../server/study/png.mjs';
-import participant from '../server/routes/participant.mjs';
 import {main} from '../tools/study.mjs';
 import {main as scoreMain,readSet} from '../tools/score.mjs';
 import {loadViewers} from '../server/viewers/index.mjs';
@@ -202,10 +201,12 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
  const practice={id:'a'.repeat(36),scene:'practice',time:'today',order:'AB',condition:'Light only',engine:'rules',
   arms:[0,1].map(light=>({g:{light,heat:0,contrast:0,color:0},track:'',goal:'Welcoming',y:5,score:5,x:[1,0,0,0,0,0,0]}))};
  createSessions(connection).save(practice);
- const app=createApp(db,'');
- app.listen(0,'127.0.0.1');
- await once(app,'listening');
- apps.push(app);
+ const app=createStudyApp(db),studio=createApp(db,'');
+ for(const server of [app,studio]){
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  apps.push(server);
+ }
  const origin='http://127.0.0.1:'+app.address().port,wire=[];
  async function ask(path,body,status=200,keys=['error']){
   const url=origin+path;
@@ -262,11 +263,13 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
  assert.equal(csv(result).trim().split('\r\n').length,25);
  assert.equal(result.responses.length,12);
  assert.ok(!JSON.stringify(result).includes('practice'));
- assert.deepEqual((await ask('/api/state',undefined,200,null)).records,[practice]);
+ assert.deepEqual((await (await fetch('http://127.0.0.1:'+studio.address().port+'/api/state')).json()).records,[practice]);
  await engine.close(id);
  await post('next',{code},409);
  await post('withdraw',{code},200,['removed']);
  assert.equal((await engine.export(id)).responses.length,0);
+ // Both servers and this test hold the file open. The write-ahead log must not keep the person either.
+ for(const file of [db,db+'-wal'])assert.ok(!readFileSync(file).includes(code),file);
  for(const {name} of connection.prepare("SELECT name FROM sqlite_master WHERE type='table'").all())
   assert.ok(!JSON.stringify(connection.prepare('SELECT * FROM '+name).all()).includes(code));
 });
@@ -326,6 +329,46 @@ test('no address freezes, closes or exports a study, and the list says nothing a
   assert.ok(!text.includes(code));
  }
  assert.equal((await engine.export(id)).study.status,'frozen');
- // A public server leaves the operator file out. The participant routes never answer for it.
- assert.equal(await participant(/** @type {any} */({study:engine}))({method:'GET',url:list,send:()=>assert.fail('answered'),json:async()=>({})}),undefined);
+});
+
+test('the participant address serves the study and nothing else, and the Studio does not serve the study',async t=>{
+ const {apps,db,id,bundle}=await setup(t),study=createStudyApp(db),studio=createApp(db,'');
+ for(const server of [study,studio]){
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  apps.push(server);
+  assert.equal(server.address().address,'127.0.0.1');
+ }
+ const ports=[study,studio].map(s=>s.address().port),wire=[];
+ // Raw requests: fetch would tidy up the ../ before sending.
+ const ask=(port,method,path,body='',headers={})=>new Promise((ok,no)=>http.request({port,host:'127.0.0.1',method,path,headers:{'Content-Type':'application/json',...headers}},r=>{
+  const chunks=[];r.on('data',d=>chunks.push(d));r.on('end',()=>{
+   const text=Buffer.concat(chunks).toString('latin1');
+   if(port===ports[0])wire.push(JSON.stringify(r.headers),text);
+   ok({status:r.statusCode,text});
+  });
+ }).on('error',no).end(body));
+ for(const path of ['/study/','/study/index.html','/study/study.mjs','/study/study.css'])assert.equal((await ask(ports[0],'GET',path)).status,200,path);
+ // Everything the Studio can serve, taken from the folders themselves, plus its routes.
+ const files=(dir,prefix)=>readdirSync(dir,{recursive:true,withFileTypes:true}).filter(e=>e.isFile())
+  .map(e=>prefix+(e.parentPath+'/'+e.name).slice(dir.length).replaceAll('\\','/').replace(/^\/+/,''));
+ const closed=[...files('public','/').filter(x=>!x.startsWith('/study/')),...files('library','/library/'),
+  '/','/library/','/results/','/study/../library/tracks/manifest.json','/study/%2e%2e/library/tracks/manifest.json','/../library/tracks/manifest.json',
+  '/api/state','/api/sessions','/api/sessions/'+'a'.repeat(36),'/api/infer','/api/viewers','/api/results','/api/operator/studies','/api/operator/studies/'+id+'/export.json'];
+ assert.ok(closed.includes('/library/tracks/manifest.json')&&closed.includes('/library/tracks/tense-1.mp3')&&closed.includes('/index.html'));
+ for(const path of closed)for(const method of ['GET','POST','DELETE']){
+  const {status,text}=await ask(ports[0],method,path,method==='POST'?'{}':'');
+  assert.equal(status,404,method+' '+path);
+  assert.equal(text,'{"error":"Unknown route"}');
+ }
+ assert.equal((await ask(ports[0],'GET','/study/','',{Host:'127.0.0.1:'+ports[1]})).status,403);
+ assert.equal((await ask(ports[0],'POST','/api/study/claim','{')).status,400);
+ const person=JSON.parse((await ask(ports[0],'POST','/api/study/claim',JSON.stringify({study:id}))).text);
+ assert.equal((await ask(ports[0],'POST','/api/study/next',JSON.stringify({code:person.code}))).status,200);
+ const said=wire.join('\n').toLowerCase();
+ for(const word of [':'+ports[1],'4173','studio','library','operator','warm','cold','calm','tense','light-sound',...bundle.stimuli.flatMap(s=>[s.scene,s.track])])
+  assert.ok(!said.includes(word),word);
+ for(const path of ['/study/','/study/index.html','/study/study.mjs'])assert.equal((await ask(ports[1],'GET',path)).status,404,path);
+ for(const action of ['claim','next','answer','withdraw'])assert.equal((await ask(ports[1],'POST','/api/study/'+action,JSON.stringify({study:id}))).status,404);
+ assert.equal((await ask(ports[1],'GET','/library/tracks/manifest.json')).status,200);
 });
