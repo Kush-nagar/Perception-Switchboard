@@ -36,22 +36,20 @@ const more=(title,...inside)=>h('details',null,h('summary',null,title),...inside
 
 // ---- 1. the rectangle
 
-const probe=(card,id)=>card?.probes.find(p=>p.id===id);
-const rated=(card,id)=>{const r=probe(card,id)?.ratings;return r?.length?average(r):null};
+const rated=(card,picture)=>{const r=card[picture]?.ratings;return r?.length?average(r):null};
 function opening(data,photo,level){
  const rules=data.viewers.find(v=>v.role==='rules').card,empty=rated(rules,'blank'),store=rated(rules,'photo');
  const picture=(src,alt,value,text)=>h('figure',null,h('img',{src,alt,width:640,height:360}),
   h('figcaption',null,h('span',{class:'big'},score(value),h('small',null,' / 10')),h('span',null,text)));
  const said=c=>{
-  const s=probe(c,'blank')?.status;
-  return s==='pass'?'✓ Yes':s==='fail'?'✕ No':'Not finished';
+  const s=c.blank?.status;
+  return [s==='pass'?'✓ Yes':s==='fail'?'✕ No':'Not finished',h('small',null,{passed:'passed all checks',failed:'failed the checks',open:'checks not finished'}[c.status])];
  };
  const rows=data.viewers.map(({id,role,card})=>{
   const who=[nameOf(id),h('small',null,role==='rules'?'average color, no AI':role==='held-out'?'AI, kept aside as a check':'AI',card?.simulated?', simulated answers':'')];
-  if(!card)return [who,h('td',{colspan:3,class:'none'},'Not run yet')];
+  if(!card)return [who,h('td',{colspan:3,class:'none'},role==='held-out'?'Scores kept back, so the AI director can’t learn from them':'Not run yet')];
   return [who,...['blank','photo'].map(p=>{const x=rated(card,p);return x===null?'No usable score':score(x)}),said(card)];
  });
- const run=data.viewers.filter(v=>v.card);
  return [
   h('div',{class:'hero'},
    h('h'+level,{class:'claim'},`My first automatic critic gave a blank beige rectangle ${score(empty)} out of 10 for how inviting it looks.`),
@@ -59,14 +57,11 @@ function opening(data,photo,level){
    h('div',{class:'pair'},
     picture(data.blank,'A plain beige rectangle with nothing in it',empty,'Blank rectangle'),
     picture(photo,'A corner shop on a rainy evening, its windows lit',store,'Photo of a shop')),
-   h('p',{class:'note'},`Both scores are a real run of the rules baseline on ${day(rules.started)}, ${probe(rules,'blank').ratings.length} answers per picture.`)),
+   h('p',{class:'note'},`Both scores are a real run of the rules baseline on ${day(rules.started)}, ${rules.blank.ratings.length} answers per picture.`)),
   h('div',{class:'part'},
    h('h'+(level+1),null,'Does the viewer notice that nothing is there?'),
    h('p',null,'Each viewer rates the same two pictures. One that sees a place in the rectangle does not join the panel.'),
-   grid('Score of each viewer for the two pictures',['Viewer','Rectangle','Shop','Noticed it is blank'],rows,'cards'),
-   more('All checks of the viewers that have run',run.map(({id,card})=>[
-    h('h'+(level+2),null,`${nameOf(id)}: ${{passed:'passed',failed:'failed',open:'not finished'}[card.status]}`),
-    grid('Checks of '+nameOf(id),['Check','Result','What happened'],card.probes.map(p=>[p.title,{pass:'✓ Pass',fail:'✕ Fail',recorded:'Recorded',none:'Does not apply',open:'Not finished'}[p.status],p.finding]))])))
+   grid('Score of each viewer for the two pictures',['Viewer','Rectangle','Shop','Noticed it is blank'],rows))
  ];
 }
 
@@ -186,6 +181,7 @@ function story(data,photo,level){
    out.push(part('Do viewers know how much people disagree?',h('p',null,'Predicted spread of the answers divided by the spread among people. Below 1, the viewer thinks people agree more than they do. The bar is the 95% interval.'),...spreads(q,main)));
   }else out.push(part('Predicted against actual change',h('p',null,'This report has no AI viewer that predicted every scene, so there is nothing to compare yet.')));
   if(q.failure)out.push(part('One miss, in full',...miss(q.failure,main,level+1,made)));
+  else if(q.failure_kept_back)out.push(part('One miss, in full',h('p',null,'The largest miss belongs to the viewer that is kept aside, so it is not shown here.')));
  }else out.push(part('Can AI viewers predict how people react?',h('p',null,'The report has no ratings of how inviting the places feel.')));
  const left=[...Object.entries(r.sample.people_excluded).map(([k,v])=>['People: '+k,String(v)]),...Object.entries(r.sample.trials_excluded).map(([k,v])=>['Ratings: '+k,String(v)])];
  out.push(part('The small print',

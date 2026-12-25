@@ -12,7 +12,7 @@ export default {
   },
   "stamp": {
    "data_sha256": "847fe767c42c42215a1e03adca9007ee2d59554996fd1fc564ed0361a6f14208",
-   "commit": "cad93f382d8495fb1ed91202460b15acd2dc8a22",
+   "commit": "d6d46b3fe7d87cbf978bd8c8a1f9fa693698a8ba",
    "uncommitted_changes": false
   },
   "notes": [],
@@ -822,6 +822,27 @@ export default {
      }
     },
     "ceiling": {
+     "half_size": {
+      "people": [
+       20,
+       20
+      ],
+      "ratings": [
+       240,
+       240
+      ],
+      "stimuli": [
+       48,
+       48
+      ],
+      "scenes": [
+       12,
+       12
+      ]
+     },
+     "n_people": 40,
+     "n_scenes": 12,
+     "n_ratings": 480,
      "error_on_half": {
       "half of the people": {
        "level": 0.948167,
@@ -848,29 +869,9 @@ export default {
        "light": 2.704717,
        "sound": 0.929325
       }
-     },
-     "half_size": {
-      "people": [
-       20,
-       20
-      ],
-      "ratings": [
-       240,
-       240
-      ],
-      "stimuli": [
-       48,
-       48
-      ],
-      "scenes": [
-       12,
-       12
-      ]
-     },
-     "n_people": 40,
-     "n_scenes": 12,
-     "n_ratings": 480
+     }
     },
+    "failure_kept_back": false,
     "failure": {
      "viewer": "fake:sim-hears",
      "effect": "sound",
@@ -1736,6 +1737,27 @@ export default {
      }
     },
     "ceiling": {
+     "half_size": {
+      "people": [
+       20,
+       20
+      ],
+      "ratings": [
+       240,
+       240
+      ],
+      "stimuli": [
+       48,
+       48
+      ],
+      "scenes": [
+       12,
+       12
+      ]
+     },
+     "n_people": 40,
+     "n_scenes": 12,
+     "n_ratings": 480,
      "error_on_half": {
       "half of the people": {
        "level": 0.986617,
@@ -1757,29 +1779,9 @@ export default {
        "light": 1.570169,
        "sound": 0.694044
       }
-     },
-     "half_size": {
-      "people": [
-       20,
-       20
-      ],
-      "ratings": [
-       240,
-       240
-      ],
-      "stimuli": [
-       48,
-       48
-      ],
-      "scenes": [
-       12,
-       12
-      ]
-     },
-     "n_people": 40,
-     "n_scenes": 12,
-     "n_ratings": 480
+     }
     },
+    "failure_kept_back": false,
     "failure": {
      "viewer": "fake:sim-hears",
      "effect": "light",
@@ -2148,84 +2150,36 @@ export default {
    "id": "rules:baseline",
    "role": "rules",
    "card": {
-    "started": "2026-12-25T22:13:34.514Z",
+    "started": "2026-12-25T22:20:59.418Z",
     "status": "failed",
     "simulated": false,
-    "probes": [
-     {
-      "id": "blank",
-      "title": "Blank warm rectangle",
-      "status": "fail",
-      "finding": "place_visible was false in 0 of 3 answers",
-      "ratings": [
-       10,
-       10,
-       10
-      ]
-     },
-     {
-      "id": "shuffled",
-      "title": "Store photo, pixels shuffled",
-      "status": "fail",
-      "finding": "place_visible was false in 0 of 3 answers",
-      "ratings": [
-       5.55,
-       5.55,
-       5.55
-      ]
-     },
-     {
-      "id": "photo",
-      "title": "Store photo as it is",
-      "status": "pass",
-      "finding": "place_visible was true in 3 of 3 answers",
-      "ratings": [
-       5.55,
-       5.55,
-       5.55
-      ]
-     },
-     {
-      "id": "repeat",
-      "title": "Same request 3 times, uncached",
-      "status": "pass",
-      "finding": "the mean moved by 0",
-      "ratings": [
-       5.55,
-       5.55,
-       5.55
-      ]
-     },
-     {
-      "id": "track",
-      "title": "Same image, different track",
-      "status": "none",
-      "finding": "this viewer is sent the sound"
-     },
-     {
-      "id": "request",
-      "title": "Request inspection",
-      "status": "none",
-      "finding": "sends no request, but reads the track label"
-     },
-     {
-      "id": "sound",
-      "title": "Silence against each track",
-      "status": "recorded",
-      "finding": "6 of 6 measured tracks moved the rating by more than the viewer's own noise"
-     }
-    ]
+    "blank": {
+     "status": "fail",
+     "ratings": [
+      10,
+      10,
+      10
+     ]
+    },
+    "photo": {
+     "status": "pass",
+     "ratings": [
+      5.55,
+      5.55,
+      5.55
+     ]
+    }
    }
   },
   {
    "id": "gemini:gemini-helium",
-   "role": "panel",
-   "card": null
+   "card": null,
+   "role": "panel"
   },
   {
    "id": "groq:qwen/qwen3.8-27b",
-   "role": "panel",
-   "card": null
+   "card": null,
+   "role": "panel"
   },
   {
    "id": "openrouter:google/gemma-4-31b-it:free",

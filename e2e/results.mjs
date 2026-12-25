@@ -13,11 +13,11 @@ export default async function results({page,origin}){
  const text=()=>page.locator('.story').innerText();
 
  await page.setViewportSize({width:1280,height:900});await open();
- const rules=sample.viewers.find(v=>v.role==='rules').card,of=id=>String(rules.probes.find(p=>p.id===id).ratings[0]);
+ const rules=sample.viewers.find(v=>v.role==='rules').card,of=id=>String(rules[id].ratings[0]);
  assert.deepEqual(await page.locator('.big').evaluateAll(l=>l.map(n=>n.firstChild.textContent)),[of('blank'),of('photo')]);
  assert.ok(await page.locator('.pair img').evaluateAll(l=>l.every(i=>/** @type {any} */(i).naturalWidth>0)),'Both pictures load');
  assert.equal(await page.locator('h1').count(),1);
- assert.equal(await page.getByRole('cell',{name:'Not run yet'}).count(),sample.viewers.filter(v=>!v.card).length);
+ assert.equal(await page.getByRole('cell',{name:'Not run yet'}).count(),sample.viewers.filter(v=>!v.card&&v.role!=='held-out').length);
  const q=sample.report.questions.inviting,dots=await page.locator('.part > .viewers .dot').count();
  assert.equal(dots,2*2*q.ceiling.n_scenes,'One dot per scene, change and viewer');
  const moved=q.failure.actual.toFixed(2);

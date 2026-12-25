@@ -7,12 +7,17 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import sample from '../public/results/sample.mjs';
-import route,{pickCards,pickReport,readResults} from '../server/routes/results.mjs';
-import {run} from '../server/viewers/probes/index.mjs';
+import route,{pickReport,readResults} from '../server/routes/results.mjs';
+import {createPanel,heldOutViewer,pictureScores} from '../server/viewers/panel.mjs';
+import {promptVersion} from '../server/viewers/prompt.mjs';
+import {run,suiteVersion} from '../server/viewers/probes/index.mjs';
 import {pictures} from '../server/viewers/probes/pictures.mjs';
 import {rulesViewer} from '../server/viewers/probes/rules.mjs';
 
-const status={members:[],refused:[{id:'gemini:g'},{id:'ollama:o'},{id:'fake:made-up'}],held_out:{id:'openrouter:h'}};
+const ids=/** @type {Record<string,string>} */({gemini:'gemini:g',ollama:'ollama:o',fake:'fake:made-up',[heldOutViewer]:heldOutViewer+':h'});
+const panelOf=(cards=[])=>createPanel(Object.fromEntries(Object.entries(ids).map(([name,id])=>[name,{name,id,hears:false}])),{cards:()=>cards});
+const card=(viewer,more={})=>({viewer,prompt_version:promptVersion,suite:suiteVersion,hears:false,started:'1',status:'passed',simulated:true,noise_sd:0,probes:[],...more});
+const status=panelOf();
 const place=t=>{const dir=mkdtempSync(join(tmpdir(),'ps-results-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));return dir};
 /** A summary.json as the lab writes it, made from the sample. All numbers are simulated. */
 function summary({id='s1',simulated=false,state='closed',frozen='2026-02-01T00:00:00.000Z',viewer='gemini:g'}={}){
@@ -30,7 +35,7 @@ test('without files: the simulated sample, the real rules baseline, and no numbe
  const {body}=readResults(status,place(t));
  assert.deepEqual(body.report,sample.report);
  assert.deepEqual(body.report.made_up,{people:true,viewers:true});
- assert.deepEqual(body.viewers.map(v=>[v.id,v.role,Boolean(v.card)]),[['rules:baseline','rules',true],['gemini:g','panel',false],['openrouter:h','held-out',false]]);
+ assert.deepEqual(body.viewers.map(v=>[v.id,v.role,Boolean(v.card)]),[['rules:baseline','rules',true],['gemini:g','panel',false],[ids[heldOutViewer],'held-out',false]]);
  assert.deepEqual(body.problems,[]);
 });
 test('the newest closed real report wins, an open study stays hidden, a broken file is named',t=>{
@@ -52,11 +57,36 @@ test('a report without a clear "simulated: false" counts as simulated',()=>{
  const {simulated,...s}=summary();
  assert.equal(pickReport(s).made_up.people,true);
 });
-test('a scorecard replaces "not run yet"; an unfinished run does not hide a finished one',()=>{
- const card=(started,state)=>({viewer:'gemini:g',started,status:state,simulated:false,probes:[]});
- const of=cards=>pickCards(cards,status).find(v=>v.id==='gemini:g').card;
- assert.equal(of([card('1','failed'),card('2','open')]).started,'1');
- assert.equal(of([card('1','open')]).status,'open');
+test('a scorecard replaces "not run yet" with its two picture probes; an unfinished run does not hide a finished one',()=>{
+ const probes=[{id:'blank',status:'pass',finding:'private-finding',ratings:[2]},{id:'photo',status:'pass',ratings:[7]},{id:'sound',status:'recorded',ratings:[3.21]}];
+ const of=cards=>panelOf(cards).scores().find(v=>v.id==='gemini:g').card;
+ assert.deepEqual(of([card('gemini:g',{probes}),card('gemini:g',{started:'2',status:'open'})]),
+  {started:'1',status:'passed',simulated:true,blank:{status:'pass',ratings:[2]},photo:{status:'pass',ratings:[7]}});
+ assert.equal(of([card('gemini:g',{status:'open'})]).status,'open');
+ assert.equal(of([card('gemini:g',{prompt_version:'old'})]),null);
+});
+test('nothing of the held-out viewer but its name reaches the browser',async t=>{
+ const dir=place(t),out=ids[heldOutViewer],old=heldOutViewer+':older-model';
+ const planted=card(out,{started:'planted-date',noise_sd:4.321,probes:['blank','photo'].map(id=>({id,status:'fail',finding:'planted-finding',ratings:[7.654]})),
+  answers:[{result:{dist:[91,9],reason:'planted-reason'}}]});
+ const s=summary();
+ for(const q of /** @type {any[]} */(Object.values(s.questions)))for(const id of [out,old]){
+  q.scores[id]=structuredClone(q.scores['gemini:g']);q.scores[id].shift.light.predicted=8.765;q.scores[id].spread.ratio=5.432;
+  q.ceiling.error_on_half[id]={level:6.543,light:6.543,sound:6.543};
+  q.failure.viewer=old;q.failure.predicted=8.765;q.failure.stimuli[0].answers[0].reason='planted-reason';
+ }
+ put(dir,s);
+ const ask=async panel=>{let reply;await route(/** @type {any} */({panel}),dir)({method:'GET',url:'/api/results',json:null,send:(_,data)=>{reply=data;return true}});return reply};
+ const reply=await ask(panelOf([planted])),text=JSON.stringify(reply);
+ assert.equal(reply.report.study.id,'s1');assert.ok(reply.report.questions.inviting.scores['gemini:g']);
+ assert.deepEqual(reply.viewers.at(-1),{id:out,role:'held-out',card:null});
+ assert.doesNotMatch(text,/planted|7\.654|4\.321|8\.765|5\.432|6\.543|older-model/);
+ assert.equal(text.split(out).length,2,'its name appears once');
+ assert.equal(reply.report.questions.inviting.failure,null);assert.equal(reply.report.questions.inviting.failure_kept_back,true);
+ // A damaged scorecard: the error names the file, the reply does not.
+ const broken=createPanel(Object.fromEntries(Object.entries(ids).map(([name,id])=>[name,{name,id,hears:false}])),{cards:()=>{throw Error('planted-file 7.654')}});
+ const after=await ask(broken);
+ assert.match(after.problems.join(),/scorecard could not be read/);assert.doesNotMatch(JSON.stringify(after),/planted|7\.654/);
 });
 test('pictures and sounds: only those of the shown miss, and only while they are unchanged',async t=>{
  const dir=place(t),s=summary(),at=join(dir,'studies','s1');
@@ -66,7 +96,7 @@ test('pictures and sounds: only those of the shown miss, and only while they are
  for(const b of [png,sound,other])writeFileSync(join(at,sha256(b)),b);
  writeFileSync(join(at,'set.json'),JSON.stringify({media:Object.fromEntries([png,sound,other].map(b=>[sha256(b),sha256(b)])),
   stimuli:s.questions.inviting.failure.stimuli.map(x=>({id:x.stimulus,track_sha:sha256(sound)}))}));
- const handler=route(/** @type {any} */({panel:{status:()=>status}}),dir);
+ const handler=route(/** @type {any} */({panel:status}),dir);
  const get=async url=>{let out;await handler({method:'GET',url,json:null,send:(code,data,type)=>{out={code,data,type};return true}});return out};
  const shown=(await get('/api/results')).data.report.questions.inviting.failure.stimuli[0];
  assert.equal((await get(shown.image)).type,'image/png');assert.equal((await get(shown.audio)).type,'audio/wav');
@@ -77,7 +107,7 @@ test('pictures and sounds: only those of the shown miss, and only while they are
  assert.equal((await get('/api/results')).data.report.questions.inviting.failure.stimuli[0].image,undefined);
 });
 test('the committed sample holds what the rules baseline scores today',async t=>{
- const {card}=await run(rulesViewer,{load:null,folder:join(place(t),'cards')}),now=pickCards([card],status)[0].card,then=sample.viewers.find(v=>v.role==='rules').card;
+ const {card}=await run(rulesViewer,{load:null,folder:join(place(t),'cards')}),now=pictureScores(card),then=sample.viewers.find(v=>v.role==='rules').card;
  assert.deepEqual(JSON.parse(JSON.stringify({...now,started:null})),{...then,started:null},'run node tools/results-sample.mjs again');
  assert.equal(sample.blank,'data:image/png;base64,'+pictures().blank.toString('base64'));
 });
