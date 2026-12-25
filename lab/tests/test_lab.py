@@ -167,6 +167,19 @@ def test_each_half_is_fitted_without_the_other(loaded):
     assert c["half_size"]["people"] == [20, 20] and c["half_size"]["ratings"] == [239, 240] and c["half_size"]["stimuli"] == [48, 48]
 
 
+def test_viewers_and_the_ceiling_are_compared_on_the_same_stimuli(loaded):
+    # One stimulus keeps a single rating, so one half never has it. A predictor that is wrong only there must look perfect.
+    short, t = copy.copy(loaded), loaded.trials
+    lonely = t.stimulus.iloc[0]
+    short.trials = t.drop(index=t.index[t.stimulus == lonely][1:]).reset_index(drop=True)
+    human = models.Human(short, "inviting")
+    human.y = np.full(len(human.y), 5.0)
+    wrong = np.where(human.stimuli.index == lonely, 9.0, 5.0)
+    c = models.ceiling(human, {"wrong there": wrong}, splits=20)
+    assert c["half_size"]["stimuli"] == [47, 47] and c["half_size"]["scenes"] == [11, 11]
+    assert all(v == pytest.approx(0, abs=1e-6) for v in c["error_on_half"]["wrong there"].values())
+
+
 def test_shift_intervals_agree_with_the_effect_table(loaded):
     # Same draws, but one averages scenes and the other is a regression, so they differ a little once cells are uneven.
     row = next(r for r in analyze.analyze(loaded, n=300) if r["primary"])
@@ -180,7 +193,9 @@ def test_the_largest_miss_comes_with_its_trace(loaded):
     worst = max(abs(p["difference"]) for s in m["scores"].values() if s["kind"] == "viewer"
                 for e, x in s["shift"].items() if e == "light" or s["hears"] for p in x["by_scene"])
     assert abs(f["difference"]) == worst and f["n_ratings"] == 40 and len(f["stimuli"]) == 4
-    assert all(len(s["answers"]) == 3 and s["answers"][0]["reason"] and "actual" not in s for s in f["stimuli"])
+    frozen = [p for p in loaded.predictions if p["viewer"] == f["viewer"] and p["question"] == "inviting"]
+    for s in f["stimuli"]:
+        assert s["answers"] == [p for p in frozen if p["stimulus"] == s["stimulus"]] and len(s["answers"]) == 3
 
 
 def test_baselines_and_the_note_about_the_missing_extra(loaded, export_file, monkeypatch):

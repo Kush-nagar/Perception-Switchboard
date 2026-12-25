@@ -213,6 +213,7 @@ def ceiling(human: Human, predictors: dict[str, np.ndarray], seed=0, splits=SPLI
         sizes["scenes"] += [int(np.isfinite(human.shift_of(fair[0] - fair[1], k)).sum()) for k in ("light", "sound")]
         for k in kinds:
             one, other = level if k == "level" else (human.shift_of(f, k) for f in fair)
+            other = np.where(np.isfinite(one), other, np.nan)  # everyone is compared on what both halves rated
             errors["half of the people"][k].append(_average(np.abs(one - other)))
             r[k].append(_r(one, other))
             for name in predictors:
@@ -333,8 +334,7 @@ def failure(data: Data, question, scores) -> dict | None:
     return {"viewer": viewer, "effect": effect, "picked_from": len(misses), **miss, "n_people": int(t.person.nunique()),
             "stimuli": [{"stimulus": sid, "light": s.light, "sound": s.sound, "track": s.track, "render_sha": s.render_sha, "recipe": s.recipe,
                          "n_ratings": int((t.stimulus == sid).sum()),
-                         "answers": sorted(({k: p[k] for k in ("repeat", "prompt_version", "heard_audio", "dist", "mean", "sd", "place_visible", "reason")}
-                                            for p in said if p["stimulus"] == sid), key=lambda p: p["repeat"])} for sid, s in seen.iterrows()]}
+                         "answers": sorted((p for p in said if p["stimulus"] == sid), key=lambda p: p["repeat"])} for sid, s in seen.iterrows()]}
 
 
 def _single(data, human, entries, n, seed) -> list[dict]:
