@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from switchlab.contracts import FOLDER, NAMES, problems, spread
+from switchlab.contracts import FOLDER, NAMES, problems, spread, stimulus_id
 
 
 def read(path):
@@ -36,3 +36,24 @@ def test_rules_that_a_schema_cannot_express():
         for outcome in ("passed", "failed", "missing"):
             found = problems("attention", {**check, "answer": answer, "outcome": outcome})
             assert found == ([] if outcome == right else ["outcome does not follow from answer"])
+
+
+def test_what_holds_for_a_pair_of_pictures_and_its_view():
+    p, v, y = (read(FOLDER / "fixtures" / f"{n}.valid.json") for n in ("pair", "pair-view", "pair-study"))
+
+    def seal(x):
+        return {**x, "id": stimulus_id(x)}
+
+    def pair(**change):
+        return problems("pair", seal({**p, **change}))
+
+    assert problems("pair", {**p, "budget": 2}) == ["id does not match the fields"]
+    assert pair(edit={**p["edit"], "scene": "coast"}) == ["id does not match the fields"]
+    assert pair(edit=seal({**p["edit"], "scene": "coast"})) == ["source and edit are not the same scene"]
+    assert pair(edit=seal({**p["edit"], "render_sha": p["source"]["render_sha"]})) == ["source and edit are the same picture"]
+    assert len(pair(source=p["edit"], edit=p["source"])) == 1, "the source must be untouched"
+    two, one = p["viewers"], p["viewers"][:1]
+    for optimizer, viewers, wrong in (("panel", two, 0), ("panel", one, 1), ("viewer", one, 0), ("viewer", two, 1), ("rules", ["rules:baseline"], 0), ("rules", [], 1), ("rules", one, 1), ("viewer", ["rules:baseline"], 1), ("panel", [*one, "rules:baseline"], 1)):
+        assert len(pair(optimizer=optimizer, viewers=viewers)) == wrong, (optimizer, viewers)
+    assert problems("pair-view", {**v, "left": v["right"], "right": v["left"]}) == ["an address does not match its trial and side"]
+    assert problems("pair-study", {**y, "pairs": y["pairs"][1:]}) == ["lists name an unknown pair"]

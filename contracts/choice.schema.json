@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "choice.schema.json",
+  "title": "Choice",
+  "description": "One answered pair. The browser sends only the trial id, choice and ms, with the code of the person. The server adds the rest and never sends it back. The person preferred the edit exactly when left is source and choice is right, or left is edit and choice is left.",
+  "type": "object",
+  "properties": {
+    "study": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+$",
+      "maxLength": 64
+    },
+    "participant": {
+      "description": "Random code, never a name or email.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+$",
+      "minLength": 6,
+      "maxLength": 64
+    },
+    "list": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "position": {
+      "description": "Counts from 0. A person sees 18 pairs.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 17
+    },
+    "pair": {
+      "description": "Id of the Pair.",
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "maxLength": 64
+    },
+    "left": {
+      "description": "What the left picture was. The server draws it at random for each person and pair.",
+      "enum": [
+        "source",
+        "edit"
+      ]
+    },
+    "choice": {
+      "description": "The side the person picked.",
+      "enum": [
+        "left",
+        "right"
+      ]
+    },
+    "ms": {
+      "description": "Milliseconds from the moment both pictures are visible until the choice is sent.",
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "study",
+    "participant",
+    "list",
+    "position",
+    "pair",
+    "left",
+    "choice",
+    "ms"
+  ],
+  "additionalProperties": false
+}
