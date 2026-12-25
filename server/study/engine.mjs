@@ -1,20 +1,22 @@
-﻿import {randomBytes,randomInt} from 'node:crypto';
+// The study engine: predictions, freeze, places, trials, answers, export. Practice sessions of build 0.1 are never read here.
+import {randomBytes,randomInt} from 'node:crypto';
 import {canonical,problems,sha256,spread} from '../../contracts/index.mjs';
 import {isStudyReady} from '../../library/ready.mjs';
 import {HttpError} from '../http.mjs';
+import {cleanAudio} from '../viewers/media.mjs';
 import {home,manifest,shuffle} from './design.mjs';
 
 const staleTime=60*60*1000,alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const code=()=>Array.from({length:12},()=>alphabet[randomInt(alphabet.length)]).join('').match(/.{4}/g).join('-');
 /** @returns {never} */
-function fail(status,message){throw new HttpError(status,message)};
+function fail(status,message){throw new HttpError(status,message)}
 const check=errors=>{if(errors.length)fail(422,errors.join('\n'))};
 const unique=items=>[...new Set(items)];
 const key=p=>canonical([p.stimulus,p.viewer,p.question,p.repeat]);
 const compare=(a,b)=>a<b?-1:a>b?1:0;
 const sorted=list=>list.slice().sort((a,b)=>compare(a.viewer,b.viewer)||compare(a.question,b.question)||compare(a.stimulus,b.stimulus)||a.repeat-b.repeat);
 const hash=list=>sha256(canonical(sorted(list)));
-const questions=(study,p)=>shuffle(study.questions,study.seed,p.code);
+const questions=(study,p)=>shuffle(study.questions,study.seed,p.code+':questions');
 function order(study,p){
  const list=study.lists[p.list];
  return shuffle(list.map((_,i)=>i),study.seed,p.code).map(i=>list[i]);
@@ -34,7 +36,7 @@ function readiness(entry,library){
    const name=kind==='scenes'?s.scene:s.track;
    if(!name)continue;
    const item=items.find(x=>x.id===name);
-   if(!isStudyReady(item))errors.push(name+' is missing, incomplete, a placeholder or unapproved');
+   if(!isStudyReady(item))errors.push(name+(!item?' is not in the library':item.placeholder?' is a placeholder':!item.approved_by?' is not approved':' is incomplete'));
    if(item?.sha256!==(kind==='scenes'?s.source_sha:s.track_sha))errors.push(name+' manifest hash mismatch');
   }
  }
@@ -102,7 +104,7 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
     merged.set(key(p),p);
    });
    check(errors);
-   if(!await store.setPredictions(id,[...merged.values()]))fail(409,'Study is no longer a draft');
+   if(!await store.setPredictions(id,[...merged.values()],predictions))fail(409,'The study was changed at the same moment. Try again.');
    return id;
   },
   async freeze(id){
@@ -111,7 +113,7 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    const predictions=sorted(entry.predictions);
    const study={...entry.study,status:'frozen',predictions_sha:hash(predictions),frozen_at:new Date(now()).toISOString()};
    check(problems('study',study));
-   if(!await store.freeze(study,predictions))fail(409,'Study is no longer a draft');
+   if(!await store.freeze(study,predictions,entry.predictions))fail(409,'The study was changed at the same moment. Try again.');
    return unique(predictions.map(p=>p.viewer));
   },
   async close(id){
@@ -148,7 +150,8 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    const sha=kind==='image'?s?.render_sha:kind==='audio'?s?.track_sha:null;
    const media=sha&&await store.getMedia(sha);
    if(!media)fail(404,'Media unavailable');
-   return media;
+   // The library tool removes titles from tracks. This makes sure of it.
+   return kind==='audio'?{...media,data:cleanAudio(Buffer.from(media.data)).data}:media;
   },
   async answer(body){
    if(!body||typeof body.id!=='string'||typeof body.code!=='string'||Object.keys(body).some(k=>!['code','id','answers','audio_ok','ms'].includes(k)))fail(422,'Invalid answer');

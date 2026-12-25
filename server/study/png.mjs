@@ -1,4 +1,5 @@
-﻿import {crc32,inflateSync,deflateSync} from 'node:zlib';
+// Reads the scenes of the library and writes graded pictures that carry nothing but pixels.
+import {crc32,inflateSync,deflateSync} from 'node:zlib';
 const signature=Buffer.from('89504e470d0a1a0a','hex');
 function chunk(name,data){
  const out=Buffer.alloc(data.length+12);

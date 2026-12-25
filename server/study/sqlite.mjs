@@ -1,4 +1,5 @@
-﻿import {canonical} from '../../contracts/index.mjs';
+// The SQLite study store. The server and tools/study.mjs open the same file, so every read-then-write is one transaction.
+import {canonical} from '../../contracts/index.mjs';
 const json=JSON.stringify,parse=JSON.parse;
 /** @param {import('node:sqlite').DatabaseSync} db @returns {import('./store.mjs').StudyStore} */
 export function createSqliteStore(db){
@@ -46,13 +47,13 @@ export function createSqliteStore(db){
   },
   listStudies:()=>all('SELECT study FROM studies ORDER BY rowid').map(r=>parse(r.study)),
   getMedia:sha=>get('SELECT type,data FROM media WHERE sha=?',sha)??null,
-  setPredictions(id,list){
-   return !!run("UPDATE studies SET predictions=? WHERE id=? AND json_extract(study,'$.status')='draft'",json(list),id);
+  setPredictions(id,list,before){
+   return !!run("UPDATE studies SET predictions=? WHERE id=? AND predictions=? AND json_extract(study,'$.status')='draft'",json(list),id,json(before));
   },
-  freeze({id,frozen_at,predictions_sha},predictions){
+  freeze({id,frozen_at,predictions_sha},predictions,before){
    return transaction(()=>{
-    const study=getStudy(id)?.study;
-    if(study?.status!=='draft')return false;
+    const entry=getStudy(id),study=entry?.study;
+    if(study?.status!=='draft'||json(entry.predictions)!==json(before))return false;
     run('UPDATE studies SET study=?,predictions=? WHERE id=?',json({...study,status:'frozen',frozen_at,predictions_sha}),json(predictions),id);
     return true;
    });
@@ -98,10 +99,13 @@ export function createSqliteStore(db){
    });
   },
   withdraw(code){
-   return transaction(()=>{
+   const removed=transaction(()=>{
     run('DELETE FROM answers WHERE code=?',code);
     return !!run('DELETE FROM participants WHERE code=?',code);
    });
+   // The write-ahead log would keep the old pages for a while.
+   if(removed)get('PRAGMA wal_checkpoint(TRUNCATE)');
+   return removed;
   },
   results(id){
    return transaction(()=>({

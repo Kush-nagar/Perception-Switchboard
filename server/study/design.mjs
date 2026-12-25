@@ -1,8 +1,10 @@
-﻿import {randomInt} from 'node:crypto';
+// Study 1: 12 scenes x (warm, cold) x (calm, tense) = 48 stimuli in four balanced lists.
+import {randomInt} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {sha256,stimulusId} from '../../contracts/index.mjs';
+import {isStudyReady} from '../../library/ready.mjs';
 import {toRecipe} from '../../public/core/recipe.mjs';
 import {render,rendererVersion} from '../../public/core/render.mjs';
 import {decode,encode} from './png.mjs';
@@ -28,15 +30,19 @@ export function buildLightSound({library=home,scenes,tracks,seed=7,places=10}={}
  const media=new Map(),stimuli=[],conditions={},lists=[[],[],[],[]];
  function select(kind,ids){
   const items=manifest(library,kind);
-  const chosen=ids?ids.map(id=>items.find(x=>x.id===id)):items;
+  // Scenes must be ready from the start: demo scenes such as store and coast stay out. Placeholder tracks may fill a draft.
+  const usable=x=>kind==='tracks'||isStudyReady(x);
+  const chosen=ids?ids.map(id=>items.find(x=>x.id===id)):items.filter(usable);
   if(chosen.includes(undefined))throw Error('Unknown item in '+kind);
+  const waiting=chosen.filter(x=>!usable(x));
+  if(waiting.length)throw Error('Not ready for a study (incomplete, placeholder or not approved): '+waiting.map(x=>x.id).join(', '));
   if(new Set(chosen.map(x=>x.id)).size!==chosen.length)throw Error('Repeated item in '+kind);
   return chosen;
  }
  const pictures=select('scenes',scenes),sounds=select('tracks',tracks);
  const calm=sounds.filter(x=>x.cue==='calm'),tense=sounds.filter(x=>x.cue==='tense');
  if(pictures.length!==12||sounds.length!==6||calm.length!==3||tense.length!==3)
-  throw Error(`Need 12 scenes and 3 calm and 3 tense tracks. Found ${pictures.length} scenes, ${sounds.length} tracks (${calm.length} calm, ${tense.length} tense).`);
+  throw Error(`Need 12 approved scenes and 3 calm and 3 tense tracks. Found ${pictures.length} approved scenes, ${sounds.length} tracks (${calm.length} calm, ${tense.length} tense).`);
  function read(kind,item){
   const data=readFileSync(join(folder(library),kind,item.file));
   if(sha256(data)!==item.sha256)throw Error(item.id+' sha256 mismatch');

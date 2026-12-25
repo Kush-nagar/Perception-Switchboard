@@ -1,4 +1,4 @@
-﻿import http from 'node:http';
+import http from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -14,6 +14,9 @@ import {buildLightSound} from '../server/study/design.mjs';
 import {createStudyEngine,csv} from '../server/study/engine.mjs';
 import {decode,encode} from '../server/study/png.mjs';
 import {main} from '../tools/study.mjs';
+import {main as scoreMain,readSet} from '../tools/score.mjs';
+import {loadViewers} from '../server/viewers/index.mjs';
+import {openStore} from '../server/viewers/store.mjs';
 import {sha256,problems} from '../contracts/index.mjs';
 
 const read=file=>JSON.parse(readFileSync(file,'utf8'));
@@ -31,7 +34,7 @@ function fixture(t,places=10){
   mkdirSync(dir,{recursive:true});
   for(let i=0;i<(kind==='scenes'?12:6);i++){
    const id='simulated-private-'+kind+'-'+i,file=id+(kind==='scenes'?'.png':'.mp3');
-   const bytes=kind==='scenes'?encode({width:1,height:1,rgba:[50+i*6,90,140,255]}):Buffer.from([0,255,127,i]);
+   const bytes=kind==='scenes'?encode({width:1,height:1,rgba:[50+i*6,90,140,255]}):Buffer.from([255,251,144,i]);
    writeFileSync(join(dir,file),bytes);
    items.push({id,file,sha256:sha256(bytes),license:'made up',source:'simulated',approved_by:'made up',
     ...kind==='tracks'?{cue:i<3?'calm':'tense',seconds:15,lufs:-23}:{}});
@@ -83,7 +86,7 @@ test('40 simulated people complete balanced lists with reproducible orders',asyn
  assert.equal(bundle.stimuli.length,48);
  assert.equal(bundle.media.length,30);
  for(const s of bundle.stimuli)assert.deepEqual(problems('stimulus',s),[]);
- const reopened=open().engine,orders=new Set();
+ const reopened=open().engine,orders=new Set(),firsts=new Set();
  for(let i=0;i<40;i++){
   const {code,total}=await engine.claim(id);
   assert.equal(total,12);
@@ -103,12 +106,14 @@ test('40 simulated people complete balanced lists with reproducible orders',asyn
   assert.equal(p.status,'complete');
   const rows=result.responses.filter(r=>r.participant===p.code).map(r=>result.stimuli.find(s=>s.id===r.stimulus));
   assert.equal(new Set(rows.map(s=>s.scene)).size,12);
+  firsts.add(p.questions[0]);
   for(const light of ['warm','cold'])for(const sound of ['calm','tense']){
    const group=rows.filter(s=>s.light===light&&s.sound===sound);
    assert.equal(group.length,3);
    assert.equal(new Set(group.map(s=>s.track)).size,3);
   }
  }
+ assert.equal(firsts.size,2);
  for(let i=0;i<4;i++)assert.equal(result.participants.filter(p=>p.list===i).length,10);
  for(const s of result.stimuli)assert.equal(result.responses.filter(r=>r.stimulus===s.id).length,10);
 });
@@ -141,20 +146,20 @@ test('freeze aggregates readiness errors and seals the exact checked predictions
  const a=read(scenes),b=read(tracks);
  write(scenes,{items:a.items.map((x,i)=>i?x:{...x,approved_by:null})});
  write(tracks,{items:b.items.map((x,i)=>i?x:{...x,placeholder:true,sha256:'0'.repeat(64)})});
- await assert.rejects(engine.freeze(id),e=>['placeholder','unapproved','hash mismatch',predictions[0].stimulus].every(x=>String(e).includes(x)));
+ await assert.rejects(engine.freeze(id),e=>['simulated-private-scenes-0 is not approved','simulated-private-tracks-0 is a placeholder','simulated-private-tracks-0 manifest hash mismatch',predictions[0].stimulus].every(x=>String(e).includes(x)));
  write(scenes,a);
  write(tracks,b);
  await engine.importPredictions([{...predictions[0],prompt_version:'v2'}]);
  await assert.rejects(engine.freeze(id),/mixes prompt/);
  await engine.importPredictions([predictions[0]],id);
- await assert.rejects(createStudyEngine(store).freeze(id),/missing/);
- assert.throws(()=>buildLightSound(),/2 scenes/);
+ await assert.rejects(createStudyEngine(store).freeze(id),/not in the library/);
+ assert.throws(()=>buildLightSound(),/Found 0 approved scenes/);
  await engine.freeze(id);
  const before=await store.getStudy(id);
  await assert.rejects(engine.freeze(id),/draft/);
  await assert.rejects(engine.importPredictions(predictions,id),/draft/);
- assert.equal(await store.setPredictions(id,[]),false);
- assert.equal(await store.freeze(before.study,[]),false);
+ assert.equal(await store.setPredictions(id,[],before.predictions),false);
+ assert.equal(await store.freeze(before.study,[],before.predictions),false);
  assert.deepEqual(await store.getStudy(id),before);
 });
 
@@ -261,4 +266,32 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
  assert.equal((await engine.export(id)).responses.length,0);
  for(const {name} of connection.prepare("SELECT name FROM sqlite_master WHERE type='table'").all())
   assert.ok(!JSON.stringify(connection.prepare('SELECT * FROM '+name).all()).includes(code));
+});
+
+test('only study-ready scenes enter the design, and two unapproved demo scenes stay out',t=>{
+ const {library}=fixture(t),file=join(library,'scenes','manifest.json'),{items}=read(file);
+ const demo=['store','coast'].map(id=>({...items[0],id,approved_by:null}));
+ write(file,{version:1,items:[demo[0],...items,demo[1]]});
+ const {stimuli}=buildLightSound({library});
+ assert.deepEqual([...new Set(stimuli.map(s=>s.scene))].sort(),items.map(x=>x.id).sort());
+ assert.throws(()=>buildLightSound({library,scenes:['store',...items.slice(1).map(x=>x.id)]}),/Not ready.*store/);
+ write(file,{version:1,items:[...demo,...items.slice(1)]});
+ assert.throws(()=>buildLightSound({library}),/Found 11 approved scenes/);
+});
+
+test('the set file works with the real scoring tool, and its output can be imported and frozen',async t=>{
+ const {data,db,library}=fixture(t),logs=[],log=x=>logs.push(x);
+ const run=(...args)=>main(args,{data,db,library,log});
+ await run('create','--design','light-sound');
+ const id=logs[0],set=join(data,'studies',id,'set.json'),{stimuli,load}=readSet(set);
+ assert.equal(stimuli.length,48);
+ for(const s of stimuli)for(const sha of [s.render_sha,s.track_sha])assert.equal(sha256(load(sha)),sha);
+ const store=openStore(':memory:');
+ t.after(()=>store.close());
+ // Only the fake viewer, and any request would fail the test.
+ const viewers=loadViewers({store,request:async()=>{throw Error('no network in tests')}});
+ assert.equal(await scoreMain(['--set',set,'--viewers','fake','--repeats','2'],{viewers,log}),true);
+ await run('import-predictions',join(data,'studies',id,'set.predictions.json'));
+ await run('freeze',id);
+ assert.match(logs.at(-1),/simulated/);
 });

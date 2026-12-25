@@ -1,4 +1,4 @@
-﻿import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync} from 'node:sqlite';
 import {openStudyStore} from '../server/study/store.mjs';
 import {storeSuite} from './study-store-suite.mjs';
 storeSuite('SQLite',t=>{

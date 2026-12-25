@@ -1,4 +1,5 @@
-﻿import {DatabaseSync} from 'node:sqlite';
+// Where a study is stored. The engine only knows this interface. test/study-store-suite.mjs checks any version of it.
+import {DatabaseSync} from 'node:sqlite';
 import {createSqliteStore} from './sqlite.mjs';
 import {createPostgresStore} from './postgres.mjs';
 
@@ -15,8 +16,8 @@ import {createPostgresStore} from './postgres.mjs';
  * @property {(id:string)=>Awaitable<Stored|null>} getStudy Read without media.
  * @property {()=>Awaitable<any[]>} listStudies Study headers only.
  * @property {(sha:string)=>Awaitable<{type:string,data:Uint8Array}|null>} getMedia Read by hash.
- * @property {(id:string,list:any[])=>Awaitable<boolean>} setPredictions Replace a draft's predictions.
- * @property {(study:any,predictions:any[])=>Awaitable<boolean>} freeze Seal a draft with the checked predictions.
+ * @property {(id:string,list:any[],before:any[])=>Awaitable<boolean>} setPredictions Replace a draft's predictions, only if they still are `before`.
+ * @property {(study:any,predictions:any[],before:any[])=>Awaitable<boolean>} freeze Seal a draft with the checked predictions, only if the stored ones still are `before`.
  * @property {(id:string)=>Awaitable<boolean>} close Close a frozen study.
  * @property {(id:string,claim:{code:string,handle:string,now:number,stale:number})=>Awaitable<{list:number}|'full'|'closed'>} claim Expire unfinished places and assign the emptiest list.
  * @property {(key:{code:string}|{handle:string})=>Awaitable<Participant|null>} participant Look up either identifier.

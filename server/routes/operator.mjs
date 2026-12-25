@@ -1,4 +1,4 @@
-﻿// Local operator only. Creating studies and importing predictions stay in the command line tool.
+// Local operator only. Creating studies and importing predictions stay in the command line tool.
 import {csv} from '../study/engine.mjs';
 /** @param {import('../http.mjs').Context} context @returns {import('../http.mjs').Handler} */
 export default ({study})=>async({method,url,send})=>{

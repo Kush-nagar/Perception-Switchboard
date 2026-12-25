@@ -1,4 +1,5 @@
-﻿import {DatabaseSync} from 'node:sqlite';
+// Creates, freezes, closes and exports a study. Uses the same database file as the server.
+import {DatabaseSync} from 'node:sqlite';
 import {parseArgs} from 'node:util';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -7,13 +8,17 @@ import {openStudyStore} from '../server/study/store.mjs';
 import {createStudyEngine,csv} from '../server/study/engine.mjs';
 import {buildLightSound} from '../server/study/design.mjs';
 
+const usage=`Usage:
+  node tools/study.mjs create --design light-sound [--scenes a,b,...] [--tracks a,b,...] [--seed N] [--places 10]
+  node tools/study.mjs import-predictions <file> [--study ID]
+  node tools/study.mjs freeze ID | close ID | export ID | list`;
 /** @param {string[]} argv */
 export async function main(argv,{data=fileURLToPath(new URL('../data/',import.meta.url)),db=join(data,'sessions.db'),library=undefined,log=console.log}={}){
  const {values:v,positionals:[command,id,...rest]}=parseArgs({args:argv,allowPositionals:true,options:{
   design:{type:'string'},scenes:{type:'string'},tracks:{type:'string'},seed:{type:'string'},places:{type:'string'},study:{type:'string'}
  }});
  if(rest.length||!['create','import-predictions','freeze','close','list','export'].includes(command)||
-  Boolean(id)===['create','list'].includes(command))throw Error('Use create, import-predictions, freeze, close, list or export');
+  Boolean(id)===['create','list'].includes(command))throw Error(usage);
  mkdirSync(data,{recursive:true});
  const connection=new DatabaseSync(db);
  try{

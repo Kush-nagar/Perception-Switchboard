@@ -1,4 +1,6 @@
-﻿import {HttpError} from '../http.mjs';
+// What a participant may call: claim a place, get the next trial, answer, withdraw.
+// Answers contain an opaque id, the image, the audio and the questions. Never a condition, prediction or name.
+import {HttpError} from '../http.mjs';
 /** @param {import('../http.mjs').Context} context @returns {import('../http.mjs').Handler} */
 export default ({study})=>async({method,url,send,json})=>{
  if(method==='GET'){
