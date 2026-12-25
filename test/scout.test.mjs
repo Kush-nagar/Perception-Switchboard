@@ -91,6 +91,7 @@ test('ratings of people, gaps and wrong input are refused',()=>{
  assert.throws(()=>pick({...w,predictions:w.predictions.slice(1),n}),/no answer for 1 of 63/);
  assert.throws(()=>pick({...w,predictions:[...w.predictions,w.predictions[0]],n}),/twice/);
  assert.throws(()=>pick({...w,predictions:[...w.predictions,{...w.predictions[0],repeat:1,prompt_version:'v2'}],n}),/mixes prompt versions/);
+ assert.throws(()=>pick({...w,predictions:[...w.predictions,{...w.predictions[0],repeat:1}],n}),/more repeats for some/);
  assert.throws(()=>pick({...w,stimuli:w.stimuli.slice(1),n}),/No unedited silent picture.*one/);
  assert.throws(()=>pick({...w,n:2}),/at least 3/);
  assert.throws(()=>pick({...w,n:9,seed:-1}),/--seed/);
@@ -105,6 +106,7 @@ test('the command: panel members only, no second draw into the same file, simula
  writeFileSync(set,JSON.stringify({stimuli:w.stimuli}));write(w.predictions);
  const made=await run(['--pick','9']),out=join(data,'scout','picks.json');
  assert.ok(made.simulated&&lines.some(l=>l.startsWith('SIMULATED')));
+ assert.ok(lines.some(l=>/^Warning: these picks cover [123] scenes.*fewer than 10 trials/.test(l)));
  assert.deepEqual(JSON.parse(readFileSync(out,'utf8')).picks,made.picks);
  await run(['--pick','9']);
  await assert.rejects(run(['--pick','9','--seed','8']),/already holds other picks/);

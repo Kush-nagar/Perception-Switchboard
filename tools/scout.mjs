@@ -75,6 +75,9 @@ export function pick({stimuli,predictions,n,seed=7,question='inviting'}){
  for(const v of viewers){
   const open=stimuli.filter(s=>!said.get(v).has(s.id)).length;
   if(open)throw Error(`${v} has no answer for ${open} of ${stimuli.length} stimuli. Finish the scoring first.`);
+  // An average of fewer answers wobbles more, which would look like disagreement.
+  const repeats=new Set([...said.get(v).values()].map(own=>own.map(p=>p.repeat).sort((a,b)=>a-b).join()));
+  if(repeats.size>1)throw Error(v+' has more repeats for some stimuli than for others. Finish the scoring first.');
  }
 
  // Which of two look-alikes stays is chance, never a prediction.
@@ -151,7 +154,11 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
  const count=r=>made.picks.filter(p=>p.reason===r).length;
  log(`${made.picks.length} picks from ${made.pool.length} candidates (${made.candidates-made.pool.length} near-duplicates left out): `+
   `${count('disagreement')} for disagreement, ${count('agreement')} for confident agreement, ${count('random')} at random.`);
- log(`Show them with the ${Object.keys(made.sources).length} unedited pictures of the same scenes, from the second study on. Written to ${out}`);
+ const deaf=made.pool.filter(c=>c.disagreement===null).length;
+ if(deaf)log(`${deaf} candidates could only be picked at random: viewers of fewer than two makers heard their track.`);
+ const scenes=Object.keys(made.sources).length,least=Number(/^min_trials\s*=\s*(\d+)/m.exec(readFileSync(new URL('../lab/switchlab/exclusions.toml',import.meta.url),'utf8'))?.[1]);
+ if(scenes<least)log(`Warning: these picks cover ${scenes} scenes. A person sees each scene once, and lab/switchlab/exclusions.toml drops everyone with fewer than ${least} trials. Pick more, or freeze other rules with that study.`);
+ log(`Show them with the ${scenes} unedited pictures of the same scenes, from the second study on. Written to ${out}`);
  log('The file says why each one was picked. Never show it to participants.');
  return made;
 }

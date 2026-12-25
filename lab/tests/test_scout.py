@@ -67,6 +67,17 @@ def test_general_errors_come_from_the_random_third_alone(world, picks, export, r
         assert again[name]["targeted"] != result[name]["targeted"]
 
 
+def test_a_perfect_viewer_shows_the_error_that_is_named_as_chance(world, picks, export):
+    perfect = copy.deepcopy(world[0]), [scout._prediction("fake:perfect", {"hears": False, "sd": 0.8}, i, "inviting", m, 0) for i, m in world[2].people.items()]
+    seen, named = [], []
+    for seed in range(8):
+        data = scout.load(scout.study(*perfect, world[2], picks, seed=seed), picks)
+        r = scout.errors(data, picks, n=100)["fake:perfect"]["general"]
+        seen.append([r[k]["error"] for k in ("level", "shift")])
+        named.append([r[k]["error_of_a_perfect_viewer"] for k in ("level", "shift")])
+    assert np.allclose(np.mean(seen, axis=0), np.mean(named, axis=0), rtol=0.25)
+
+
 def relabel(picks, a, b):
     out = copy.deepcopy(picks)
     one, two = (next(p for p in out["picks"] if p["reason"] == r) for r in (a, b))

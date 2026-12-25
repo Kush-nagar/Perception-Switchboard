@@ -100,6 +100,9 @@ def errors(data: Data, picks, n=DRAWS, seed=0) -> dict:
             return np.bincount(stim, weight * y, len(ids)) / count
 
     actual = human(np.ones(len(y)))
+    # How far the mean of so few ratings lies from the truth by chance, per picture: the error that even a perfect viewer shows.
+    count = np.bincount(stim, minlength=len(ids))
+    wobble = np.sum((y - actual[stim]) ** 2) / max(len(y) - np.sum(count > 0), 1) / np.where(count > 0, count, np.nan)
     redraws = [(human(p[person].astype(float)), s[scene]) for p, s in zip(*draws(len(people), len(scenes), n, seed))]
 
     def measure(predicted, chosen):
@@ -112,7 +115,8 @@ def errors(data: Data, picks, n=DRAWS, seed=0) -> dict:
             now = miss(actual, kind)
             again = [(miss(means, kind), weight[at]) for means, weight in redraws]
             error = _average(np.abs(now))
-            out[kind] = {"error": error, "error_interval": interval([_average(np.abs(m), w) for m, w in again], error),
+            chance = np.sqrt(wobble if kind == "level" else wobble + wobble[source])[at] * np.sqrt(2 / np.pi)
+            out[kind] = {"error": error, "error_of_a_perfect_viewer": _average(chance), "error_interval": interval([_average(np.abs(m), w) for m, w in again], error),
                          "bias": _average(now), "bias_interval": interval([_average(m, w) for m, w in again]), "n_picks": int(np.isfinite(now).sum())}
         used = np.isin(stim, at)
         return {**out, "n_scenes": len(np.unique(scene[at])), "n_ratings": int(used.sum()), "n_people": len(np.unique(person[used])),
@@ -130,7 +134,7 @@ def errors(data: Data, picks, n=DRAWS, seed=0) -> dict:
 
 def lines(result) -> list[str]:
     def text(m):
-        parts = [f"{k} off by {m[k]['error']:.2f} (95% {span(m[k]['error_interval'], '')}), on average {m[k]['bias']:+.2f} (95% {span(m[k]['bias_interval'])})"
+        parts = [f"{k} off by {m[k]['error']:.2f} (95% {span(m[k]['error_interval'], '')}; a perfect viewer about {m[k]['error_of_a_perfect_viewer']:.2f}, because so few people rate each picture), on average {m[k]['bias']:+.2f} (95% {span(m[k]['bias_interval'])})"
                  for k in ("level", "shift")]
         bare = f", {m['without_ratings']} more picks have no ratings" if m["without_ratings"] else ""
         return "; ".join(parts) + f" [{m['level']['n_picks']} picks, {m['n_scenes']} scenes, {m['n_people']} people, {m['n_ratings']} ratings{bare}]"
@@ -151,10 +155,11 @@ AXES = ("light", "heat", "color", "contrast")
 
 def candidates(seed=1, scenes=12, edits=30, viewer_noise=0.3) -> tuple[list[dict], list[dict], pd.DataFrame]:
     """Made-up edits, made-up predictions and the truth behind them. The planted mistake: edits that are both warm and colorful look
-    inviting to every viewer and repel people. The viewers are equally unsure everywhere, so nothing else marks these edits."""
+    inviting to every viewer and repel people. The viewers get the same noise everywhere, and
+    the levels stay clear of 1 and 10, where a cut-off scale would hide disagreement."""
     rng, stimuli, predictions, truth = np.random.default_rng(seed), [], [], []
     for i in range(scenes):
-        name, base = f"sim-scene-{i + 1:02d}", rng.normal(5, 0.4)
+        name, base = f"sim-scene-{i + 1:02d}", rng.normal(4.5, 0.4)
         for k in range(edits + 1):
             g = dict(zip(AXES, map(int, rng.integers(-80, 81, 4)))) if k else dict.fromkeys(AXES, 0)
             s = {"scene": name, "source_sha": _sha(name), "track": None, "track_sha": None, "recipe": {"version": 2, "global": g, "regions": []},
@@ -163,7 +168,7 @@ def candidates(seed=1, scenes=12, edits=30, viewer_noise=0.3) -> tuple[list[dict
             stimuli.append(s)
             known, planted = (g["light"] + 1.2 * g["heat"] + 0.3 * g["color"]) / 100, g["heat"] >= 40 and g["color"] >= 40
             guesses = [base + known + 2 * planted + taste * g["contrast"] / 100 + rng.normal(0, viewer_noise) for taste in VIEWERS.values()]
-            made = [_prediction(v, {"hears": False, "sd": 1.2}, s["id"], "inviting", m, 0) for v, m in zip(VIEWERS, guesses)]
+            made = [_prediction(v, {"hears": False, "sd": 0.8}, s["id"], "inviting", m, 0) for v, m in zip(VIEWERS, guesses)]
             predictions += made
             truth.append({"stimulus": s["id"], "scene": name, "planted": planted, "people": base + known - 1.5 * planted, "viewers": np.mean([p["mean"] for p in made])})
     return stimuli, predictions, pd.DataFrame(truth).set_index("stimulus")
