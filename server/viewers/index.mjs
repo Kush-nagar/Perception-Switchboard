@@ -62,7 +62,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
  const adapter=adapters[config.adapter],id=config.adapter+':'+config.model;
  const limits={id,per_day:config.per_day,per_minute:config.per_minute,day_zone:config.day_zone};
  const hears=!!config.audio;
- /** Everything a provider said goes through this after each JSON parse, and before it is cut to length. */
+ /** Everything a provider said goes through this before it is cut to length, stored or shown. JSON is parsed first: unescaping could break it. */
  const clean=text=>redact(text,adapter.key&&env[adapter.key]);
  const heard=stimulus=>hears&&stimulus.track_sha!==null;
 
@@ -89,7 +89,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
      headers:{'Content-Type':'application/json',...extra},body:JSON.stringify(payload)});
     ({status,headers}=response);
     const text=await response.text();
-    try{body=JSON.parse(text,(_,v)=>typeof v==='string'?clean(v):v)}catch{body={error:{message:text}}}
+    try{body=JSON.parse(text)}catch{body={error:{message:text}}}
    }catch(e){
     if(adapter.local&&e?.name!=='TimeoutError')throw new ViewerError('setup','no answer from '+adapter.local+'. Is it running?');
     throw new ViewerError('trouble',hide('no connection: '+(e?.cause?.code??e?.name)));
@@ -108,12 +108,12 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
    // book() above now waits until the pause is over.
   }
  }
- /** The model's text, once it is certain that the model we asked for gave it for free. */
+ /** The model's text as it came, key included, once it is certain that the model we asked for gave it for free. */
  function readText(body){
   const {text,model,cost}=adapter.read(body);
   if(cost)throw new ViewerError('trouble','the provider reports a price. Stop and check the account');
-  if(model&&!adapter.same(model,config.model))throw new ViewerError('trouble','another model answered: '+String(model).slice(0,100));
-  return clean(text??''); // an answer in parts can hold the key only once they are joined
+  if(model&&!adapter.same(model,config.model))throw new ViewerError('trouble','another model answered: '+clean(model).slice(0,100));
+  return text;
  }
 
  return {
@@ -133,8 +133,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
    const at=key({stimulus,question,repeat}),sound=heard(stimulus);
    const result=(answer,cached)=>{
     const {failed,...fields}=answer;
-    if(failed)throw new ViewerError('failed',clean(failed));
-    fields.reason=clean(fields.reason); // a cache written by an older version can still hold a key
+    if(failed)throw new ViewerError('failed',failed);
     const r={stimulus:stimulus.id,viewer:id,heard_audio:sound,prompt_version:promptVersion,repeat,question,...fields,cached};
     const wrong=problems('viewer-result',r);
     if(wrong.length)throw Error('Not a ViewerResult: '+wrong.join('; '));
@@ -150,7 +149,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
    for(let n=1;n<=tries;n++){
     const {text,ms}=await send(input);
     try{answer={...readAnswer(text,clean),ms};break}
-    catch(e){answer={failed:e.message,text:text.slice(0,2000)}}
+    catch(e){answer={failed:e.message,text:clean(text??'').slice(0,2000)}}
    }
    if(!fresh)db().put(at,answer);
    return result(answer,false);

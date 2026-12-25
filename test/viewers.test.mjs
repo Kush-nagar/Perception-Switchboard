@@ -5,6 +5,7 @@ import {execFile} from 'node:child_process';
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {promisify} from 'node:util';
 import {crc32,deflateSync} from 'node:zlib';
 import {problems,sha256,stimulusId} from '../contracts/index.mjs';
@@ -222,11 +223,16 @@ test('a key written with JSON escapes stays out of the cache, the log, errors an
   const s=setup([text]);await assert.rejects(s.viewers.groq.ask(call),e=>{clean(e);return true});
   assert.match(row(s).text,/\[key\]/);clean(row(s));
  }
- // A cache from before this rule can hold a key.
- const old=setup(),at=old.viewers.groq.key({stimulus,question:'inviting',repeat:0});
- old.store.put(at,{...readAnswer(says(slip)),ms:1});
- const stored=await old.viewers.groq.ask(call);assert.deepEqual([stored.cached,stored.reason,old.calls.length],[true,'[key]',0]);
- old.store.put(at,{failed:'bad '+key});await assert.rejects(old.viewers.groq.ask(call),{kind:'failed',message:'bad [key]'});
+ // Other escapes in the same answer survive.
+ assert.equal((await setup([says('The \\u0022warm\\u0022 light '+slip)]).viewers.groq.ask(call)).reason,'The "warm" light [key]');
+ // Answers from before this rule are not read, whatever the key is now.
+ const dir=mkdtempSync(join(tmpdir(),'ps-old-')),path=join(dir,'v.db'),old=new DatabaseSync(path);
+ old.exec('CREATE TABLE answers(key TEXT PRIMARY KEY, body TEXT NOT NULL)');
+ const none=setup([good],{env:{},store:openStore(path)});
+ try{
+  old.prepare('INSERT INTO answers VALUES(?,?)').run(none.viewers.groq.key({stimulus,question:'inviting',repeat:0}),JSON.stringify({...readAnswer(says(slip)),ms:1}));
+  await assert.rejects(none.viewers.groq.ask(call),{kind:'setup'});
+ }finally{old.close();none.store.close();rmSync(dir,{recursive:true})}
  // Gemini answers come in parts, which are joined.
  const split=setup([()=>Response.json({candidates:[{content:{parts:says('key-gem-|123').split('|').map(text=>({text}))}}]})]);
  assert.equal((await split.viewers.gemini.ask(call)).reason,'[key]');
