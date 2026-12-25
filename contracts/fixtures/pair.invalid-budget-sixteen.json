@@ -1,0 +1,53 @@
+{
+  "id": "211e08089fc32f15752180818cb1aaeab2fb2d2dd9f417e32a18859e8e94a8e0",
+  "source": {
+    "id": "cf435fabf2bb9e8451d5679d5f3e6a45e1c6968b1e2cf94152b5b9708282fd0c",
+    "scene": "store",
+    "source_sha": "d910aa8e87ed9a5de3da242eb8668b230daf04a5e0656d7251bd694ffb7b3b19",
+    "recipe": {
+      "version": 2,
+      "global": {
+        "light": 0,
+        "heat": 0,
+        "color": 0,
+        "contrast": 0
+      },
+      "regions": []
+    },
+    "track": null,
+    "track_sha": null,
+    "render_sha": "7717d8394045f7cefdb9d2a441228d3ef4f6ce4b83760be249492d28557e1744",
+    "renderer": "2.0.0"
+  },
+  "edit": {
+    "id": "deb981e63a3456a86bc4b31f60f8815c4ab14ab4b2ed2e735d2a69744e4ceb5a",
+    "scene": "store",
+    "source_sha": "d910aa8e87ed9a5de3da242eb8668b230daf04a5e0656d7251bd694ffb7b3b19",
+    "recipe": {
+      "version": 2,
+      "global": {
+        "light": 0,
+        "heat": 0,
+        "color": 0,
+        "contrast": 0
+      },
+      "regions": [
+        {
+          "mask": "windows",
+          "light": 20,
+          "heat": 30
+        }
+      ]
+    },
+    "track": null,
+    "track_sha": null,
+    "render_sha": "2d0effdb468134242fce5ef09f0e675e0e016a47e4b8605d279f68263b8ab274",
+    "renderer": "2.0.0"
+  },
+  "budget": 16,
+  "optimizer": "panel",
+  "viewers": [
+    "made-up-a:model-1",
+    "made-up-b:model-2"
+  ]
+}
