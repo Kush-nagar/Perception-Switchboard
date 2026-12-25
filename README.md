@@ -31,7 +31,7 @@ For the portable edition run `npm ci`, then `npm run build`, and open `Perceptio
 1. Open **After hours**, select **Contrarian**, then **Run both directors**.
 2. Drag the split. Read the agent notebook and download Run JSON.
 3. Hand the screen to someone who has not seen the edits. Use **Start blind test**. Ratings persist only after both answers.
-4. Open **Results** to see the paired difference. Use **Sound only** with two local recordings you have permission to use. The pixels stay fixed.
+4. Open **Results** to see the paired difference. The story of the project has its own page at [/results/](http://127.0.0.1:4173/results/). Use **Sound only** with two local recordings you have permission to use. The pixels stay fixed.
 5. Export JSON for a complete analysis record. CSV gives a flat row per rating.
 
 The default director is bounded search against the **rules baseline**: hand-written scores from average color and a track label. The rules baseline does not see the scene. A ridge model learns from local labels after four completed sessions. Set PS_MODEL to an installed, local Ollama vision model to enable image-based planning and critique. The application does not download a model. Select Vision in the engine menu after restarting.
