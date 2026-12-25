@@ -63,6 +63,8 @@ def _extra(name, v):
             return ["id does not match the fields"]
         if any(source[k] != edit[k] for k in ("scene", "source_sha", "renderer")):
             return ["source and edit are not the same scene"]
+        if any((x == "rules:baseline") != (v["optimizer"] == "rules") for x in v["viewers"]):
+            return ["viewers do not match the optimizer"]
         if source["render_sha"] == edit["render_sha"]:
             return ["source and edit are the same picture"]
     if name == "pair-view" and any(v[side] != f"/api/study/media/{v['id']}/{side}" for side in ("left", "right")):

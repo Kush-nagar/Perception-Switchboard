@@ -36,7 +36,7 @@ test('what holds for a pair of pictures and its view',()=>{
  assert.deepEqual(pair({edit:seal({...p.edit,render_sha:p.source.render_sha})}),['source and edit are the same picture']);
  assert.equal(pair({source:p.edit,edit:p.source}).length,1,'the source must be untouched');
  const one=p.viewers.slice(0,1);
- for(const [optimizer,viewers,wrong] of [['panel',p.viewers,0],['panel',one,1],['viewer',one,0],['viewer',p.viewers,1],['rules',['rules:baseline'],0],['rules',[],1]])
+ for(const [optimizer,viewers,wrong] of [['panel',p.viewers,0],['panel',one,1],['viewer',one,0],['viewer',p.viewers,1],['rules',['rules:baseline'],0],['rules',[],1],['rules',one,1],['viewer',['rules:baseline'],1],['panel',[...one,'rules:baseline'],1]])
   assert.equal(pair({optimizer,viewers}).length,wrong,optimizer+' '+viewers.length);
  // The whole list of what reaches a browser. Anything else a pair or a choice holds is refused.
  assert.deepEqual(Object.keys(schemas['pair-view.schema.json'].properties),['id','question','left','right']);

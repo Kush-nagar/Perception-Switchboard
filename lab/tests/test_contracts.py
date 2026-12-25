@@ -53,7 +53,7 @@ def test_what_holds_for_a_pair_of_pictures_and_its_view():
     assert pair(edit=seal({**p["edit"], "render_sha": p["source"]["render_sha"]})) == ["source and edit are the same picture"]
     assert len(pair(source=p["edit"], edit=p["source"])) == 1, "the source must be untouched"
     two, one = p["viewers"], p["viewers"][:1]
-    for optimizer, viewers, wrong in (("panel", two, 0), ("panel", one, 1), ("viewer", one, 0), ("viewer", two, 1), ("rules", ["rules:baseline"], 0), ("rules", [], 1)):
+    for optimizer, viewers, wrong in (("panel", two, 0), ("panel", one, 1), ("viewer", one, 0), ("viewer", two, 1), ("rules", ["rules:baseline"], 0), ("rules", [], 1), ("rules", one, 1), ("viewer", ["rules:baseline"], 1), ("panel", [*one, "rules:baseline"], 1)):
         assert len(pair(optimizer=optimizer, viewers=viewers)) == wrong, (optimizer, viewers)
     assert problems("pair-view", {**v, "left": v["right"], "right": v["left"]}) == ["an address does not match its trial and side"]
     assert problems("pair-study", {**y, "pairs": y["pairs"][1:]}) == ["lists name an unknown pair"]

@@ -72,6 +72,7 @@ const extra={
   const {source,edit}=v;
   if([source,edit].some(s=>s.id!==stimulusId(s))||v.id!==stimulusId(v))return ['id does not match the fields'];
   if(['scene','source_sha','renderer'].some(k=>source[k]!==edit[k]))return ['source and edit are not the same scene'];
+  if(v.viewers.some(x=>(x==='rules:baseline')!==(v.optimizer==='rules')))return ['viewers do not match the optimizer'];
   return source.render_sha===edit.render_sha?['source and edit are the same picture']:[];
  },
  'pair-view':v=>['left','right'].every(side=>v[side]===`/api/study/media/${v.id}/${side}`)?[]:['an address does not match its trial and side'],

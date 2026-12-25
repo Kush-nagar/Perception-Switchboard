@@ -154,7 +154,7 @@ The next four are for Study 2 (T11). The contracts above do not change for it.
 {"id": "sha256 of the fields below", "source": {}, "edit": {}, "budget": 8,
  "optimizer": "rules|viewer|panel", "viewers": ["gemini:MODEL_ID", "groq:MODEL_ID"]}
 ```
-`source` and `edit` are whole Stimulus records of the same scene, both silent. `source` has a recipe that changes nothing and goes through the same renderer, so the files differ only in the edit. The two pictures must differ. `budget` is 2, 8 or 32 proposals. `viewers` names who gave the scores the Director saw: one for `rules` and `viewer`, two or more for `panel`, never the held-out viewer. A pair holds no score. Those stay ViewerResults of its two stimuli.
+`source` and `edit` are whole Stimulus records of the same scene, both silent. `source` has a recipe that changes nothing and goes through the same renderer, so the files differ only in the edit. The two pictures must differ. `budget` is 2, 8 or 32 proposals. `viewers` names who gave the scores the Director saw: only `rules:baseline` for `rules`, one AI viewer for `viewer`, two or more for `panel`, never the held-out viewer. A pair holds no score. Those stay ViewerResults of its two stimuli.
 
 **PairView** (everything a browser gets about a pair)
 ```json
