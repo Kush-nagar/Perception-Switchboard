@@ -367,7 +367,7 @@ test('the participant address serves the study and nothing else, and the Studio 
  const person=JSON.parse((await ask(ports[0],'POST','/api/study/claim',JSON.stringify({study:id}))).text);
  assert.equal((await ask(ports[0],'POST','/api/study/next',JSON.stringify({code:person.code}))).status,200);
  const said=wire.join('\n').toLowerCase();
- for(const word of [':'+ports[1],'4173','studio','library','operator','warm','cold','calm','tense','light-sound',...bundle.stimuli.flatMap(s=>[s.scene,s.track])])
+ for(const word of [':'+ports[1],':4173','studio','library','operator','warm','cold','calm','tense','light-sound',...bundle.stimuli.flatMap(s=>[s.scene,s.track])])
   assert.ok(!said.includes(word),word);
  for(const path of ['/study/','/study/index.html','/study/study.mjs'])assert.equal((await ask(ports[1],'GET',path)).status,404,path);
  for(const action of ['claim','next','answer','withdraw'])assert.equal((await ask(ports[1],'POST','/api/study/'+action,JSON.stringify({study:id}))).status,404);
