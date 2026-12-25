@@ -226,7 +226,8 @@ export default async function participant({page:studio,origin}){
   await p.scene(1);
   await p.page.locator('#state',{hasText:/did not play/}).waitFor({timeout:15000});
   await p.rate(3,4);
-  await p.scene(2);
+  // The check may come before scene 2.
+  await p.page.waitForFunction(()=>document.getElementById('study').dataset.view==='check'||document.querySelector('h1').textContent.startsWith('Scene 2 of'));
   await p.context.unroute('**/audio');
   // Scene 2 may already have been fetched and refused, so only later scenes must sound again.
   let checkSeen=false;

@@ -277,6 +277,7 @@ function check({attention,trial:coming}){
  const send=async()=>{
   const mine=turn;
   let reply=await post('attention',body);
+  if(mine!==turn)return;
   if(lost(reply)&&!body.technical_error){
    body={code:person.code,technical_error:true};
    reply=await post('attention',body);
