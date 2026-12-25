@@ -1,1 +1,25 @@
-Region masks, one PNG per mask, listed in `scenes/manifest.json`. Task T09.
+# Region masks
+
+One PNG per mask, the size of its scene, three equal channels. 0 leaves a pixel alone, 255 gives it the full region light. The app only reads these files: Python is needed once, when a scene is added.
+
+| Name | Covers |
+|---|---|
+| `far` | The distance: far street, sky, sea |
+| `near` | Exactly the rest: `near` + `far` = 255 at every pixel |
+| `lights` | Lamps, lit windows and their strong reflections, from the picture's own brightness |
+
+A scene lists its masks in `scenes/manifest.json`. A scene without `masks` has global controls only.
+
+```json
+"masks": [{"name": "far", "file": "store-far.png", "sha256": "..."}]
+```
+
+Make them, then check them by eye:
+
+```sh
+uv sync --extra models
+uv run python -m switchlab masks store coast   # no names: every scene
+node library/masks/check.mjs                   # writes data/region-light/index.html
+```
+
+`near` and `far` come from [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) (Apache-2.0), run on the CPU. Never swap in a larger version: those are licensed for non-commercial use only. The weights are downloaded once by the command above and are not part of this repository. The masks carry the license of their scene.
