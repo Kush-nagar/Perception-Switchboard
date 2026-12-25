@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "viewer-result.schema.json",
+  "title": "ViewerResult",
+  "description": "One answer of one AI viewer. dist says how many of 100 different people would choose each rating from 1 to 10 and sums to 100. mean and sd (population) come from dist by our code, rounded to 2 decimals.",
+  "type": "object",
+  "properties": {
+    "stimulus": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "maxLength": 64
+    },
+    "viewer": {
+      "description": "Adapter name, a colon, the exact model id.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+:[^ ]+$",
+      "maxLength": 120
+    },
+    "heard_audio": {
+      "type": "boolean"
+    },
+    "prompt_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+    },
+    "repeat": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "question": {
+      "enum": [
+        "inviting",
+        "bright"
+      ]
+    },
+    "dist": {
+      "type": "array",
+      "minItems": 10,
+      "maxItems": 10,
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100
+      }
+    },
+    "mean": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "sd": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4.5
+    },
+    "place_visible": {
+      "type": "boolean"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cached": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "stimulus",
+    "viewer",
+    "heard_audio",
+    "prompt_version",
+    "repeat",
+    "question",
+    "dist",
+    "mean",
+    "sd",
+    "place_visible",
+    "reason",
+    "ms",
+    "cached"
+  ],
+  "additionalProperties": false
+}

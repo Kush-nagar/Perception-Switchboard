@@ -1,0 +1,81 @@
+{
+ "made_with": "grade() of build 0.1, commit 4226b94",
+ "grades": {
+  "neutral": {
+   "light": 0,
+   "heat": 0,
+   "color": 0,
+   "contrast": 0
+  },
+  "warm": {
+   "light": 35,
+   "heat": 55,
+   "color": 12,
+   "contrast": -15
+  },
+  "cold": {
+   "light": -42,
+   "heat": -64,
+   "color": -38,
+   "contrast": 32
+  },
+  "high": {
+   "light": 100,
+   "heat": 100,
+   "color": 100,
+   "contrast": 100
+  },
+  "low": {
+   "light": -100,
+   "heat": -100,
+   "color": -100,
+   "contrast": -100
+  },
+  "mixed": {
+   "light": 17,
+   "heat": -31,
+   "color": 64,
+   "contrast": -9
+  }
+ },
+ "scenes": {
+  "store": {
+   "file_sha": "3f6b23975dde0e80617d20bd1b09316b2238503b3d8fefcd109a5ff703bef6bd",
+   "sample": {
+    "neutral": "55b44cce8ea3cadd53a4cd03b83fe33f10457e47a7992bc49b69c6ea10233ada",
+    "warm": "678b5aced9be9e804154b7f12f4b7d4fbf711ccdd9989c2818948cd3879e3868",
+    "cold": "5d8d4b84c002b6ed5431e5b3d9609ba115812bd2ce188388ec96e2c37b9a864b",
+    "high": "acf951fa16ea0070fb759dd99724d0ce328603bc7126f044aea49aa21d6eead3",
+    "low": "a8c7a66400036f52d536686836aa80c25bf7b3a9d69a3217a2df6a3acda298ca",
+    "mixed": "f85b510bc0e36d7e9dbee935dde354080911c209e3440f14051de89b62de14b8"
+   },
+   "full": {
+    "neutral": "03e663de0a61a4d00de67e5b0929f53ac0809dafd5c3aff22888f1850f8eeb37",
+    "warm": "b292f22a65f936138278c359eaa9bce682623989c4eb66525deac4a843bd102c",
+    "cold": "8d2ffbe9050d31e744d77134576c4b92681474f8ae0d8b8002913b1b39583d12",
+    "high": "39cae8c913f6f3a4c71a2d1e524e50fe6b87c72647884bd99beeed5344f09e35",
+    "low": "72745b883fb9a7231136541f5b21d4c174dafca00063236a694e8b2c24de3660",
+    "mixed": "64632e305bd193de3503ee4a95e65ecf1f8f412509508135ba536c992c1c30c2"
+   }
+  },
+  "coast": {
+   "file_sha": "3b3492253c586cd75df677746a8d429ee21565854e7a61c90de535f59f142e2c",
+   "sample": {
+    "neutral": "aa549198edda087001f30e6e480a04b0f0524420af14e9a52d1eb5552a8d632a",
+    "warm": "c73c868305f6b911e9e7af61c2b9000570db4c7d182564daaffd5e37d96e5606",
+    "cold": "db3fab5981373ce9ec26129852c0a33e7607f477f07e24eae131893b6c908b47",
+    "high": "c948b004c617df26efa5fd4cfae63a11aa8527ad9f042b183f8b2e82a183f880",
+    "low": "7fd3182306d113d2bf2f207cc52b9d787a12c985bf2a76995b5bd559bc21478a",
+    "mixed": "6533ba31f7aca12ba72076341d926219205c654e2c5d6b51ce663a2a595a0e2d"
+   },
+   "full": {
+    "neutral": "7b876b254e999fa7c6ef4d53e85231020c57fd6a5862f27fde636b2920e54836",
+    "warm": "4c18f3f83f0fbd8ff70336c910f9c4426dc3034cef1833b3df00e5f6b73c45e3",
+    "cold": "bfef2f2013bdd2bb4fd6910abd02ec3c00dcfeb08ef9a79eb2f2e0979bc91ca8",
+    "high": "63c87fcf4ccca3fe14f9ac8a9724beae68d720717a0658e46c43657d09ad4200",
+    "low": "8b54f96940f8bf5ca115267a8f4da419a25d0f63251fe7bf8c38903a6272abc3",
+    "mixed": "a53ab7c08979e73b692d224a99f4a4c951b676f2792e76244f533cdd7b49c2cf"
+   }
+  }
+ }
+}

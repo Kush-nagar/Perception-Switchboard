@@ -26,3 +26,5 @@ __pycache__/
 venv/
 target/
 *.log
+.pytest_cache/
+*.egg-info/

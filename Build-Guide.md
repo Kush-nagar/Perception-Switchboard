@@ -70,6 +70,8 @@ Each director has its own trace. Contrarian runs the two searches sequentially t
 
 ### Where to change things
 
+This table describes build 0.1. The three large files are now split into the folders of [docs/PLAN.md](docs/PLAN.md), section 4. The fixed critics are now called the rules baseline and live in `public/core/rules.mjs`.
+
 | File | Owner in the design | First useful modification |
 |---|---|---|
 | public/engine.mjs | Pure rendering, features, critic priors, search and statistics | Add a new judge behind the same feature contract and test its blind spots. |

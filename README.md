@@ -8,14 +8,13 @@ A local experiment studio for editing a still, comparing competing mood directio
 
 ## Run
 
-Use Node.js 24. No npm dependencies or keys are required.
+Use Node.js 24. The app itself needs no npm packages and no keys.
 
 ```sh
-node --test
 node server.mjs
 ```
 
-Open [the studio](http://127.0.0.1:4173). Stop with Ctrl+C. Set PORT to choose another local port. For the portable edition run `node bundle.mjs` and open `Perception-Switchboard.html` in a modern desktop browser. The portable edition uses browser storage and omits the model service. Storage can vary by file location and browser. Export before moving the file.
+Open [the studio](http://127.0.0.1:4173). Stop with Ctrl+C. Set PORT to choose another local port. For the portable edition run `npm ci`, then `npm run build`, and open `Perception-Switchboard.html` in a modern desktop browser. The portable edition uses browser storage and omits the model service. Storage can vary by file location and browser. Export before moving the file.
 
 ## First run
 
@@ -25,7 +24,18 @@ Open [the studio](http://127.0.0.1:4173). Stop with Ctrl+C. Set PORT to choose a
 4. Open **Results** to see the paired difference. Use **Sound only** with two local recordings you have permission to use. The pixels stay fixed.
 5. Export JSON for a complete analysis record. CSV gives a flat row per rating.
 
-The default director is bounded search using hand-authored visual priors. A ridge model learns from local labels after four completed sessions. Set PS_MODEL to an installed, local Ollama vision model to enable image-based planning and critique. The application does not download a model. Select Vision in the engine menu after restarting.
+The default director is bounded search against the **rules baseline**: hand-written scores from average color and a track label. The rules baseline does not see the scene. A ridge model learns from local labels after four completed sessions. Set PS_MODEL to an installed, local Ollama vision model to enable image-based planning and critique. The application does not download a model. Select Vision in the engine menu after restarting.
+
+## Develop
+
+```sh
+npm ci
+npm run build && npm run typecheck && npm test
+npm run e2e          # needs installed Chrome or Edge
+uv run pytest -q     # the Python lab
+```
+
+`contracts/` holds the JSON Schemas that JavaScript and Python both check against. [The plan](docs/PLAN.md) explains the folders. A file that says "Task T.." is still to be filled in by that task. Restart the server after adding a file to `public/` or `library/`.
 
 Read [the build guide](Build-Guide.md) for contracts, assumptions, evaluation, failure modes and a development backlog. Use [the release checklist](CHECKS.md) before making claims about a deployment.
 

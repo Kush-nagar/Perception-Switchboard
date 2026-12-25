@@ -1,0 +1,19 @@
+{
+  "id": "made-up-study",
+  "status": "open",
+  "stimuli": [
+    "221a1be05e5d577054701e3f8c50bd067b59e6d97120292bffe2f0cdf40f1668"
+  ],
+  "lists": [
+    [
+      "221a1be05e5d577054701e3f8c50bd067b59e6d97120292bffe2f0cdf40f1668"
+    ]
+  ],
+  "questions": [
+    "inviting",
+    "bright"
+  ],
+  "predictions_sha": "d9833e6f01e31e63a764e97c2e6a76393e1e0191b79d3f10bb8bbafd138db196",
+  "seed": 7,
+  "frozen_at": "2026-12-25T12:00:00.000Z"
+}

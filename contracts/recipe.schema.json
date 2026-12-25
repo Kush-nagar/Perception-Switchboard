@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "recipe.schema.json",
+  "title": "Recipe",
+  "description": "What the renderer applies. Regions come after the global grade.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 2
+    },
+    "global": {
+      "type": "object",
+      "properties": {
+        "light": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100
+        },
+        "heat": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100
+        },
+        "color": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100
+        },
+        "contrast": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "light",
+        "heat",
+        "color",
+        "contrast"
+      ],
+      "additionalProperties": false
+    },
+    "regions": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "mask": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "light": {
+            "type": "integer",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "heat": {
+            "type": "integer",
+            "minimum": -100,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "mask",
+          "light",
+          "heat"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "global",
+    "regions"
+  ],
+  "additionalProperties": false
+}

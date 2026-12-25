@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {names,problems,schemas,spread} from '../contracts/index.mjs';
+import {legalRecipe} from '../public/core/recipe.mjs';
+const folder=new URL('../contracts/fixtures/',import.meta.url);
+const read=file=>JSON.parse(readFileSync(new URL(file,folder),'utf8'));
+const files=readdirSync(folder);
+for(const name of names)test('contract '+name+': one valid and two invalid fixtures',()=>{
+ const own=files.filter(f=>f.startsWith(name+'.')),bad=own.filter(f=>f.startsWith(name+'.invalid-'));
+ assert.equal(own.length,3);assert.equal(bad.length,2);
+ assert.deepEqual(problems(name,read(name+'.valid.json')),[]);
+ for(const f of bad)assert.equal(problems(name,read(f)).length,1,f+' should break exactly one rule');
+});
+test('rules that a schema cannot express',()=>{
+ const v=read('viewer-result.valid.json'),s=read('stimulus.valid.json'),y=read('study.valid.json');
+ assert.deepEqual(spread(v.dist),{mean:v.mean,sd:v.sd});
+ assert.match(problems('viewer-result',{...v,dist:[0,0,5,10,20,30,20,10,4,0]})[0],/sum to 100/);
+ assert.match(problems('viewer-result',{...v,mean:7})[0],/does not follow/);
+ assert.match(problems('stimulus',{...s,scene:'coast'})[0],/id does not match/);
+ assert.match(problems('study',{...y,lists:[['0'.repeat(64)]]})[0],/unknown stimulus/);
+ for(const junk of [null,5,'x',[],{}])for(const name of names)assert.ok(problems(name,junk).length);
+});
+test('a schema keyword the checker does not know is an error, not a pass',()=>{
+ schemas['made-up.schema.json']={oneOf:[]};
+ try{assert.throws(()=>problems('made-up',{}),/Unsupported/)}finally{delete schemas['made-up.schema.json']}
+});
+test('the browser check of a recipe agrees with the schema',()=>{
+ const ok=read('recipe.valid.json'),region=ok.regions[0];
+ for(const r of [ok,read('recipe.invalid-out-of-range.json'),read('recipe.invalid-four-regions.json'),{...ok,regions:[]},{...ok,version:1},{...ok,extra:1},
+  {...ok,regions:[{...region,mask:'../x'}]},{...ok,regions:[{...region,mask:5}]},{...ok,regions:[{...region,mask:'a'.repeat(65)}]},{...ok,regions:[{...region,color:1}]},{...ok,regions:[null]},
+  {...ok,global:{...ok.global,light:1.5}},{...ok,global:null},null])
+  assert.equal(legalRecipe(r),!problems('recipe',r).length,JSON.stringify(r));
+});

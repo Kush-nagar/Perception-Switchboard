@@ -1,0 +1,25 @@
+{
+  "stimulus": "221a1be05e5d577054701e3f8c50bd067b59e6d97120292bffe2f0cdf40f1668",
+  "viewer": "fake:made-up",
+  "heard_audio": true,
+  "prompt_version": "v1",
+  "repeat": 0,
+  "question": "inviting",
+  "dist": [
+    0,
+    5,
+    10,
+    20,
+    30,
+    20,
+    10,
+    5,
+    0
+  ],
+  "mean": 6,
+  "sd": 1.45,
+  "place_visible": true,
+  "reason": "Made-up fixture.",
+  "ms": 1840,
+  "cached": false
+}
