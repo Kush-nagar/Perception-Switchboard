@@ -1,3 +1,158 @@
-// Viewer adapters, result cache and call budget. Task T04. Keys stay on the server and are never logged.
-/** @returns {Record<string,any>} the configured viewers by name. None until T04 is built. */
-export function loadViewers(){return {}}
+// The AI viewers: one neutral question, a disk cache and a call budget. Keys stay on the server and are never logged.
+//
+//   const viewer=loadViewers().gemini;
+//   await viewer.ask({stimulus,image,audio,question:'inviting',repeat:0})   // a ViewerResult
+//
+// config.json holds model names and caps. An adapter only ever gets {text,image,audio}, so it cannot leak anything else.
+import {readFileSync} from 'node:fs';
+import {setTimeout as pause} from 'node:timers/promises';
+import {canonical,problems,sha256} from '../../contracts/index.mjs';
+import {adapters} from './adapters.mjs';
+import {cleanAudio,cleanImage} from './media.mjs';
+import {promptText,promptVersion,questions,readAnswer} from './prompt.mjs';
+import {openStore} from './store.mjs';
+
+/**
+ * Why there is no answer:
+ * `failed` the model answered twice with something unusable. Recorded, not asked again.
+ * `budget` the daily cap is reached or the provider says to come back much later. Nothing more is sent.
+ * `setup`  a key is missing, or Ollama is not running.
+ * `trouble` the provider or the network failed. Not recorded, so the next run asks again.
+ */
+export class ViewerError extends Error{
+ /** @param {'failed'|'budget'|'setup'|'trouble'} kind @param {string} message */
+ constructor(kind,message){super(message);this.kind=kind}
+}
+
+const readConfig=()=>JSON.parse(readFileSync(new URL('config.json',import.meta.url),'utf8')).viewers;
+function check(name,v){
+ const bad=why=>{throw Error('Viewer '+name+' in config.json: '+why)};
+ if(!adapters[v.adapter])bad('unknown adapter '+v.adapter);
+ if(typeof v.model!=='string'||!/^[^ ]+$/.test(v.model))bad('model name missing');
+ if(/(^|[-/])latest$/.test(v.model))bad('"latest" does not say which model answers');
+ for(const k of ['per_day','per_minute'])if(!Number.isInteger(v[k])||v[k]<1)bad(k+' must be a whole number above 0');
+ adapters[v.adapter].check?.(v,bad);
+ new Intl.DateTimeFormat('en',{timeZone:v.day_zone??bad('day_zone missing')});
+}
+
+/**
+ * The configured viewers by name. Nothing is opened or sent until the first question.
+ * maxWait: the longest rate-limit pause to sit out, in ms.
+ * @param {{config?:Record<string,any>, env?:Record<string,string|undefined>, request?:typeof fetch, store?:ReturnType<typeof openStore>,
+ *  path?:string, sleep?:(ms:number)=>Promise<any>, now?:()=>number, maxWait?:number}} [options]
+ * @returns {Record<string,Viewer>}
+ */
+export function loadViewers({config=readConfig(),env=process.env,request=fetch,store,path,sleep=pause,now=Date.now,maxWait=300000}={}){
+ const db=()=>store??=openStore(path);
+ for(const name in config)check(name,config[name]);
+ return Object.fromEntries(Object.entries(config).map(([name,v])=>[name,createViewer(name,v,{env,request,db,sleep,now,maxWait})]));
+}
+
+/** @typedef {ReturnType<typeof createViewer>} Viewer */
+function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
+ const adapter=adapters[config.adapter],id=config.adapter+':'+config.model;
+ const limits={id,per_day:config.per_day,per_minute:config.per_minute,day_zone:config.day_zone};
+ const hears=!!config.audio;
+ const heard=stimulus=>hears&&stimulus.track_sha!==null;
+
+ /** What makes two calls the same call. A viewer that is not sent the track has one answer for all tracks. */
+ const key=({stimulus,question,repeat})=>sha256(canonical({render:stimulus.render_sha,track:heard(stimulus)?stimulus.track_sha:null,
+  viewer:id,prompt:promptVersion,question,repeat}));
+
+ async function send(input){
+  const secret=adapter.key?env[adapter.key]:'';
+  if(adapter.key&&!secret)throw new ViewerError('setup',adapter.key+' is not set');
+  const hide=text=>String(text).replaceAll(secret||'\0','[key]').slice(0,300);
+  for(let limited=0;;){
+   for(let wait;(wait=db().book(limits,now()))!==0;){
+    if(wait===null)throw new ViewerError('budget','the daily cap of '+config.per_day+' calls is reached');
+    await sleep(wait);
+   }
+   const start=performance.now();
+   let status=0,headers=new Headers(),body;
+   try{
+    if(adapter.answer)return {text:adapter.answer(input),ms:0};
+    const {url,headers:extra,body:payload}=adapter.request(config,input,secret);
+    const response=await request(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(config.timeout_ms??120000),
+     headers:{'Content-Type':'application/json',...extra},body:JSON.stringify(payload)});
+    ({status,headers}=response);
+    const text=await response.text();
+    try{body=JSON.parse(text)}catch{body={error:{message:text}}}
+   }catch(e){
+    if(adapter.local&&e?.name!=='TimeoutError')throw new ViewerError('setup','no answer from '+adapter.local+'. Is it running?');
+    throw new ViewerError('trouble',hide('no connection: '+(e?.cause?.code??e?.name)));
+   }
+   const ms=Math.round(performance.now()-start);
+   // OpenRouter can report an error inside a 200 answer.
+   const inside=body?.error??body?.choices?.[0]?.error;
+   const code=status===200&&inside?Number(inside.code)||500:status;
+   if(code===200)return {text:readText(body),ms};
+   const said=hide(inside?.message??(typeof inside==='string'?inside:''));
+   if(code!==429)throw new ViewerError('trouble','HTTP '+code+' '+said);
+   const wait=toldWait(headers,body,now());
+   if(wait===Infinity||wait>maxWait||++limited>5)
+    throw new ViewerError('budget','the provider limits us'+(Number.isFinite(wait)?' for '+Math.ceil(wait/1000)+' s':' for today')+': '+said);
+   await sleep(wait);
+  }
+ }
+ /** The model's text, once it is certain that the model we asked for gave it for free. */
+ function readText(body){
+  const {text,model,cost}=adapter.read(body);
+  if(cost)throw new ViewerError('trouble','the provider reports a price. Stop and check the account');
+  if(model&&!adapter.same(model,config.model))throw new ViewerError('trouble','another model answered: '+String(model).slice(0,100));
+  return text;
+ }
+
+ return {
+  name,id,hears,per_day:config.per_day,key,
+  /** Calls left today. */
+  left:()=>db().left(limits,now()),
+  /** 'done', 'failed' or null for a question that was not finished yet. */
+  state(call){const row=db().get(key(call));return row?(row.failed?'failed':'done'):null},
+  /**
+   * Asks once, or returns the stored answer. Reads only the hashes and the id of the stimulus.
+   * fresh: neither read nor write the cache. again: ask even if this call is recorded as failed. tries: requests before an unusable answer counts as failed.
+   * @param {{stimulus:any, image:Buffer, audio?:Buffer|null, question?:string, repeat?:number, fresh?:boolean, again?:boolean, tries?:number}} call
+   */
+  async ask({stimulus,image,audio=null,question='inviting',repeat=0,fresh=false,again=false,tries=2}){
+   if(!Object.hasOwn(questions,question))throw Error('Unknown question '+question);
+   if(!Number.isInteger(repeat)||repeat<0)throw Error('repeat must be 0 or more');
+   const at=key({stimulus,question,repeat}),sound=heard(stimulus);
+   const result=(answer,cached)=>{
+    const {failed,...fields}=answer;
+    if(failed)throw new ViewerError('failed',failed);
+    const r={stimulus:stimulus.id,viewer:id,heard_audio:sound,prompt_version:promptVersion,repeat,question,...fields,cached};
+    const wrong=problems('viewer-result',r);
+    if(wrong.length)throw Error('Not a ViewerResult: '+wrong.join('; '));
+    return r;
+   };
+   const stored=fresh?null:db().get(at);
+   if(stored&&!(again&&stored.failed))return result(stored,true);
+
+   if(sha256(image)!==stimulus.render_sha)throw Error('The picture is not the one of stimulus '+stimulus.id);
+   if(sound&&(!audio||sha256(audio)!==stimulus.track_sha))throw Error('The sound is not the one of stimulus '+stimulus.id);
+   const input={text:promptText(question,sound),image:cleanImage(image),audio:sound?cleanAudio(audio):null};
+   let answer;
+   for(let n=1;n<=tries;n++){
+    const {text,ms}=await send(input);
+    try{answer={...readAnswer(text),ms};break}
+    catch(e){answer={failed:e.message,text:String(text??'').slice(0,2000)}}
+   }
+   if(!fresh)db().put(at,answer);
+   return result(answer,false);
+  }
+ };
+}
+
+/** How long a 429 answer tells us to wait, in ms. Infinity: a daily limit. */
+function toldWait(headers,body,now){
+ const details=body?.error?.details??[];
+ if(Array.isArray(details)&&details.some(d=>d?.violations?.some?.(x=>/PerDay/i.test(x?.quotaId??''))))return Infinity;
+ const after=headers.get('retry-after');
+ if(after)return Math.max(1000,/^[\d.]+$/.test(after)?after*1000:Date.parse(after)-now||60000);
+ const delay=Array.isArray(details)&&details.find(d=>d?.retryDelay)?.retryDelay;
+ if(delay)return Math.max(1000,parseFloat(delay)*1000||60000);
+ const reset=Number(headers.get('x-ratelimit-reset')??body?.error?.metadata?.headers?.['X-RateLimit-Reset']);
+ if(reset)return Math.max(1000,reset-now);
+ return 60000;
+}

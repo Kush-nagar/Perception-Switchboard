@@ -1,0 +1,10 @@
+{
+ "about": "The only place for model names and caps. Checked against the official docs on 2026-12-25. per_day and per_minute are our own caps, below what the provider allows. day_zone is where the provider's day starts. Gemini shows its free limits only at aistudio.google.com/rate-limit after login: set per_day from there. The free tier of Gemini is only free while its project has no billing account. Groq allows 8,000 tokens a minute and one picture costs 2,048, so 2 calls a minute. OpenRouter allows 50 free calls a day, or 1,000 after buying 10 credits.",
+ "viewers": {
+  "gemini": {"adapter": "gemini", "model": "gemini-helium", "audio": true, "per_day": 100, "per_minute": 5, "day_zone": "America/Los_Angeles"},
+  "groq": {"adapter": "groq", "model": "qwen/qwen3.8-27b", "audio": false, "per_day": 60, "per_minute": 2, "day_zone": "UTC"},
+  "openrouter": {"adapter": "openrouter", "model": "google/gemma-4-31b-it:free", "audio": false, "per_day": 200, "per_minute": 10, "day_zone": "UTC"},
+  "ollama": {"adapter": "ollama", "model": "qwen3-vl:8b-instruct", "audio": false, "per_day": 5000, "per_minute": 60, "day_zone": "UTC", "timeout_ms": 300000},
+  "fake": {"adapter": "fake", "model": "made-up", "audio": true, "per_day": 100000, "per_minute": 100000, "day_zone": "UTC"}
+ }
+}
