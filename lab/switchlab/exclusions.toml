@@ -4,9 +4,10 @@
 [people]
 status = ["complete"]       # only people who finished
 min_trials = 10             # trials that must be left of the 12 after the trial rules below
+drop_failed_attention = true    # drop a person who chose a wrong number in the attention check. A result missing for a technical reason is no fail.
 drop_constant = true        # drop a person who gave one and the same number to every question of every trial
 
-[trials]
+[trials]                    # ms counts from the moment the scene and its sound start, and ratings open after the 15-second sound
 need_audio_ok = true        # the page confirmed that the sound played
 min_ms = 1500               # faster than this is not an answer
 max_ms = 300000             # slower than this was a break

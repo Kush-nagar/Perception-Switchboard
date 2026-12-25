@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
 FOLDER = Path(__file__).resolve().parents[2] / "contracts"
-NAMES = ("recipe", "stimulus", "viewer-result", "study", "response")
+NAMES = ("recipe", "stimulus", "viewer-result", "study", "response", "attention")
 SCHEMAS = {n: json.loads((FOLDER / f"{n}.schema.json").read_text(encoding="utf-8")) for n in NAMES}
 _registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in SCHEMAS.values())
 _validators = {n: Draft202012Validator(s, registry=_registry) for n, s in SCHEMAS.items()}
@@ -54,6 +54,8 @@ def _extra(name, v):
             return ["mean or sd does not follow from dist"]
     if name == "study" and not {i for ids in v["lists"] for i in ids} <= set(v["stimuli"]):
         return ["lists name an unknown stimulus"]
+    if name == "attention" and v["outcome"] != ("missing" if v["answer"] is None else "passed" if v["answer"] == v["expected"] else "failed"):
+        return ["outcome does not follow from answer"]
     return []
 
 

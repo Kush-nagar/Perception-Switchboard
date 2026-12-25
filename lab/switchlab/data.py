@@ -1,9 +1,10 @@
 """Reads a study export (server/study, `node tools/study.mjs export ID`) and applies the exclusion rules."""
 import hashlib
 import json
+import sys
 import tomllib
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +14,7 @@ from .contracts import canonical, problems
 
 RULES = Path(__file__).with_name("exclusions.toml")
 ROOT = Path(__file__).resolve().parents[2]
-KEYS = {"people": {"status", "min_trials", "drop_constant"}, "trials": {"need_audio_ok", "min_ms", "max_ms"},
+KEYS = {"people": {"status", "min_trials", "drop_failed_attention", "drop_constant"}, "trials": {"need_audio_ok", "min_ms", "max_ms"},
         "claims": {"min_ratings_per_picture"}}
 
 
@@ -29,6 +30,7 @@ class Data:
     rules: dict
     stamp: dict
     notes: list[str] = field(default_factory=list)
+    with_failed: "Data | None" = None   # the same with people who failed the attention check left in. None if the rules keep them anyway
 
     @property
     def questions(self) -> list[str]:
@@ -60,17 +62,26 @@ def _check(kind, values):
 
 
 def load(path, rules_path=RULES) -> Data:
-    raw, rules = Path(path).read_bytes(), read_rules(rules_path)
+    data = read(path, rules_path)
+    if data.trials.empty:
+        raise SystemExit("No ratings are left after the exclusion rules")
+    return data
+
+
+def read(path, rules_path=RULES) -> Data:
+    """Like load, but a study without any usable person is fine. "-" reads standard input."""
+    raw, rules = sys.stdin.buffer.read() if str(path) == "-" else Path(path).read_bytes(), read_rules(rules_path)
     try:
         export = json.loads(raw)
         study, people, responses = export["study"], export["participants"], export["responses"]
+        attention = export["attention"]
         extra = ("light", "sound", "predictions")
         conditions = [{k: s[k] for k in extra} for s in export["stimuli"]]
         stimuli = [{k: v for k, v in s.items() if k not in extra} for s in export["stimuli"]]
     except (ValueError, KeyError, TypeError) as e:
         raise SystemExit(f"{path} is not a study export ({type(e).__name__}: {e})") from None
     predictions = [p for c in conditions for p in c["predictions"]]
-    _check("study", [study]), _check("stimulus", stimuli), _check("response", responses), _check("viewer-result", predictions)
+    _check("study", [study]), _check("stimulus", stimuli), _check("response", responses), _check("attention", attention), _check("viewer-result", predictions)
     if any(c["light"] not in ("warm", "cold") or c["sound"] not in ("calm", "tense") for c in conditions):
         raise SystemExit("This analysis needs a light and sound study: every stimulus warm or cold, and calm or tense")
     known = {s["id"] for s in stimuli}
@@ -85,19 +96,34 @@ def load(path, rules_path=RULES) -> Data:
 
     simulated = bool(export.get("simulated")) or any(p["code"].startswith("sim-") for p in people)
     table = pd.DataFrame([{**s, **c} for s, c in zip(stimuli, conditions)]).set_index("id")
-    trials, sample = _exclude(study, people, responses, table, rules)
+    checks = _checks(study, people, attention)
+    trials, sample = _exclude(study, people, responses, checks, table, rules)
     notes = []
     if study["status"] == "draft":
         notes.append("This study was never frozen, so its predictions could have been changed after seeing ratings.")
     if study["status"] == "frozen":
         notes.append("The study is still open. More answers may arrive.")
-    return Data(study, simulated, table[["scene", "light", "sound", "render_sha", "track", "track_sha", "recipe"]], trials,
+    data = Data(study, simulated, table[["scene", "light", "sound", "render_sha", "track", "track_sha", "recipe"]], trials,
                 _viewers(predictions), predictions, sample, rules,
                 {"data_sha256": hashlib.sha256(raw).hexdigest(),
                  "exclusions_sha256": hashlib.sha256(canonical(rules).encode()).hexdigest()}, notes)
+    if rules["people"]["drop_failed_attention"]:
+        trials, sample = _exclude(study, people, responses, checks, table, {**rules, "people": {**rules["people"], "drop_failed_attention": False}})
+        data.with_failed = replace(data, trials=trials, sample=sample)
+    return data
 
 
-def _exclude(study, people, responses, table, rules):
+def _checks(study, people, attention) -> dict[str, str]:
+    """Outcome of the attention check per person."""
+    checks = {a["participant"]: a["outcome"] for a in attention}
+    if len(checks) < len(attention) or not set(checks) <= {p["code"] for p in people} or any(a["study"] != study["id"] for a in attention):
+        raise SystemExit("The export holds an attention check that is repeated or does not belong to this study")
+    if any(p["status"] == "complete" and p["code"] not in checks for p in people):
+        raise SystemExit("The export has a person who finished without a result of the attention check")
+    return checks
+
+
+def _exclude(study, people, responses, attention, table, rules):
     status = {p["code"]: p["status"] for p in people}
     if len(status) < len(people):
         raise SystemExit("The export names a participant twice")
@@ -119,6 +145,10 @@ def _exclude(study, people, responses, table, rules):
     unfinished = {c for c, s in status.items() if s not in who["status"]}
     out_people["did not finish"] = len(unfinished)
     rows = rows[~rows.person.isin(unfinished)]
+    failed = {c for c in status if attention.get(c) == "failed"} - unfinished if who["drop_failed_attention"] else set()
+    if who["drop_failed_attention"]:
+        out_people["failed the attention check"] = len(failed)
+        rows = rows[~rows.person.isin(failed)]
     if who["drop_constant"]:
         flat = [p for p, g in rows.groupby("person") if len(g) > 1 and np.unique(g[questions].to_numpy(float)).size == 1]
         out_people["gave one number to everything"] = len(flat)
@@ -132,14 +162,15 @@ def _exclude(study, people, responses, table, rules):
         drop |= bad
     rows = rows[~drop]
     left = rows.groupby("person").size()
-    asked = set(status) - unfinished - set(flat if who["drop_constant"] else [])
+    asked = set(status) - unfinished - failed - set(flat if who["drop_constant"] else [])
     few = {p for p in asked if left.get(p, 0) < who["min_trials"]}
     out_people["too few usable trials"] = len(few)
     rows = rows[~rows.person.isin(few)].drop(columns=["audio_ok"]).sort_values(["person", "stimulus"]).reset_index(drop=True)
-    if rows.empty:
-        raise SystemExit("No ratings are left after the exclusion rules")
+    kept = set(rows.person)
     return rows, {"people_joined": len(status), "people": int(rows.person.nunique()), "scenes": int(rows.scene.nunique()),
-                  "trials": len(rows), "people_excluded": dict(out_people), "trials_excluded": dict(out_trials)}
+                  "trials": len(rows), "people_excluded": dict(out_people),
+                  "people_per_list": [sum(p["code"] in kept and p["list"] == i for p in people) for i in range(len(study["lists"]))],
+                  "attention_missing": sum(attention.get(c) == "missing" for c in kept), "trials_excluded": dict(out_trials)}
 
 
 def _viewers(predictions) -> pd.DataFrame:

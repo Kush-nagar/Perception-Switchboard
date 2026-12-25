@@ -2,7 +2,7 @@
 // Server and tools only: the browser gets nothing from this folder.
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-export const names=['recipe','stimulus','viewer-result','study','response'];
+export const names=['recipe','stimulus','viewer-result','study','response','attention'];
 const read=file=>JSON.parse(readFileSync(new URL(file,import.meta.url),'utf8'));
 export const schemas=Object.fromEntries(names.map(n=>[n+'.schema.json',read(n+'.schema.json')]));
 
@@ -54,6 +54,8 @@ export function spread(dist){
  const sd=Math.sqrt(dist.reduce((s,x,i)=>s+x*(i+1-mean)**2,0)/n);
  return {mean:Math.round(mean*100)/100,sd:Math.round(sd*100)/100};
 }
+/** @param {number|null} answer null if a technical error prevented one */
+export const attentionOutcome=(answer,expected)=>answer===null?'missing':answer===expected?'passed':'failed';
 // What JSON Schema cannot say.
 const extra={
  stimulus:v=>v.id===stimulusId(v)?[]:['id does not match the fields'],
@@ -63,7 +65,8 @@ const extra={
   // Half-cent rounding may differ between languages.
   return Math.abs(mean-v.mean)>.0101||Math.abs(sd-v.sd)>.0101?['mean or sd does not follow from dist']:[];
  },
- study:v=>v.lists.flat().every(id=>v.stimuli.includes(id))?[]:['lists name an unknown stimulus']
+ study:v=>v.lists.flat().every(id=>v.stimuli.includes(id))?[]:['lists name an unknown stimulus'],
+ attention:v=>v.outcome===attentionOutcome(v.answer,v.expected)?[]:['outcome does not follow from answer']
 };
 /**
  * Every problem in words. An empty list means the value keeps the contract.

@@ -137,9 +137,15 @@ Freezing requires predictions for every stimulus and stores their hash. After th
 **Response**
 ```json
 {"study": "...", "participant": "random code", "list": 2, "position": 4, "stimulus": "...",
- "answers": {"inviting": 6, "bright": 4}, "audio_ok": true, "ms": 8120}
+ "answers": {"inviting": 6, "bright": 4}, "audio_ok": true, "ms": 18120}
 ```
-The server looks up predictions itself. The browser never sends or receives them.
+The server looks up predictions itself. The browser never sends or receives them. `ms` counts from the moment the scene and its sound start until the answers are sent, not from when the rating buttons unlock. Ratings open after the 15-second sound, so an honest `ms` is at least about 15000.
+
+**Attention** (one per person, not a rating)
+```json
+{"study": "...", "participant": "random code", "position": 5, "expected": 2, "answer": 2, "outcome": "passed|failed|missing"}
+```
+`position` is the number of scenes rated before the check. The browser sends only the chosen number, or that a technical error prevented an answer (`answer` is then null and `outcome` is missing). The server decides the outcome and never tells the browser.
 
 ## 6. The research design
 
@@ -165,7 +171,9 @@ The rules baseline must fail the first two. Keep that as a test.
 - **Tracks.** Three calm and three tense, matched in loudness. One track per mood would make the result about that song.
 - **Primary measure.** "How inviting does this place feel?" from 1 to 10. The primary test is the sound effect.
 - **Second measure, the signature one.** "How bright does this place look?" on identical pixels. This tests the moment that started the project, when someone asked whether the lighting had changed. It may come out as zero: in [one study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10247479/), people could rate how much they enjoyed an image without the music leaking in. Either answer is worth reporting.
-- **Sample.** Aim for 40 complete participants, and not fewer than 24.
+- **Attention check.** One plain instruction between two scenes: "This is an attention check. Please choose 2." A wrong number is a fail and leaves the main analysis. A result missing for a technical reason is not a fail: the person stays in and is counted separately. Nobody's data is deleted, except when they withdraw. The report counts exclusions per reason and repeats the primary test with the fails included, as a secondary result. The rule is in `lab/switchlab/exclusions.toml`.
+- **Sample.** Aim for 40 usable participants after exclusions, about 10 per list, and not fewer than 24. There are 15 places per list, so that excluded people can be replaced.
+- **When to stop recruiting.** At 40 usable people, decided only from the counts of `node tools/study.mjs count ID`, which shows no ratings or results. Nobody looks at the main result before that.
 
 Chance of detecting a true sound effect, from a simulation with 12 scenes (600 runs per cell; assumes rating noise of 1.7 points and effects that vary by person and scene). It requires significance across people *and* across scenes:
 

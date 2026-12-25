@@ -1,12 +1,14 @@
 // The study engine: predictions, freeze, places, trials, answers, export. Practice sessions of build 0.1 are never read here.
 import {randomBytes,randomInt} from 'node:crypto';
-import {canonical,problems,sha256,spread} from '../../contracts/index.mjs';
+import {attentionOutcome,canonical,problems,sha256,spread} from '../../contracts/index.mjs';
 import {isStudyReady} from '../../library/ready.mjs';
 import {HttpError} from '../http.mjs';
 import {cleanAudio} from '../viewers/media.mjs';
 import {home,manifest,shuffle} from './design.mjs';
 
 const staleTime=60*60*1000,alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// The attention check of docs/PLAN.md section 6. Pages show the instruction as it is, with the numbers 1 to 10.
+const expected=2,instruction=`This is an attention check. Please choose ${expected}.`;
 const code=()=>Array.from({length:12},()=>alphabet[randomInt(alphabet.length)]).join('').match(/.{4}/g).join('-');
 /** @returns {never} */
 function fail(status,message){throw new HttpError(status,message)}
@@ -21,6 +23,8 @@ function order(study,p){
  const list=study.lists[p.list];
  return shuffle(list.map((_,i)=>i),study.seed,p.code).map(i=>list[i]);
 }
+/** How many scenes come before the attention check: never the first or the last thing a person sees. */
+const checkAfter=(study,p)=>1+parseInt(sha256(`${study.seed}:${p.code}:attention`).slice(0,12),16)%(study.lists[p.list].length-1);
 function trialId(id){
  const match=typeof id==='string'&&id.match(/^([a-f0-9]{32})-(0|[1-9]\d*)$/);
  if(!match)fail(404,'Unknown trial');
@@ -71,6 +75,14 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   if(p.dropped)fail(410,'Place expired');
   if(study.status!=='frozen')fail(409,'Study closed');
  }
+ /** Turns what the store said about an answer into a reply. */
+ function told(saved,p){
+  if(saved==='gone')fail(p.dropped?410:404,p.dropped?'Place expired':'Unknown code');
+  if(saved==='closed')fail(409,'Study closed');
+  if(saved==='order')fail(409,'Wrong order');
+  if(saved==='conflict')fail(409,'Conflicting answer');
+  return saved;
+ }
  return {
   list:async()=>await store.listStudies(),
   async create(bundle){
@@ -78,7 +90,7 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    check(problems('study',study));
    if(!Array.isArray(stimuli)||!Array.isArray(media))fail(422,'Expected stimuli and media lists');
    const errors=stimuli.flatMap(s=>problems('stimulus',s));
-   if(study.status!=='draft'||!study.lists.length||study.lists.some(l=>!l.length))errors.push('Expected a draft with trials');
+   if(study.status!=='draft'||!study.lists.length||study.lists.some(l=>l.length<2))errors.push('Expected a draft with at least two trials per list');
    if(!Number.isInteger(places)||places<1)errors.push('Places must be a positive integer');
    if(stimuli.length!==study.stimuli.length||study.stimuli.some(id=>!stimuli.some(s=>s?.id===id)))errors.push('Stimuli mismatch');
    for(const m of media)if(!(m?.data instanceof Uint8Array)||sha256(m.data)!==m.sha)errors.push('Media hash mismatch');
@@ -143,7 +155,9 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
     const s=stimuli.find(x=>x.id===ids[position]);
     return {id,image:path+'/image',audio:s.track?path+'/audio':null,questions:questions(study,p)};
    }
-   return {done:p.answered,total:ids.length,trial:trial(p.answered),upcoming:trial(p.answered+1)};
+   // When the check is due it comes before `trial`, which the page can load meanwhile.
+   const attention=!p.attention&&p.answered===checkAfter(study,p)?{instruction}:null;
+   return {done:p.answered,total:ids.length,attention,trial:trial(p.answered),upcoming:trial(p.answered+1)};
   },
   async media(id,kind){
    const {handle,position}=trialId(id),p=await store.participant({handle});
@@ -166,12 +180,17 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    if(!stimulus)fail(409,'Wrong order');
    const response={participant:p.code,study:p.study,list:p.list,position,stimulus,answers,audio_ok,ms};
    if(problems('response',response).length||Object.keys(answers).length!==study.questions.length||!study.questions.every(q=>Object.hasOwn(answers,q)))fail(422,'Invalid answer');
-   const saved=await store.saveAnswer(response,now());
-   if(saved==='gone')fail(p.dropped?410:404,p.dropped?'Place expired':'Unknown code');
-   if(saved==='closed')fail(409,'Study closed');
-   if(saved==='order')fail(409,'Wrong order');
-   if(saved==='conflict')fail(409,'Conflicting answer');
-   return saved;
+   // Nobody can finish without a check result. A saved one only goes away with the person, so this needs no transaction.
+   if(position>=checkAfter(study,p)&&!p.attention)fail(409,'Wrong order');
+   return told(await store.saveAnswer(response,now()),p);
+  },
+  /** The attention check: {code,choice} or, if the page could not show it or take an answer, {code,technical_error:true}. */
+  async attention(body){
+   if(!body||typeof body.code!=='string'||Object.keys(body).length!==2||!(Object.hasOwn(body,'choice')?Number.isInteger(body.choice):body.technical_error===true))fail(422,'Invalid answer');
+   const p=await person(body.code),{study}=await get(p.study),answer=body.choice??null;
+   const record={study:p.study,participant:p.code,position:checkAfter(study,p),expected,answer,outcome:attentionOutcome(answer,expected)};
+   if(problems('attention',record).length)fail(422,'Invalid answer');
+   return told(await store.saveAttention(record,now()),p);
   },
   async withdraw(value){
    if(!await store.withdraw(value.trim().toUpperCase()))fail(404,'Unknown code');
@@ -180,21 +199,22 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   async export(id){
    const {study,places,stimuli,conditions,predictions}=await get(id);
    if(study.status!=='draft'&&hash(predictions)!==study.predictions_sha)fail(409,'Prediction hash mismatch');
-   const {participants,responses}=await store.results(id);
+   const {participants,responses,attention}=await store.results(id);
    return {study,places,stimuli:stimuli.map(s=>({...s,...conditions[s.id],predictions:predictions.filter(p=>p.stimulus===s.id)})),
     participants:participants.map(({code,list,dropped,answered})=>({code,list,answered,questions:questions(study,{code}),
-     status:dropped?'dropped':answered===study.lists[list].length?'complete':'started'})),responses};
+     status:dropped?'dropped':answered===study.lists[list].length?'complete':'started'})),responses,attention};
   }
  };
 }
-export function csv({study,stimuli,participants,responses}){
+export function csv({study,stimuli,participants,responses,attention}){
  const viewers=unique(stimuli.flatMap(s=>s.predictions.map(p=>p.viewer))).sort();
- const rows=[['study','participant','status','list','position','stimulus','scene','light','sound','track','question','first_question','rating','audio_ok','ms',
+ const rows=[['study','participant','status','attention_check','list','position','stimulus','scene','light','sound','track','question','first_question','rating','audio_ok','ms',
   ...viewers.flatMap(v=>[v+' mean',v+' sd'])]];
  for(const r of responses){
   const person=participants.find(p=>p.code===r.participant),s=stimuli.find(x=>x.id===r.stimulus);
+  const check=attention.find(a=>a.participant===r.participant)?.outcome;
   for(const q of person.questions){
-   const row=[study.id,r.participant,person.status,r.list,r.position,s.id,s.scene,s.light,s.sound,s.track,q,person.questions[0],r.answers[q],r.audio_ok,r.ms];
+   const row=[study.id,r.participant,person.status,check,r.list,r.position,s.id,s.scene,s.light,s.sound,s.track,q,person.questions[0],r.answers[q],r.audio_ok,r.ms];
    for(const v of viewers){
     const repeats=s.predictions.filter(p=>p.viewer===v&&p.question===q);
     if(!repeats.length)row.push('','');

@@ -1,12 +1,14 @@
 """The analysis on made-up people: it must find what was planted and stay quiet when nothing was."""
 import copy
 import json
+import subprocess
+import sys
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from switchlab import analyze, data, effects, models, power, report, simulate
+from switchlab import analyze, count, data, effects, models, power, report, simulate
 from switchlab.contracts import problems
 
 
@@ -112,7 +114,7 @@ def test_exclusions_are_counted_and_come_from_the_file(made, tmp_path):
             r["ms"] = 200
     path = save(tmp_path, export)
     d = data.load(path)
-    assert d.sample["people_excluded"] == {"did not finish": 2, "gave one number to everything": 1, "too few usable trials": 1}
+    assert d.sample["people_excluded"] == {"did not finish": 2, "failed the attention check": 0, "gave one number to everything": 1, "too few usable trials": 1}
     assert d.sample["trials_excluded"] == {"sound did not play": 3, "too fast": 1, "too slow": 0}
     assert d.sample["people"] == 38 and len(d.trials) == 38 * 12 - 1
     assert all(np.isfinite(r["estimate"]) for r in analyze.analyze(d, n=100))
@@ -125,6 +127,70 @@ def test_exclusions_are_counted_and_come_from_the_file(made, tmp_path):
         data.load(path, rules)
 
 
+def test_failed_checks_leave_the_main_result_and_missing_ones_stay(tmp_path, capsys, monkeypatch):
+    export, files = simulate.build(people=40, dropouts=2, failed=5, missing=3, seed=4)
+    outcome = {a["participant"]: a["outcome"] for a in export["attention"]}
+    # Those who failed rate upside down, so leaving them in must change the result.
+    for r in export["responses"]:
+        assert r["ms"] >= 15000
+        if outcome.get(r["participant"]) == "failed":
+            r["answers"] = {q: 11 - v for q, v in r["answers"].items()}
+    path = simulate.write(tmp_path / "sim", export, files)
+    d = data.load(path)
+    s = d.sample
+    assert s["people"] == 35 and s["attention_missing"] == 3 and sum(s["people_per_list"]) == 35
+    assert s["people_excluded"] == {"did not finish": 2, "failed the attention check": 5, "gave one number to everything": 0, "too few usable trials": 0}
+    kept = {outcome[p] for p in d.trials.person}
+    assert kept == {"passed", "missing"} and "failed" in {outcome[p] for p in d.with_failed.trials.person}
+    main = next(r for r in analyze.analyze(d, n=100) if r["primary"])
+    again = analyze.secondary(d, n=100)
+    assert (main["n_people"], again["n_people"]) == (35, 40) and main["estimate"] != again["estimate"]
+    monkeypatch.setattr(models, "find_spec", lambda name: None)
+    report.main([str(path), "--draws", "100", "--out", str(tmp_path / "out")])
+    text = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
+    assert "People: failed the attention check | 5" in text and "3 of the 35 people have no result" in text
+    assert text.index("PRIMARY".lower()) < text.index("### Secondary: the primary test with failed attention checks included")
+    assert summary["secondary_with_failed_attention"]["n_people"] == 40
+    capsys.readouterr()
+    analyze.main([str(path), "--draws", "100"])
+    said = capsys.readouterr().out
+    assert said.count("PRIMARY. ") == 1 and said.index("PRIMARY. ") < said.index("SECONDARY, not the main result: the same with 5 people")
+    rules = tmp_path / "rules.toml"
+    rules.write_text(data.RULES.read_text(encoding="utf-8").replace("drop_failed_attention = true", "drop_failed_attention = false"), encoding="utf-8")
+    kept = data.load(path, rules)
+    assert kept.sample["people"] == 40 and analyze.secondary(kept) is None
+
+
+def test_the_count_shows_people_and_nothing_about_ratings(tmp_path):
+    export, files = simulate.build(people=30, dropouts=3, failed=4, missing=2, seed=6)
+    path = simulate.write(tmp_path / "one", export, files)
+    # A fresh Python, so that this file's own imports don't hide what the command loads.
+    script = ("import sys; from switchlab.__main__ import main; main(['count', sys.argv[1]]); "
+              "assert not {'switchlab.' + m for m in ('analyze', 'models', 'report')} & set(sys.modules)")
+
+    def run(file, text=None):
+        done = subprocess.run([sys.executable, "-c", script, str(file)], input=text, capture_output=True, text=True, encoding="utf-8")
+        assert done.returncode == 0, done.stderr
+        return done.stdout
+
+    said = run(path)
+    assert said.splitlines() == [
+        "SIMULATED DATA. These are not real people.", "Usable people: 26 of 40", "  list 0: 7 of about 10", "  list 1: 7 of about 10",
+        "  list 2: 6 of about 10", "  list 3: 6 of about 10", "Joined: 33. Not counted:", "  did not finish (or still taking part): 3",
+        "  failed the attention check: 4", "  gave one number to everything: 0", "  too few usable trials: 0",
+        "Counted, although a technical error left them without an attention check: 2"]
+    # Turn every rating and every prediction upside down: all effects change, not one character of the count does.
+    for r in export["responses"]:
+        r["answers"] = {q: 11 - v for q, v in r["answers"].items()}
+    assert analyze.analyze(data.load(save(tmp_path, export)), n=100)[1]["estimate"] != analyze.analyze(data.load(path), n=100)[1]["estimate"]
+    assert run(tmp_path / "export.json") == said
+    assert run("-", json.dumps(export)) == said
+    # Before anyone has finished it says 0 instead of failing.
+    empty = {**export, "participants": [], "responses": [], "attention": []}
+    assert "Usable people: 0 of 40" in run("-", json.dumps(empty))
+
+
 def test_a_damaged_export_is_refused(made, tmp_path):
     def refuse(text, change):
         export = copy.deepcopy(made[0])
@@ -135,6 +201,9 @@ def test_a_damaged_export_is_refused(made, tmp_path):
     refuse("repeated or does not belong", lambda e: e["responses"].append(e["responses"][0]))
     refuse("repeated or does not belong", lambda e: e["responses"][0].update(list=(e["responses"][0]["list"] + 1) % 4))
     refuse("not the ones that were frozen", lambda e: e["stimuli"][0]["predictions"].pop())
+    refuse("bad attention", lambda e: e["attention"][0].update(answer=7))
+    refuse("attention check that is repeated", lambda e: e["attention"].append(e["attention"][0]))
+    refuse("without a result of the attention check", lambda e: e["attention"].pop(0))
     refuse("not a study export", lambda e: e.pop("participants"))
 
 

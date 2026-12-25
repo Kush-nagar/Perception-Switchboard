@@ -14,7 +14,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from .analyze import analyze, open_export, options, p_text, size, span  # noqa: E402
+from .analyze import analyze, open_export, options, p_text, secondary, size, span  # noqa: E402
 from .data import ROOT  # noqa: E402
 from .models import find_media, half_size, models  # noqa: E402
 from .power import noise_from  # noqa: E402
@@ -53,6 +53,7 @@ def summarize(data, set_file, draws, seed, embedder=None) -> dict:
         "simulated": data.simulated, "stamp": {**data.stamp, **code_stamp(), "draws": draws, "seed": seed},
         "study": {k: data.study[k] for k in ("id", "status", "frozen_at", "predictions_sha", "questions")}, "notes": data.notes,
         "sample": data.sample, "exclusion_rules": data.rules, "effects": analyze(data, draws, seed),
+        "secondary_with_failed_attention": secondary(data, draws, seed),
         "noise": {q: {"values": noise_from(data, q), "n_people": m["ceiling"]["n_people"], "n_scenes": m["ceiling"]["n_scenes"], "n_ratings": m["ceiling"]["n_ratings"]} for q, m in questions.items()},
         "questions": questions})
 
@@ -177,6 +178,7 @@ def markdown(summary, made) -> str:
     out += [f"- {note}" for note in summary["notes"]] + ([""] if summary["notes"] else [])
     out += ["## Who counts", "", f"{s['people']} people of {s['people_joined']} who joined, {s['scenes']} scenes, {s['trials']} trials.", ""]
     out += _table(["Left out", "Number"], [[f"People: {k}", v] for k, v in s["people_excluded"].items()] + [[f"Trials: {k}", v] for k, v in s["trials_excluded"].items()])
+    out += [f"Attention check: {s['attention_missing']} of the {s['people']} people have no result because of a technical error. That is not a fail, so they count.", ""]
     out += ["## Effects of light and sound", "",
             "\"Found\" needs p below 0.05 across people, across scenes, and in the test that adds up both. The primary test is the sound effect on inviting. "
             "The others are not corrected for their number, so read them as hints. Intervals resample people and scenes. They are wider than the tests need, so one can "
@@ -184,6 +186,14 @@ def markdown(summary, made) -> str:
     out += _table(["Question", "Effect", "Points", "95% interval", "p people", "p scenes", "p both together", "Result", "Sample"],
                   [[r["question"], f"{r['effect']}{' (primary)' if r['primary'] else ''}: {r['meaning']}", _f(r["estimate"], "+"), span(r["interval"]), p_text(r["p_people"]),
                     p_text(r["p_scenes"]), p_text(r["p_together"]), r["verdict"], size(r)] for r in summary["effects"]])
+    if r := summary["secondary_with_failed_attention"]:
+        failed = s["people_excluded"]["failed the attention check"]
+        out += ["### Secondary: the primary test with failed attention checks included", "",
+                "This is not the main result. It repeats the primary test with the people left in who failed the attention check but keep every other rule. "
+                + (f"{failed} failed." if failed else "Nobody failed, so it is the same."), ""]
+        out += _table(["Question", "Effect", "Points", "95% interval", "p people", "p scenes", "p both together", "Result", "Sample"],
+                      [[r["question"], f"{r['effect']} (secondary): {r['meaning']}", _f(r["estimate"], "+"), span(r["interval"]), p_text(r["p_people"]),
+                        p_text(r["p_scenes"]), p_text(r["p_together"]), r["verdict"], size(r)]])
     for question, m in summary["questions"].items():
         c, n = m["ceiling"], size(m["ceiling"])
         out += [f"## AI viewers: {question}", "", "Shift: how far the mean rating moves inside a scene. The error is the average miss per scene.", ""]
