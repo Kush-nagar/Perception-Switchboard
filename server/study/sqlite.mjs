@@ -1,3 +1,117 @@
-// The SQLite study store. Task T05.
+// The SQLite study store. The server and tools/study.mjs open the same file, so every read-then-write is one transaction.
+import {canonical} from '../../contracts/index.mjs';
+const json=JSON.stringify,parse=JSON.parse;
 /** @param {import('node:sqlite').DatabaseSync} db @returns {import('./store.mjs').StudyStore} */
-export function createSqliteStore(db){return {kind:'sqlite'}}
+export function createSqliteStore(db){
+ db.exec(`PRAGMA busy_timeout=5000;
+ PRAGMA secure_delete=ON;
+ CREATE TABLE IF NOT EXISTS studies(id TEXT PRIMARY KEY,study TEXT,bundle TEXT,predictions TEXT);
+ CREATE TABLE IF NOT EXISTS media(sha TEXT PRIMARY KEY,type TEXT,data BLOB);
+ CREATE TABLE IF NOT EXISTS participants(code TEXT PRIMARY KEY,handle TEXT UNIQUE,study TEXT,list INTEGER,
+  dropped INTEGER DEFAULT 0,answered INTEGER DEFAULT 0,seen INTEGER);
+ CREATE TABLE IF NOT EXISTS answers(code TEXT,position INTEGER,data TEXT,PRIMARY KEY(code,position));`);
+ const run=(sql,...args)=>db.prepare(sql).run(...args).changes;
+ /** @returns {any} */
+ const get=(sql,...args)=>db.prepare(sql).get(...args);
+ /** @returns {any[]} */
+ const all=(sql,...args)=>db.prepare(sql).all(...args);
+ function transaction(fn){
+  db.exec('BEGIN IMMEDIATE');
+  try{
+   const result=fn();
+   db.exec('COMMIT');
+   return result;
+  }catch(e){db.exec('ROLLBACK');throw e}
+ }
+ function getStudy(id){
+  const row=get('SELECT * FROM studies WHERE id=?',id);
+  return row?{study:parse(row.study),...parse(row.bundle),predictions:parse(row.predictions)}:null;
+ }
+ function participant(key){
+  const row='code' in key?get('SELECT * FROM participants WHERE code=?',key.code):get('SELECT * FROM participants WHERE handle=?',key.handle);
+  if(!row)return null;
+  const {code,handle,study,list,dropped,answered}=row;
+  return {code,handle,study,list,dropped:!!dropped,answered};
+ }
+ function seen(code,now){
+  run('UPDATE participants SET seen=max(seen,?) WHERE code=?',now,code);
+ }
+ return {
+  kind:'sqlite',getStudy,participant,seen,
+  createStudy({study,stimuli,conditions,places,media}){
+   return transaction(()=>{
+    if(!run('INSERT OR IGNORE INTO studies VALUES (?,?,?,?)',study.id,json(study),json({stimuli,conditions,places}),'[]'))return false;
+    for(const m of media)run('INSERT OR IGNORE INTO media VALUES (?,?,?)',m.sha,m.type,m.data);
+    return true;
+   });
+  },
+  listStudies:()=>all('SELECT study FROM studies ORDER BY rowid').map(r=>parse(r.study)),
+  getMedia:sha=>get('SELECT type,data FROM media WHERE sha=?',sha)??null,
+  setPredictions(id,list,before){
+   return !!run("UPDATE studies SET predictions=? WHERE id=? AND predictions=? AND json_extract(study,'$.status')='draft'",json(list),id,json(before));
+  },
+  freeze({id,frozen_at,predictions_sha},predictions,before){
+   return transaction(()=>{
+    const entry=getStudy(id),study=entry?.study;
+    if(study?.status!=='draft'||json(entry.predictions)!==json(before))return false;
+    run('UPDATE studies SET study=?,predictions=? WHERE id=?',json({...study,status:'frozen',frozen_at,predictions_sha}),json(predictions),id);
+    return true;
+   });
+  },
+  close(id){
+   return !!run("UPDATE studies SET study=json_set(study,'$.status','closed') WHERE id=? AND json_extract(study,'$.status')='frozen'",id);
+  },
+  claim(id,{code,handle,now,stale}){
+   return transaction(()=>{
+    const entry=getStudy(id);
+    if(entry?.study.status!=='frozen')return 'closed';
+    const counts=entry.study.lists.map(()=>0);
+    for(const p of all('SELECT * FROM participants WHERE study=? AND dropped=0',id)){
+     if(p.seen<stale&&p.answered<entry.study.lists[p.list].length)
+      run('UPDATE participants SET dropped=1 WHERE code=?',p.code);
+     else counts[p.list]++;
+    }
+    const min=Math.min(...counts),list=counts.indexOf(min);
+    if(min>=entry.places)return 'full';
+    run('INSERT INTO participants(code,handle,study,list,seen) VALUES (?,?,?,?,?)',code,handle,id,list,now);
+    return {list};
+   });
+  },
+  saveAnswer(response,now){
+   return transaction(()=>{
+    const {participant:code,position}=response,p=participant({code});
+    if(!p)return 'gone';
+    const prior=get('SELECT data FROM answers WHERE code=? AND position=?',code,position);
+    if(prior){
+     const old=parse(prior.data);
+     if(old.audio_ok!==response.audio_ok||canonical(old.answers)!==canonical(response.answers))return 'conflict';
+     seen(code,now);
+     return 'same';
+    }
+    if(p.dropped)return 'gone';
+    const study=getStudy(p.study).study;
+    if(study.status!=='frozen')return 'closed';
+    if(position!==p.answered||position>=study.lists[p.list].length)return 'order';
+    run('INSERT INTO answers VALUES (?,?,?)',code,position,json(response));
+    run('UPDATE participants SET answered=answered+1 WHERE code=?',code);
+    seen(code,now);
+    return 'created';
+   });
+  },
+  withdraw(code){
+   const removed=transaction(()=>{
+    run('DELETE FROM answers WHERE code=?',code);
+    return !!run('DELETE FROM participants WHERE code=?',code);
+   });
+   // The write-ahead log would keep the old pages for a while.
+   if(removed)get('PRAGMA wal_checkpoint(TRUNCATE)');
+   return removed;
+  },
+  results(id){
+   return transaction(()=>({
+    participants:all('SELECT code,list,dropped,answered FROM participants WHERE study=? ORDER BY rowid',id).map(p=>({...p,dropped:!!p.dropped})),
+    responses:all('SELECT data FROM answers JOIN participants USING(code) WHERE study=? ORDER BY answers.rowid',id).map(r=>parse(r.data))
+   }));
+  }
+ };
+}
