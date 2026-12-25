@@ -25,8 +25,8 @@ export const answerSchema={type:'object',properties:{
  dist:{type:'array',items:{type:'integer'},minItems:10,maxItems:10}
 },required:['place_visible','reason','dist'],additionalProperties:false};
 
-/** The model's text to checked fields. Throws an Error that says what is wrong. Never uses a mean from the model. */
-export function readAnswer(text){
+/** The model's text to checked fields. Throws an Error that says what is wrong. Never uses a mean from the model. clean: removes keys from decoded text. */
+export function readAnswer(text,clean=(/** @type {string} */x)=>x){
  const s=String(text??''),from=s.indexOf('{'),to=s.lastIndexOf('}');
  let a;
  try{a=JSON.parse(s.slice(from,to+1))}catch{throw Error('the answer is not JSON')}
@@ -36,5 +36,5 @@ export function readAnswer(text){
  const sum=a.dist.reduce((t,x)=>t+x,0);
  if(Math.abs(sum-100)>5)throw Error('dist sums to '+sum+', not 100');
  const dist=a.dist.map(x=>Math.min(100,x*100/sum));
- return {dist,...spread(dist),place_visible:a.place_visible,reason:[...a.reason.trim()].slice(0,1000).join('')};
+ return {dist,...spread(dist),place_visible:a.place_visible,reason:[...clean(a.reason).trim()].slice(0,1000).join('')};
 }

@@ -17,14 +17,14 @@ export function openStore(path=defaultPath){
   CREATE INDEX IF NOT EXISTS sent_by_day ON sent(viewer,day);`);
  const get=db.prepare('SELECT body FROM answers WHERE key=?'),put=db.prepare('INSERT OR REPLACE INTO answers VALUES(?,?)');
  const today=db.prepare('SELECT count(*) n FROM sent WHERE viewer=? AND day=?'),add=db.prepare('INSERT INTO sent VALUES(?,?,?)');
- const paused=db.prepare('SELECT until FROM pauses WHERE viewer=? AND until>?'),setPause=db.prepare('INSERT OR REPLACE INTO pauses VALUES(?,?)');
+ const paused=db.prepare('SELECT until FROM pauses WHERE viewer=? AND until>?'),setPause=db.prepare('INSERT INTO pauses VALUES(?,?) ON CONFLICT(viewer) DO UPDATE SET until=max(until,excluded.until)');
  const recent=db.prepare('SELECT at FROM sent WHERE viewer=? AND at>? ORDER BY at DESC LIMIT 1 OFFSET ?');
  const left=(/** @type {Limits} */v,now=Date.now())=>Math.max(0,v.per_day-Number(today.get(v.id,dayIn(v.day_zone,now)).n));
  return {
   get(key){const row=get.get(key);return row?JSON.parse(String(row.body)):null},
   put(key,body){put.run(key,JSON.stringify(body))},
   left,
-  /** Remembers how long the provider told us to wait. Infinity: until its next day starts. @param {Limits} v @param {number} wait */
+  /** Remembers how long the provider told us to wait. Infinity: until its next day starts. A longer pause stays. @param {Limits} v @param {number} wait */
   pause(v,wait,now=Date.now()){
    let until=now+wait;
    if(wait===Infinity){const day=dayIn(v.day_zone,now);until=now;do until+=900000;while(dayIn(v.day_zone,until)===day)}

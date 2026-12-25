@@ -1,9 +1,11 @@
 // Every answer here is made up. Nothing in this file uses the network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {promisify} from 'node:util';
 import {crc32,deflateSync} from 'node:zlib';
 import {problems,sha256,stimulusId} from '../contracts/index.mjs';
 import {goals} from '../public/core/search.mjs';
@@ -13,7 +15,7 @@ import {cleanAudio,cleanImage} from '../server/viewers/media.mjs';
 import {promptText,promptVersion,questions,readAnswer} from '../server/viewers/prompt.mjs';
 import {openStore} from '../server/viewers/store.mjs';
 import {beep,main as liveCheck} from '../tools/live-check.mjs';
-import {main as scoreMain} from '../tools/score.mjs';
+import {main as scoreMain,score} from '../tools/score.mjs';
 
 const chunk=(type,data)=>{
  const body=Buffer.concat([Buffer.from(type),data]),out=Buffer.alloc(body.length+8);
@@ -196,6 +198,93 @@ test('provider trouble is not recorded, and keys stay out of messages',async()=>
  assert.equal(none.calls.length,0);assert.equal(none.viewers.groq.left(),60);
  await assert.rejects(setup([()=>{throw TypeError('fetch failed')}]).viewers.ollama.ask(call),{kind:'setup'});
  assert.ok(!JSON.stringify(viewers).includes('key-'));
+});
+test('a key written with JSON escapes stays out of the cache, the log, errors and results',async()=>{
+ const key=keys.PS_GROQ_API_KEY,slip='key-groq-\\u003123',all='\\u'+[...key].map(c=>c.charCodeAt(0).toString(16).padStart(4,'0')).join('\\u');
+ const says=reason=>good.replace('Made-up answer.',reason);
+ const raw=(json,status=200)=>()=>new Response(json,{status});
+ const outer=JSON.stringify(wrap('groq',says('KEY')));
+ const clean=(/** @type {any[]} */...seen)=>{
+  // Undo every level of escaping before looking.
+  let text=seen.map(x=>x instanceof Error?x.message:typeof x==='string'?x:JSON.stringify(x)).join('\n');
+  for(let i=0;i<5;i++)text=text.replace(/\\+u([0-9a-f]{4})/gi,(_,h)=>String.fromCharCode(parseInt(h,16))).replace(/\\+/g,'\\');
+  assert.ok(!text.includes(key),text);
+ };
+ const row=s=>s.store.get(s.viewers.groq.key({stimulus,question:'inviting',repeat:0}));
+ // In the reply around the answer, in the answer itself, and escaped twice.
+ for(const step of [raw(outer.replace('KEY',slip)),raw(outer.replace('KEY',all)),says(slip),says(all),says(slip.replace('\\','\\\\')),says(slip.replace('\\','\\u005c')),
+  says('x'.repeat(990)+' '+slip)]){
+  const s=setup([step]),r=await s.viewers.groq.ask(call);
+  assert.match(r.reason,/\[key/);assert.ok(!r.reason.includes('key-'));clean(r,row(s));
+ }
+ // Unusable answers are stored as they came.
+ for(const text of ['no idea '+slip,'{"reason":"'+all]){
+  const s=setup([text]);await assert.rejects(s.viewers.groq.ask(call),e=>{clean(e);return true});
+  assert.match(row(s).text,/\[key\]/);clean(row(s));
+ }
+ // Gemini answers come in parts, which are joined.
+ const split=setup([()=>Response.json({candidates:[{content:{parts:says('key-gem-|123').split('|').map(text=>({text}))}}]})]);
+ assert.equal((await split.viewers.gemini.ask(call)).reason,'[key]');
+ // Errors: as JSON, as broken JSON, and as the name of another model. They also reach the log of the score tool.
+ for(const step of [raw(`{"error":{"message":"bad ${slip}"}}`,401),raw(`{"error":"bad ${all}`,401),raw(outer.replace(file.groq.model,slip))]){
+  const s=setup([step]),lines=[];
+  await assert.rejects(s.viewers.groq.ask(call),(/** @type {any} */e)=>{assert.match(e.message,/\[key\]/);clean(e);return true});
+  await score(s.viewers.groq,[{stimulus,question:'inviting',repeat:0}],()=>image,{log:x=>lines.push(x)});
+  assert.equal(lines.length,1);clean(...lines);assert.equal(row(s),null);
+ }
+});
+test('a shorter pause never replaces a longer one that is still running',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'ps-pause-')),path=join(dir,'v.db'),v={id:'a:b',per_day:9,per_minute:9,day_zone:'UTC'},now=Date.UTC(2026,11,25,12);
+ const one=openStore(path),two=openStore(path);
+ try{
+  one.pause(v,3600000,now);two.pause(v,1000,now+1000);
+  assert.equal(one.book(v,now+2000),3598000);
+  two.pause(v,7200000,now);assert.equal(one.book(v,now),7200000,'a longer one does replace it');
+  one.pause(v,Infinity,now);two.pause(v,1000,now);assert.equal(one.book(v,now),12*3600000);
+  two.pause(v,5000,now+12*3600000);assert.equal(one.book(v,now+12*3600000),5000,'an ended pause does not count');
+  // Two processes write at the same time, each from its longest pause to its shortest.
+  const code=`const {openStore}=await import(process.argv[1]);const s=openStore(process.argv[2]),v=JSON.parse(process.argv[3]);
+   for(let i=300;i>0;i--)s.pause(v,i*1000+Number(process.argv[5]),Number(process.argv[4]));s.close()`;
+  const w={...v,id:'c:d'},run=extra=>promisify(execFile)(process.execPath,['--input-type=module','-e',code,new URL('../server/viewers/store.mjs',import.meta.url).href,path,JSON.stringify(w),String(now),String(extra)]);
+  await Promise.all([run(0),run(500)]);
+  assert.equal(one.book(w,now),300500);
+ }finally{one.close();two.close();rmSync(dir,{recursive:true})}
+});
+test('the real gemini caps: retries count, the 19th request of a day is never sent, and the next day continues',async()=>{
+ assert.deepEqual([file.gemini.per_day,file.gemini.per_minute],[18,4]);
+ const dir=mkdtempSync(join(tmpdir(),'ps-cap-')),stores=[],times=[],lines=[],log=x=>lines.push(x);
+ try{
+  const media={},stimuli=[];
+  for(let i=0;i<20;i++){
+   const picture=png(i+1),s=make(picture,null);stimuli.push(s);writeFileSync(join(dir,i+'.png'),picture);media[s.render_sha]=i+'.png';
+  }
+  const set=join(dir,'set.json');writeFileSync(set,JSON.stringify({stimuli,media}));
+  const out=()=>JSON.parse(readFileSync(join(dir,'set.predictions.json'),'utf8'));
+  const slow=()=>Response.json({error:{code:429,message:'slow down'}},{status:429,headers:{'retry-after':'1'}});
+  // The same command each time, on a store reopened from disk, with the viewers of config.json as they are.
+  const run=async(steps,at)=>{
+   const store=openStore(join(dir,'v.db'));stores.push(store);
+   const s=setup(steps.map(step=>url=>{times.push(s.clock.now);return typeof step==='function'?step():Response.json(wrap(url,step))}),{store});
+   s.clock.now=at;
+   const complete=await scoreMain(['--set',set,'--viewers','gemini','--repeats','1'],{viewers:s.viewers,log});
+   return {...s,complete,sent:s.calls.map(c=>JSON.parse(c.init.body).contents[0].parts[0].inlineData.data)};
+  };
+  const picture=s=>cleanImage(readFileSync(join(dir,media[s.render_sha]))).data.toString('base64');
+  const noon=Date.UTC(2026,11,25,20);
+  // Request 2 is unusable, 5 is told to slow down, and 18 is unusable with no request left to ask again.
+  const first=await run([good,'no idea',good,good,slow,...Array(12).fill(good),'no idea'],noon);
+  assert.equal(first.complete,false);assert.equal(first.calls.length,18);assert.equal(first.viewers.gemini.left(),0);
+  assert.deepEqual(out().map(r=>r.stimulus),stimuli.slice(0,15).map(s=>s.id));
+  assert.match(lines.at(-3),/^gemini: 15 results, 0 without a usable answer, 5 still open\. Stopped: the daily cap of 18 calls is reached/);
+  // Already tomorrow in UTC, but still the same day for the provider.
+  const late=await run([good],Date.UTC(2026,11,26,7,59));
+  assert.equal(late.complete,false);assert.equal(late.calls.length,0);assert.equal(out().length,15);
+  const next=await run([good],Date.UTC(2026,11,26,8));
+  assert.equal(next.complete,true);assert.deepEqual(next.sent,stimuli.slice(15).map(picture),'only what was open, each once');
+  assert.deepEqual(out().map(r=>[r.stimulus,r.cached]),stimuli.map((s,i)=>[s.id,i<15]));
+  assert.equal(times.length,23);
+  for(let i=4;i<times.length;i++)assert.ok(times[i]-times[i-4]>=60000,'5 requests within a minute');
+ }finally{for(const s of stores)s.close();rmSync(dir,{recursive:true})}
 });
 test('media: titles are removed, the content stays, other formats are refused',()=>{
  assert.ok(image.includes('welcoming')&&!cleanImage(image).data.includes('welcoming'));
