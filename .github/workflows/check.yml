@@ -14,6 +14,6 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
-      - run: npm test
       - uses: astral-sh/setup-uv@v7
+      - run: npm test
       - run: uv run --locked pytest -q
