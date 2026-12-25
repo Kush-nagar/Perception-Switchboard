@@ -42,7 +42,7 @@ The default director is bounded search against the **rules baseline**: hand-writ
 npm ci
 npm run build && npm run typecheck && npm test
 npm run e2e          # needs installed Chrome or Edge
-uv run pytest -q     # the Python lab
+uv run python -m pytest -q     # the Python lab
 ```
 
 `contracts/` holds the JSON Schemas that JavaScript and Python both check against. [The plan](docs/PLAN.md) explains the folders. A file that says "Task T.." is still to be filled in by that task. Restart the server after adding a file to `public/` or `library/`.
