@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {createServer} from 'node:net';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -373,16 +374,29 @@ test('the participant address serves the study and nothing else, and the Studio 
  assert.equal((await ask(ports[1],'GET','/library/tracks/manifest.json')).status,200);
 });
 
-test('both addresses are printed at start, and the study can start without the Studio',async t=>{
- const {apps,db}=await setup(t);
- for(const studyOnly of [false,true]){
-  const lines=[],servers=start(db,{studyOnly,port:0,studyPort:0,log:x=>lines.push(x)});
-  apps.push(...servers);
-  await Promise.all(servers.map(s=>once(s,'listening')));
-  const [study,studio]=servers.map(s=>'http://127.0.0.1:'+s.address().port);
-  assert.deepEqual(lines.sort(),[...(studyOnly?[]:['Studio, for you only:    '+studio]),'Study, for participants: '+study+'/study/']);
-  assert.equal(studio===undefined,studyOnly);
-  assert.equal((await fetch(study+'/study/')).status,200);
-  assert.equal((await fetch(study+'/library/tracks/manifest.json')).status,404);
- }
+test('each start command opens its own address only, and the study warns when the Studio is running',async t=>{
+ const {apps,db}=await setup(t),free=[];
+ for(let i=0;i<2;i++){free.push(createServer().listen(0,'127.0.0.1'));await once(free[i],'listening')}
+ const [port,studyPort]=free.map(s=>/** @type {any} */(s.address()).port);
+ for(const s of free){s.close();await once(s,'close')}
+ const run=async mode=>{
+  const lines=[],server=await start(mode,db,{port,studyPort,log:x=>lines.push(x)});
+  apps.push(server);
+  assert.equal(server.address().address,'127.0.0.1');
+  return {server,lines};
+ };
+ const status=(p,path)=>fetch('http://127.0.0.1:'+p+path).then(r=>r.status,()=>'closed');
+ const stop=async s=>{s.closeAllConnections();s.close();await once(s,'close');apps.splice(apps.indexOf(s),1)};
+ const studio=await run('studio');
+ assert.deepEqual(studio.lines,['Studio, for you only: http://127.0.0.1:'+port]);
+ assert.deepEqual([await status(port,'/'),await status(studyPort,'/study/')],[200,'closed']);
+ const both=await run('study');
+ assert.match(both.lines[2],/WARNING.*Studio port/);
+ await stop(both.server);await stop(studio.server);
+ const study=await run('study');
+ assert.equal(study.lines.length,2);
+ assert.equal(study.lines[0],'Study, for participants: http://127.0.0.1:'+studyPort+'/study/');
+ assert.match(study.lines[1],/^Rule: never run the Studio/);
+ assert.deepEqual([await status(port,'/library/tracks/manifest.json'),await status(studyPort,'/study/')],['closed',200]);
+ await assert.rejects(start(/** @type {any} */('studdy'),db),/Use:/);
 });
