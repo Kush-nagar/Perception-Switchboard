@@ -6,10 +6,9 @@ import {basename,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {sha256} from '../contracts/index.mjs';
-import {gaps,isStudyReady} from '../library/ready.mjs';
+import {gaps,isStudyReady,target} from '../library/ready.mjs';
 /** @typedef {import('../library/ready.mjs').LibraryItem} LibraryItem */
 /** @typedef {{source?:string,license?:string,id?:string,approvedBy?:string,cue?:string,start?:string|number,placeholder?:boolean}} Facts */
-export const target={width:1280,height:720,seconds:15,lufs:-23};
 const home=fileURLToPath(new URL('../library/',import.meta.url));
 const usage=`Usage:
   node tools/library.mjs add <image> --source "..." --license "..." [--approved-by NAME] [--id ID]
@@ -17,6 +16,8 @@ const usage=`Usage:
   node tools/library.mjs placeholders   makes the placeholder tones that are missing
   node tools/library.mjs check
 A new item may replace a placeholder with the same id. To replace a real one, delete its manifest entry first.`;
+// A playlist can point to the internet. ffmpeg refuses that by itself today; this makes it a rule of ours.
+const local=['-protocol_whitelist','file'];
 const pictures=/\.(png|jpe?g|webp|avif|heic|tiff?|bmp)$/i;
 
 /** @param {string[]} args @returns {{out:Buffer,log:string}} */
@@ -61,7 +62,7 @@ const manifest=(root,kind)=>JSON.parse(readFileSync(join(root,kind,'manifest.jso
 /** Converts one file, then writes it and its manifest entry. @param {string|string[]} from a file, or ffmpeg input options @param {Facts} facts @returns {LibraryItem} */
 export function add(from,facts,root=home){
  const name=typeof from==='string'?basename(from):'';
- const kind=pictures.test(name)?'scenes':'tracks',input=typeof from==='string'?['-i',resolve(from)]:from;
+ const kind=pictures.test(name)?'scenes':'tracks',input=typeof from==='string'?[...local,'-i',resolve(from)]:from;
  const id=facts.id??name.replace(/\.[^.]*$/,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
  const start=Number(facts.start??0);
  if(!/^[a-z0-9][a-z0-9-]*$/.test(id))throw Error('Give an --id of small letters, digits and hyphens.');
@@ -71,7 +72,9 @@ export function add(from,facts,root=home){
  if(!(start>=0&&start<Infinity))throw Error('--start must be a number of seconds.');
  const list=manifest(root,kind),at=list.items.findIndex(x=>x.id===id);
  if(at>=0&&!list.items[at].placeholder)throw Error(`"${id}" is already in the library. Choose another --id.`);
- const file=id+(kind==='scenes'?'.png':'.mp3'),work=mkdtempSync(join(tmpdir(),'library-')),made=join(work,file);
+ const file=id+(kind==='scenes'?'.png':'.mp3');
+ if(list.items.some((x,i)=>i!==at&&x.file===file))throw Error(`${file} belongs to another item. Choose another --id.`);
+ const work=mkdtempSync(join(tmpdir(),'library-')),made=join(work,file);
  try{
   const measured=kind==='scenes'?makeScene(input,made):{cue:facts.cue,...makeTrack(input,made,start)};
   const item=/** @type {LibraryItem} */({id,file,sha256:sha256(readFileSync(made)),source:facts.source.trim(),license:facts.license.trim(),
@@ -93,7 +96,7 @@ export function check(root=home){
    if(seen.has(item.id))say('the id is used twice');
    seen.add(item.id);
    if(missing.length)say('missing or invalid '+missing.join(', '));
-   if(typeof item.file!=='string'||!(kind==='scenes'?/^[a-z0-9-]+\.png$/:/^[a-z0-9-]+\.mp3$/).test(item.file)){say('the file name is not allowed');continue}
+   if(!/^[a-z0-9][a-z0-9-]*$/.test(item.id)||item.file!==item.id+(kind==='scenes'?'.png':'.mp3')){say('the file name must be the id plus .png or .mp3');continue}
    let data;
    try{data=readFileSync(join(root,kind,item.file))}catch{say('the file is missing');continue}
    if(sha256(data)!==item.sha256){say('the file has changed since it was added');continue}
@@ -103,7 +106,7 @@ export function check(root=home){
     continue;
    }
    try{
-    const {seconds,lufs}=listen(['-i',join(root,kind,item.file)]);
+    const {seconds,lufs}=listen([...local,'-i',join(root,kind,item.file)]);
     heard.push({id:item.id,lufs});
     if(Math.abs(seconds-target.seconds)>.1||Math.abs(seconds-item.seconds)>.1)say(`lasts ${seconds.toFixed(2)} seconds, not ${target.seconds} as it should`);
     if(Math.abs(lufs-target.lufs)>1)say(`${lufs} LUFS is more than 1 LU away from the target ${target.lufs}`);

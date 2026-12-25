@@ -5,14 +5,18 @@
  * @typedef {{id:string, file:string, sha256:string, source:string, license:string, approved_by:string|null,
  *  placeholder?:boolean, cue?:'calm'|'tense', seconds?:number, lufs?:number}} LibraryItem
  */
+/** What every scene and track is made to match. */
+export const target={width:1280,height:720,seconds:15,lufs:-23};
 const text=v=>typeof v==='string'&&v.trim()!=='';
-/** Fields an item lacks, in words. Approval is not one of them: an item may wait for it. @param {any} item @returns {string[]} */
+/** Fields that are missing or invalid. `approved_by` may be null: the item then waits for approval. @param {any} item @returns {string[]} */
 export function gaps(item){
  const out=['id','file','source','license'].filter(k=>!text(item[k]));
  if(!/^[0-9a-f]{64}$/.test(item.sha256))out.push('sha256');
+ if(item.approved_by!==null&&!text(item.approved_by))out.push('approved_by');
  if(/\.(mp3|wav)$/.test(item.file)||'cue' in item){
   if(!['calm','tense'].includes(item.cue))out.push('cue');
-  out.push(...['seconds','lufs'].filter(k=>!Number.isFinite(item[k])));
+  if(!(Math.abs(item.seconds-target.seconds)<=.1))out.push('seconds');
+  if(!(Math.abs(item.lufs-target.lufs)<=1))out.push('lufs');
  }
  return out;
 }

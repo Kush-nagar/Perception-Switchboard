@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {copyFileSync,cpSync,mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {once} from 'node:events';
+import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {sha256} from '../contracts/index.mjs';
-import {gaps,isStudyReady} from '../library/ready.mjs';
-import {add,check,placeholders,target} from '../tools/library.mjs';
+import {gaps,isStudyReady,target} from '../library/ready.mjs';
+import {add,check,placeholders} from '../tools/library.mjs';
 const home=fileURLToPath(new URL('../library/',import.meta.url));
 const tool=fileURLToPath(new URL('../tools/library.mjs',import.meta.url));
 const ffmpeg=(...args)=>spawnSync('ffmpeg',['-v','error','-nostdin','-y',...args]);
@@ -33,6 +35,7 @@ test('a placeholder or a missing item is not ready for a study',()=>{
  const track=/** @type {const} */({...item,file:'calm-1.mp3',cue:'calm',seconds:15,lufs:-23});
  assert.equal(isStudyReady(track),true);
  for(const k of ['cue','seconds','lufs'])assert.equal(isStudyReady({...track,[k]:undefined}),false,k);
+ assert.equal(isStudyReady({...track,seconds:3}),false);assert.equal(isStudyReady({...track,lufs:-8}),false);
 });
 test('the shipped library is complete, unchanged and marks its tones as placeholders',()=>{
  const scenes=read(home,'scenes').items,tracks=read(home,'tracks').items;
@@ -59,7 +62,8 @@ test('a changed file, a missing license, a repeated id and a path outside the fo
  list.items.push({...list.items[1],file:'../ready.mjs'});write(root,'scenes',list);
  const found=check(root).filter(x=>x.startsWith('scenes')).join('\n');
  assert.match(found,/store: the file has changed/);assert.match(found,/coast: missing or invalid license/);
- assert.match(found,/coast: the id is used twice/);assert.match(found,/coast: the file name is not allowed/);
+ assert.match(found,/coast: the id is used twice/);assert.match(found,/coast: the file name must be/);
+ delete list.items[0].approved_by;write(root,'scenes',list);assert.match(check(root).join(),/store: missing or invalid approved_by/);
 });
 test('add refuses missing facts before it touches anything',t=>{
  const {root}=sandbox(t);
@@ -69,6 +73,8 @@ test('add refuses missing facts before it touches anything',t=>{
  assert.throws(()=>add('x.mp3',{...facts,cue:'calm',start:'-1'},root),/--start/);
  assert.throws(()=>add('x.png',{...facts,id:'../x'},root),/--id/);
  assert.throws(()=>add('x.png',{...facts,id:'store'},root),/already in the library/);
+ const list=read(root,'scenes');list.items[0].id='other';write(root,'scenes',list);
+ assert.throws(()=>add('x.png',{...facts,id:'store'},root),/belongs to another item/);
 });
 test('a scene is cropped to 1280 x 720 around its center and loses its metadata',needs,t=>{
  const {root,at}=sandbox(t);
@@ -99,4 +105,14 @@ test('more than 1 LU between two tracks fails the check, even with a matching ha
  ffmpeg('-i',file,'-af','volume=1.6dB','-b:a','320k',at('louder.mp3'));copyFileSync(at('louder.mp3'),file);
  item.sha256=sha256(readFileSync(file));item.lufs+=1.6;write(root,'tracks',list);
  assert.match(check(root).join('\n'),/calm-1 is 1\.\d LU louder/);
+});
+test('a playlist cannot make ffmpeg open a network address',needs,async t=>{
+ const {root,at}=sandbox(t);let asked=0;
+ const server=createServer(socket=>{asked++;socket.destroy()});
+ server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close());
+ const url='http://127.0.0.1:'+/** @type {any} */(server.address()).port+'/a.ts';
+ writeFileSync(at('list.m3u8'),'#EXTM3U\n#EXT-X-TARGETDURATION:20\n#EXTINF:20,\n'+url+'\n#EXT-X-ENDLIST\n');
+ assert.throws(()=>add(at('list.m3u8'),{...facts,cue:'calm'},root));
+ // spawnSync blocks this process, so give a waiting connection the time to show up.
+ await new Promise(done=>setTimeout(done,100));assert.equal(asked,0);
 });
