@@ -48,14 +48,13 @@ export function loadViewers({config=readConfig(),env=process.env,request=fetch,s
  return Object.fromEntries(Object.entries(config).map(([name,v])=>[name,createViewer(name,v,{env,request,db,sleep,now,maxWait})]));
 }
 
-/** Replaces the key in a text, also where JSON escapes spell some of its characters, at any depth of escaping. */
+/** Replaces the key in a text, also where JSON escapes spell it, at any depth. Only a text that hides the key comes back unescaped. */
 function redact(text,secret){
  if(!secret)return String(text);
- const spelled=Array.from({length:secret.length},(_,i)=>{
-  const u='u'+secret.charCodeAt(i).toString(16).padStart(4,'0');
-  return `(?:\\\\*\\${u}|\\\\+${u})`;
- }).join('');
- return String(text).replace(RegExp('(?<!\\\\)'+spelled,'gi'),'[key]');
+ const seen=String(text).replaceAll(secret,'[key]');
+ let plain=seen,before;
+ do{before=plain;plain=plain.replace(/\\+(?:u([0-9a-f]{4}))?/gi,(_,hex)=>hex?String.fromCharCode(parseInt(hex,16)):'\\')}while(plain!==before);
+ return plain.includes(secret)?plain.replaceAll(secret,'[key]'):seen;
 }
 
 /** @typedef {ReturnType<typeof createViewer>} Viewer */
@@ -134,7 +133,8 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
    const at=key({stimulus,question,repeat}),sound=heard(stimulus);
    const result=(answer,cached)=>{
     const {failed,...fields}=answer;
-    if(failed)throw new ViewerError('failed',failed);
+    if(failed)throw new ViewerError('failed',clean(failed));
+    fields.reason=clean(fields.reason); // a cache written by an older version can still hold a key
     const r={stimulus:stimulus.id,viewer:id,heard_audio:sound,prompt_version:promptVersion,repeat,question,...fields,cached};
     const wrong=problems('viewer-result',r);
     if(wrong.length)throw Error('Not a ViewerResult: '+wrong.join('; '));

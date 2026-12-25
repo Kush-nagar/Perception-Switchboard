@@ -218,10 +218,15 @@ test('a key written with JSON escapes stays out of the cache, the log, errors an
   assert.match(r.reason,/\[key/);assert.ok(!r.reason.includes('key-'));clean(r,row(s));
  }
  // Unusable answers are stored as they came.
- for(const text of ['no idea '+slip,'{"reason":"'+all]){
+ for(const text of ['no idea '+slip,'{"reason":"'+all,'{"reason":"key-groq-\\u005cu003123"}','{"reason":"key-groq-\\u005c\\u0075003123"}']){
   const s=setup([text]);await assert.rejects(s.viewers.groq.ask(call),e=>{clean(e);return true});
   assert.match(row(s).text,/\[key\]/);clean(row(s));
  }
+ // A cache from before this rule can hold a key.
+ const old=setup(),at=old.viewers.groq.key({stimulus,question:'inviting',repeat:0});
+ old.store.put(at,{...readAnswer(says(slip)),ms:1});
+ const stored=await old.viewers.groq.ask(call);assert.deepEqual([stored.cached,stored.reason,old.calls.length],[true,'[key]',0]);
+ old.store.put(at,{failed:'bad '+key});await assert.rejects(old.viewers.groq.ask(call),{kind:'failed',message:'bad [key]'});
  // Gemini answers come in parts, which are joined.
  const split=setup([()=>Response.json({candidates:[{content:{parts:says('key-gem-|123').split('|').map(text=>({text}))}}]})]);
  assert.equal((await split.viewers.gemini.ask(call)).reason,'[key]');
