@@ -9,7 +9,8 @@ export function createSqliteStore(db){
  CREATE TABLE IF NOT EXISTS media(sha TEXT PRIMARY KEY,type TEXT,data BLOB);
  CREATE TABLE IF NOT EXISTS participants(code TEXT PRIMARY KEY,handle TEXT UNIQUE,study TEXT,list INTEGER,
   dropped INTEGER DEFAULT 0,answered INTEGER DEFAULT 0,seen INTEGER);
- CREATE TABLE IF NOT EXISTS answers(code TEXT,position INTEGER,data TEXT,PRIMARY KEY(code,position));`);
+ CREATE TABLE IF NOT EXISTS answers(code TEXT,position INTEGER,data TEXT,PRIMARY KEY(code,position));
+ CREATE TABLE IF NOT EXISTS attention(code TEXT PRIMARY KEY,data TEXT);`);
  const run=(sql,...args)=>db.prepare(sql).run(...args).changes;
  /** @returns {any} */
  const get=(sql,...args)=>db.prepare(sql).get(...args);
@@ -31,7 +32,7 @@ export function createSqliteStore(db){
   const row='code' in key?get('SELECT * FROM participants WHERE code=?',key.code):get('SELECT * FROM participants WHERE handle=?',key.handle);
   if(!row)return null;
   const {code,handle,study,list,dropped,answered}=row;
-  return {code,handle,study,list,dropped:!!dropped,answered};
+  return {code,handle,study,list,dropped:!!dropped,answered,attention:!!get('SELECT 1 FROM attention WHERE code=?',code)};
  }
  function seen(code,now){
   run('UPDATE participants SET seen=max(seen,?) WHERE code=?',now,code);
@@ -98,9 +99,28 @@ export function createSqliteStore(db){
     return 'created';
    });
   },
+  saveAttention(record,now){
+   return transaction(()=>{
+    const code=record.participant,p=participant({code});
+    if(!p)return 'gone';
+    const prior=get('SELECT data FROM attention WHERE code=?',code);
+    if(prior){
+     if(canonical(parse(prior.data))!==canonical(record))return 'conflict';
+     seen(code,now);
+     return 'same';
+    }
+    if(p.dropped)return 'gone';
+    if(getStudy(p.study).study.status!=='frozen')return 'closed';
+    if(record.position!==p.answered)return 'order';
+    run('INSERT INTO attention VALUES (?,?)',code,json(record));
+    seen(code,now);
+    return 'created';
+   });
+  },
   withdraw(code){
    const removed=transaction(()=>{
     run('DELETE FROM answers WHERE code=?',code);
+    run('DELETE FROM attention WHERE code=?',code);
     return !!run('DELETE FROM participants WHERE code=?',code);
    });
    // The write-ahead log would keep the old pages for a while.
@@ -110,7 +130,8 @@ export function createSqliteStore(db){
   results(id){
    return transaction(()=>({
     participants:all('SELECT code,list,dropped,answered FROM participants WHERE study=? ORDER BY rowid',id).map(p=>({...p,dropped:!!p.dropped})),
-    responses:all('SELECT data FROM answers JOIN participants USING(code) WHERE study=? ORDER BY answers.rowid',id).map(r=>parse(r.data))
+    responses:all('SELECT data FROM answers JOIN participants USING(code) WHERE study=? ORDER BY answers.rowid',id).map(r=>parse(r.data)),
+    attention:all('SELECT data FROM attention JOIN participants USING(code) WHERE study=? ORDER BY attention.rowid',id).map(r=>parse(r.data))
    }));
   }
  };

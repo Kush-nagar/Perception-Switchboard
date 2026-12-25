@@ -1,5 +1,5 @@
-// What a participant may call: claim a place, get the next trial, answer, withdraw.
-// Answers contain an opaque id, the image, the audio and the questions. Never a condition, prediction or name.
+// What a participant may call: claim a place, get the next trial, answer, pass the attention check, withdraw.
+// Answers contain an opaque id, the image, the audio and the questions, or the instruction of the attention check. Never a condition, prediction or name.
 import {HttpError} from '../http.mjs';
 /** @param {import('../http.mjs').Context} context @returns {import('../http.mjs').Handler} */
 export default ({study})=>async({method,url,send,json})=>{
@@ -9,13 +9,15 @@ export default ({study})=>async({method,url,send,json})=>{
   const {type,data}=await study.media(match[1],match[2]);
   return send(200,data,type);
  }
- const match=url.match(/^\/api\/study\/(claim|next|answer|withdraw)$/);
+ const match=url.match(/^\/api\/study\/(claim|next|answer|attention|withdraw)$/);
  if(method!=='POST'||!match)return;
  const action=match[1],body=await json(),field=action==='claim'?'study':'code';
  if(!body||Object.getPrototypeOf(body)!==Object.prototype||typeof body[field]!=='string'||
-  (action==='answer'?typeof body.id!=='string':Object.keys(body).length!==1))
+  (action==='answer'?typeof body.id!=='string':action!=='attention'&&Object.keys(body).length!==1))
   throw new HttpError(400,'Invalid request');
  if(action==='answer')return send(200,{saved:await study.answer(body)});
+ // Never says whether the check was passed.
+ if(action==='attention')return send(200,{saved:await study.attention(body)});
  if(action==='withdraw')return send(200,{removed:await study.withdraw(body.code)});
  return send(200,await study[action](body[field]));
 };

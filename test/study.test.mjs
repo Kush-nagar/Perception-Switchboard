@@ -60,7 +60,9 @@ async function setup(t,places){
  await o.engine.freeze(f.id);
  return {...f,...o};
 }
-const answer=(code,id)=>({code,id,answers:{inviting:7,bright:3},audio_ok:true,ms:100});
+const answer=(code,id)=>({code,id,answers:{inviting:7,bright:3},audio_ok:true,ms:18100});
+/** Passes the attention check if it is due. */
+const pass=async(engine,code,next)=>{if(next.attention)await engine.attention({code,choice:2})};
 
 test('PNG RGB round trip, five filters and library dimensions',()=>{
  const image={width:2,height:1,rgba:new Uint8ClampedArray([1,2,3,255,4,5,6,255])};
@@ -96,6 +98,7 @@ test('40 simulated people complete balanced lists with reproducible orders',asyn
    const next=await engine.next(code);
    assert.deepEqual(await reopened.next(' '+code.toLowerCase()+' '),next);
    seen.push(sha256((await engine.media(next.trial.id,'image')).data));
+   await pass(engine,code,next);
    await engine.answer(answer(code,next.trial.id));
   }
   orders.add(seen.join());
@@ -191,8 +194,8 @@ test('tool writes a score set and exports joined repeats, detecting tampering',a
  assert.equal(table,csv(result));
  assert.equal(result.responses.length,1);
  assert.equal(table.trim().split('\r\n').length,3);
- assert.match(table,/inviting,\w+,7,true,100,5,1/);
- assert.match(table,/bright,\w+,3,true,100,,/);
+ assert.match(table,/inviting,\w+,7,true,18100,5,1/);
+ assert.match(table,/bright,\w+,3,true,18100,,/);
  connection.exec("UPDATE studies SET predictions=json_set(predictions,'$[0].mean',9)");
  await assert.rejects(engine.export(id),/hash mismatch/);
 });
@@ -225,7 +228,7 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
  }
  const post=(path,body,status,keys)=>ask('/api/study/'+path,body,status,keys);
  const claim=()=>post('claim',{study:id},200,['code','total']);
- const {code}=await claim(),other=await claim(),next=()=>post('next',{code},200,['done','total','trial','upcoming']);
+ const {code}=await claim(),other=await claim(),next=()=>post('next',{code},200,['done','total','attention','trial','upcoming']);
  await claim();
  await claim();
  await post('claim',{study:id},409);
@@ -238,6 +241,7 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
   await post('answer',{...body,...bad},422);
  await post('claim',{study:'unknown'},404);
  await post('next',{code:'unknown'},404);
+ let checks=0;
  for(let i=0;i<12;i++){
   const state=await next();
   assert.equal(state.done,i);
@@ -247,8 +251,23 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
    await ask(trial.image);
    await ask(trial.audio);
   }
+  if(state.attention){
+   checks++;
+   assert.ok(i>0);
+   assert.deepEqual(state.attention,{instruction:'This is an attention check. Please choose 2.'});
+   await post('answer',answer(code,state.trial.id),409);
+   for(const bad of [{},{choice:0},{choice:11},{choice:null},{choice:'2'},{choice:2.5},{technical_error:false},{choice:2,technical_error:true},{choice:2,outcome:'passed'},{choice:2,expected:2}])
+    await post('attention',{code,...bad},422);
+   // A pass and a fail get the same reply.
+   assert.deepEqual(await post('attention',{code,choice:7},200,['saved']),{saved:'created'});
+   assert.deepEqual(await post('attention',{code,choice:7},200,['saved']),{saved:'same'});
+   await post('attention',{code,choice:2},409);
+   await post('attention',{code,technical_error:true},409);
+   assert.equal((await next()).attention,null);
+  }else if(!checks)await post('attention',{code,choice:2},409);
   await post('answer',answer(code,state.trial.id),200,['saved']);
  }
+ assert.equal(checks,1);
  assert.equal((await next()).trial,null);
  await post('answer',{...body,ms:1},200,['saved']);
  await post('answer',{...body,audio_ok:false},409);
@@ -256,7 +275,7 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
  await claim();
  await post('next',{code:other.code},410);
  await post('withdraw',{code:other.code},200,['removed']);
- const forbidden=['warm','cold','calm','tense','light-sound','Welcoming','Eerie','Nostalgic','Lonely','Energetic','recipe','light','heat','color','contrast','predict','fake:made-up','list','seed',String(bundle.study.seed),
+ const forbidden=['expected','outcome','passed','failed','warm','cold','calm','tense','light-sound','Welcoming','Eerie','Nostalgic','Lonely','Energetic','recipe','light','heat','color','contrast','predict','fake:made-up','list','seed',String(bundle.study.seed),
   ...bundle.stimuli.flatMap(s=>[s.scene,s.track,s.id,s.source_sha,s.render_sha,s.track_sha])];
  const captured=wire.join('\n').toLowerCase();
  for(const word of forbidden)assert.ok(!captured.includes(word.toLowerCase()),word);
@@ -269,10 +288,46 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
  await post('next',{code},409);
  await post('withdraw',{code},200,['removed']);
  assert.equal((await engine.export(id)).responses.length,0);
+ assert.deepEqual((await engine.export(id)).attention,[]);
  // Both servers and this test hold the file open. The write-ahead log must not keep the person either.
  for(const file of [db,db+'-wal'])assert.ok(!readFileSync(file).includes(code),file);
  for(const {name} of connection.prepare("SELECT name FROM sqlite_master WHERE type='table'").all())
   assert.ok(!JSON.stringify(connection.prepare('SELECT * FROM '+name).all()).includes(code));
+});
+
+test('passed, failed and missing checks reach both exports, and a technical error does not stop anyone',async t=>{
+ const {engine,id,data,db,library}=await setup(t),places=new Set(),want=new Map();
+ for(const [body,outcome,given] of /** @type {any[]} */([[{choice:2},'passed',2],[{choice:9},'failed',9],[{technical_error:true},'missing',null]]))for(let i=0;i<4;i++){
+  const {code}=await engine.claim(id);
+  for(let j=0;j<12;j++){
+   const next=await engine.next(code);
+   if(next.attention){places.add(j);await engine.attention({code,...body})}
+   await engine.answer(answer(code,next.trial.id));
+  }
+  want.set(code,[outcome,given]);
+ }
+ assert.ok(places.size>1&&!places.has(0));
+ const logs=[],given=[];
+ const run=(...args)=>main(args,{data,db,library,log:x=>logs.push(x),counter:text=>{given.push(JSON.parse(text));return 'counted'}});
+ await run('export',id);
+ const base=join(data,'exports','ratings-'+id),result=read(base+'.json'),rows=readFileSync(base+'.csv','utf8').trim().split('\r\n').slice(1);
+ assert.equal(result.attention.length,12);
+ for(const a of result.attention){
+  assert.deepEqual(problems('attention',a),[]);
+  assert.deepEqual([a.outcome,a.answer],want.get(a.participant));
+  const own=rows.filter(r=>r.split(',')[1]===a.participant);
+  assert.equal(own.length,24);
+  assert.ok(own.every(r=>r.split(',')[3]===a.outcome));
+ }
+ assert.ok(result.participants.every(p=>p.status==='complete'));
+ assert.equal(result.responses.length,144,'the check is not a rating');
+ // Counting writes no file and says only what the lab says.
+ rmSync(join(data,'exports'),{recursive:true});
+ logs.length=0;
+ await run('count',id);
+ assert.deepEqual(logs,['counted']);
+ assert.deepEqual(given,[result]);
+ assert.ok(!readdirSync(data).includes('exports'));
 });
 
 test('only study-ready scenes enter the design, and two unapproved demo scenes stay out',t=>{
@@ -370,7 +425,7 @@ test('the participant address serves the study and nothing else, and the Studio 
  for(const word of [':'+ports[1],':4173','studio','library','operator','warm','cold','calm','tense','light-sound',...bundle.stimuli.flatMap(s=>[s.scene,s.track])])
   assert.ok(!said.includes(word),word);
  for(const path of ['/study/','/study/index.html','/study/study.mjs'])assert.equal((await ask(ports[1],'GET',path)).status,404,path);
- for(const action of ['claim','next','answer','withdraw'])assert.equal((await ask(ports[1],'POST','/api/study/'+action,JSON.stringify({study:id}))).status,404);
+ for(const action of ['claim','next','answer','attention','withdraw'])assert.equal((await ask(ports[1],'POST','/api/study/'+action,JSON.stringify({study:id}))).status,404);
  assert.equal((await ask(ports[1],'GET','/library/tracks/manifest.json')).status,200);
 });
 

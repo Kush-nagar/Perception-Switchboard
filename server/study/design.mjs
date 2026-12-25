@@ -26,7 +26,7 @@ export function shuffle(items,seed,salt){
  return out;
 }
 /** @param {{library?:string|URL,scenes?:string[],tracks?:string[],seed?:number,places?:number}} [options] */
-export function buildLightSound({library=home,scenes,tracks,seed=7,places=10}={}){
+export function buildLightSound({library=home,scenes,tracks,seed=7,places=15}={}){
  const media=new Map(),stimuli=[],conditions={},lists=[[],[],[],[]];
  function select(kind,ids){
   const items=manifest(library,kind);
