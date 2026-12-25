@@ -30,7 +30,7 @@ export function buildLightSound({library=home,scenes,tracks,seed=7,places=10}={}
  const media=new Map(),stimuli=[],conditions={},lists=[[],[],[],[]];
  function select(kind,ids){
   const items=manifest(library,kind);
-  // Scenes must be ready from the start: demo scenes such as store and coast stay out. Placeholder tracks may fill a draft.
+  // Decided by Kushagra: scenes must be ready from the start, so the demo scenes store and coast stay out. Placeholder tracks may fill a draft.
   const usable=x=>kind==='tracks'||isStudyReady(x);
   const chosen=ids?ids.map(id=>items.find(x=>x.id===id)):items.filter(usable);
   if(chosen.includes(undefined))throw Error('Unknown item in '+kind);

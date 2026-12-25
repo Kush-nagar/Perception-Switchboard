@@ -27,7 +27,7 @@ function trialId(id){
  return {handle:match[1],position:Number(match[2])};
 }
 function readiness(entry,library){
- const {study,stimuli,predictions}=entry,errors=[];
+ const {study,stimuli,conditions,predictions}=entry,errors=[];
  if(study.status!=='draft')errors.push('Study is no longer a draft');
  for(const kind of ['scenes','tracks']){
   let items;
@@ -38,6 +38,7 @@ function readiness(entry,library){
    const item=items.find(x=>x.id===name);
    if(!isStudyReady(item))errors.push(name+(!item?' is not in the library':item.placeholder?' is a placeholder':!item.approved_by?' is not approved':' is incomplete'));
    if(item?.sha256!==(kind==='scenes'?s.source_sha:s.track_sha))errors.push(name+' manifest hash mismatch');
+   if(kind==='tracks'&&item&&item.cue!==conditions[s.id].sound)errors.push(name+' is now marked '+item.cue+'. Create the study again.');
   }
  }
  if(!predictions.some(p=>p.question===study.questions[0]))errors.push('Missing predictions for '+study.questions[0]);
@@ -45,8 +46,11 @@ function readiness(entry,library){
   const rows=predictions.filter(p=>p.viewer===viewer);
   if(unique(rows.map(p=>p.prompt_version)).length>1)errors.push(viewer+' mixes prompt versions');
   for(const q of unique(rows.map(p=>p.question))){
-   const missing=study.stimuli.filter(id=>!rows.some(p=>p.question===q&&p.stimulus===id));
-   if(missing.length)errors.push(viewer+' '+q+' missing stimuli: '+missing.join(', '));
+   // A half finished repeat would give some stimuli a different average than others.
+   for(const repeat of unique(rows.filter(p=>p.question===q).map(p=>p.repeat))){
+    const have=new Set(rows.filter(p=>p.question===q&&p.repeat===repeat).map(p=>p.stimulus)),missing=study.stimuli.filter(id=>!have.has(id));
+    if(missing.length)errors.push(`${viewer} ${q} repeat ${repeat} is missing stimuli: ${missing.join(', ')}`);
+   }
   }
  }
  return unique(errors);

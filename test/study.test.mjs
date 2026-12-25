@@ -13,6 +13,7 @@ import {openStudyStore} from '../server/study/store.mjs';
 import {buildLightSound} from '../server/study/design.mjs';
 import {createStudyEngine,csv} from '../server/study/engine.mjs';
 import {decode,encode} from '../server/study/png.mjs';
+import participant from '../server/routes/participant.mjs';
 import {main} from '../tools/study.mjs';
 import {main as scoreMain,readSet} from '../tools/score.mjs';
 import {loadViewers} from '../server/viewers/index.mjs';
@@ -152,6 +153,10 @@ test('freeze aggregates readiness errors and seals the exact checked predictions
  await engine.importPredictions([{...predictions[0],prompt_version:'v2'}]);
  await assert.rejects(engine.freeze(id),/mixes prompt/);
  await engine.importPredictions([predictions[0]],id);
+ const swapped=b.items.map(x=>({...x,cue:x.cue==='calm'?'tense':'calm'}));
+ write(tracks,{items:swapped});
+ await assert.rejects(engine.freeze(id),/tracks-0 is now marked tense/);
+ write(tracks,b);
  await assert.rejects(createStudyEngine(store).freeze(id),/not in the library/);
  assert.throws(()=>buildLightSound(),/Found 0 approved scenes/);
  await engine.freeze(id);
@@ -294,4 +299,30 @@ test('the set file works with the real scoring tool, and its output can be impor
  await run('import-predictions',join(data,'studies',id,'set.predictions.json'));
  await run('freeze',id);
  assert.match(logs.at(-1),/simulated/);
+});
+
+test('a half finished repeat cannot be frozen',async t=>{
+ const {open,id,bundle,predictions}=fixture(t),{engine}=open();
+ await engine.create(bundle);
+ await engine.importPredictions([...predictions,{...predictions[0],repeat:1}]);
+ await assert.rejects(engine.freeze(id),/repeat 1 is missing/);
+ await engine.importPredictions(predictions.map(p=>({...p,repeat:1})));
+ await engine.freeze(id);
+});
+
+test('operator routes answer this computer only, and a server without them has no such address',async t=>{
+ const {apps,db,id,engine}=await setup(t),app=createApp(db,'');
+ app.listen(0,'127.0.0.1');
+ await once(app,'listening');
+ apps.push(app);
+ const port=app.address().port,routes=[['GET','/api/operator/studies'],...['export.json','export.csv'].map(x=>['GET','/api/operator/studies/'+id+'/'+x]),
+  ...['freeze','close'].map(x=>['POST','/api/operator/studies/'+id+'/'+x])];
+ const status=(method,path,headers)=>new Promise((ok,no)=>http.request({port,host:'127.0.0.1',method,path,headers},r=>{r.resume();ok(r.statusCode)}).on('error',no).end());
+ const alone=participant(/** @type {any} */({study:engine}));
+ for(const [method,url] of routes){
+  assert.equal(await status(method,url,{Host:'study.example:'+port}),403);
+  assert.equal(await status(method,url,{Host:'127.0.0.1:'+port,Origin:'https://study.example'}),403);
+  assert.equal(await alone({method,url,send:()=>assert.fail('answered '+url),json:async()=>({})}),undefined);
+ }
+ assert.equal((await engine.export(id)).study.status,'frozen');
 });
