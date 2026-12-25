@@ -1,6 +1,6 @@
 # Status
 
-Paused on 26 December 2026, about 01:05. Nothing has been pushed. No paid calls were made.
+Paused on 25 December 2026, about 01:05. Nothing has been pushed. No paid calls were made.
 
 ## Merged into local `main`
 
