@@ -11,7 +11,7 @@ test('static folders serve listed files only, and unbuilt route groups answer 40
  const ask=(path,options={},body='')=>new Promise((ok,no)=>http.request({port,host:'127.0.0.1',path,...options},r=>{
   let text='';r.on('data',d=>text+=d);r.on('end',()=>ok({status:r.statusCode,type:r.headers['content-type'],text}));
  }).on('error',no).end(body));
- assert.equal((await ask('/study/')).type,'text/html');
+ assert.equal((await ask('/')).type,'text/html');
  assert.equal((await ask('/library/scenes/manifest.json')).status,200);
  for(const path of ['/library/ready.mjs','/library/masks/README.md','/../server.mjs','/library/../package.json','/%2e%2e/server.mjs','/contracts/index.mjs','/engine.mjs','/api/study','/constructor'])
   assert.equal((await ask(path)).status,404,path);

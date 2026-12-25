@@ -1,4 +1,213 @@
-// The study engine: lists, freeze, places, answers, export. Task T05.
+// The study engine: predictions, freeze, places, trials, answers, export. Practice sessions of build 0.1 are never read here.
+import {randomBytes,randomInt} from 'node:crypto';
+import {canonical,problems,sha256,spread} from '../../contracts/index.mjs';
 import {isStudyReady} from '../../library/ready.mjs';
-/** @param {import('./store.mjs').StudyStore} store */
-export function createStudyEngine(store){return {store,isStudyReady}}
+import {HttpError} from '../http.mjs';
+import {cleanAudio} from '../viewers/media.mjs';
+import {home,manifest,shuffle} from './design.mjs';
+
+const staleTime=60*60*1000,alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const code=()=>Array.from({length:12},()=>alphabet[randomInt(alphabet.length)]).join('').match(/.{4}/g).join('-');
+/** @returns {never} */
+function fail(status,message){throw new HttpError(status,message)}
+const check=errors=>{if(errors.length)fail(422,errors.join('\n'))};
+const unique=items=>[...new Set(items)];
+const key=p=>canonical([p.stimulus,p.viewer,p.question,p.repeat]);
+const compare=(a,b)=>a<b?-1:a>b?1:0;
+const sorted=list=>list.slice().sort((a,b)=>compare(a.viewer,b.viewer)||compare(a.question,b.question)||compare(a.stimulus,b.stimulus)||a.repeat-b.repeat);
+const hash=list=>sha256(canonical(sorted(list)));
+const questions=(study,p)=>shuffle(study.questions,study.seed,p.code+':questions');
+function order(study,p){
+ const list=study.lists[p.list];
+ return shuffle(list.map((_,i)=>i),study.seed,p.code).map(i=>list[i]);
+}
+function trialId(id){
+ const match=typeof id==='string'&&id.match(/^([a-f0-9]{32})-(0|[1-9]\d*)$/);
+ if(!match)fail(404,'Unknown trial');
+ return {handle:match[1],position:Number(match[2])};
+}
+function readiness(entry,library){
+ const {study,stimuli,conditions,predictions}=entry,errors=[];
+ if(study.status!=='draft')errors.push('Study is no longer a draft');
+ for(const kind of ['scenes','tracks']){
+  let items;
+  try{items=manifest(library,kind)}catch{errors.push('Cannot read '+kind+' manifest');continue}
+  for(const s of stimuli){
+   const name=kind==='scenes'?s.scene:s.track;
+   if(!name)continue;
+   const item=items.find(x=>x.id===name);
+   if(!isStudyReady(item))errors.push(name+(!item?' is not in the library':item.placeholder?' is a placeholder':!item.approved_by?' is not approved':' is incomplete'));
+   if(item?.sha256!==(kind==='scenes'?s.source_sha:s.track_sha))errors.push(name+' manifest hash mismatch');
+   if(kind==='tracks'&&item&&item.cue!==conditions[s.id].sound)errors.push(name+' is now marked '+item.cue+'. Create the study again.');
+  }
+ }
+ if(!predictions.some(p=>p.question===study.questions[0]))errors.push('Missing predictions for '+study.questions[0]);
+ for(const viewer of unique(predictions.map(p=>p.viewer))){
+  const rows=predictions.filter(p=>p.viewer===viewer);
+  if(unique(rows.map(p=>p.prompt_version)).length>1)errors.push(viewer+' mixes prompt versions');
+  for(const q of unique(rows.map(p=>p.question))){
+   // A half finished repeat would give some stimuli a different average than others.
+   for(const repeat of unique(rows.filter(p=>p.question===q).map(p=>p.repeat))){
+    const have=new Set(rows.filter(p=>p.question===q&&p.repeat===repeat).map(p=>p.stimulus)),missing=study.stimuli.filter(id=>!have.has(id));
+    if(missing.length)errors.push(`${viewer} ${q} repeat ${repeat} is missing stimuli: ${missing.join(', ')}`);
+   }
+  }
+ }
+ return unique(errors);
+}
+/** @param {import('./store.mjs').StudyStore} store @param {{library?:URL|string,now?:()=>number}} [options] */
+export function createStudyEngine(store,{library=home,now=Date.now}={}){
+ async function get(id){
+  const entry=await store.getStudy(id);
+  if(!entry)fail(404,'Unknown study');
+  return entry;
+ }
+ async function person(value){
+  const p=await store.participant({code:value.trim().toUpperCase()});
+  if(!p)fail(404,'Unknown code');
+  return p;
+ }
+ function active(p,study){
+  if(p.dropped)fail(410,'Place expired');
+  if(study.status!=='frozen')fail(409,'Study closed');
+ }
+ return {
+  list:async()=>await store.listStudies(),
+  async create(bundle){
+   const {study,stimuli,conditions,places,media}=bundle;
+   check(problems('study',study));
+   if(!Array.isArray(stimuli)||!Array.isArray(media))fail(422,'Expected stimuli and media lists');
+   const errors=stimuli.flatMap(s=>problems('stimulus',s));
+   if(study.status!=='draft'||!study.lists.length||study.lists.some(l=>!l.length))errors.push('Expected a draft with trials');
+   if(!Number.isInteger(places)||places<1)errors.push('Places must be a positive integer');
+   if(stimuli.length!==study.stimuli.length||study.stimuli.some(id=>!stimuli.some(s=>s?.id===id)))errors.push('Stimuli mismatch');
+   for(const m of media)if(!(m?.data instanceof Uint8Array)||sha256(m.data)!==m.sha)errors.push('Media hash mismatch');
+   for(const s of stimuli){
+    if(!conditions?.[s?.id]||!Object.hasOwn(conditions,s.id))errors.push('Missing condition');
+    for(const sha of [s?.render_sha,s?.track_sha])if(sha&&!media.some(m=>m.sha===sha))errors.push('Missing media');
+   }
+   check(errors);
+   if(!await store.createStudy(bundle))fail(409,'Study already exists');
+   return study.id;
+  },
+  async importPredictions(list,id){
+   if(!Array.isArray(list)||!list.length)fail(422,'Expected a list of predictions');
+   check(list.flatMap((p,i)=>problems('viewer-result',p).map(error=>`Entry ${i+1}: ${error}`)));
+   if(id===undefined){
+    const matches=(await store.listStudies()).filter(s=>s.status==='draft'&&list.every(p=>s.stimuli.includes(p.stimulus)));
+    if(matches.length!==1)fail(422,'Expected one matching draft. Specify the study.');
+    id=matches[0].id;
+   }
+   const {study,predictions}=await get(id);
+   if(study.status!=='draft')fail(409,'Study is no longer a draft');
+   const errors=[],merged=new Map();
+   for(const p of predictions)merged.set(key(p),p);
+   list.forEach((p,i)=>{
+    if(!study.stimuli.includes(p.stimulus))errors.push(`Entry ${i+1}: unknown stimulus`);
+    if(!study.questions.includes(p.question))errors.push(`Entry ${i+1}: unknown question`);
+    merged.set(key(p),p);
+   });
+   check(errors);
+   if(!await store.setPredictions(id,[...merged.values()],predictions))fail(409,'The study was changed at the same moment. Try again.');
+   return id;
+  },
+  async freeze(id){
+   const entry=await get(id);
+   check(readiness(entry,library));
+   const predictions=sorted(entry.predictions);
+   const study={...entry.study,status:'frozen',predictions_sha:hash(predictions),frozen_at:new Date(now()).toISOString()};
+   check(problems('study',study));
+   if(!await store.freeze(study,predictions,entry.predictions))fail(409,'The study was changed at the same moment. Try again.');
+   return unique(predictions.map(p=>p.viewer));
+  },
+  async close(id){
+   if(!await store.close(id))fail(409,'Study must be frozen');
+  },
+  async claim(id){
+   const entry=await store.getStudy(id);
+   if(!entry||entry.study.status==='draft')fail(404,'Unknown study');
+   const time=now(),value=code();
+   const result=await store.claim(id,{code:value,handle:randomBytes(16).toString('hex'),now:time,stale:time-staleTime});
+   if(result==='closed')fail(409,'Study closed');
+   if(result==='full')fail(409,'Study full');
+   return {code:value,total:entry.study.lists[result.list].length};
+  },
+  async next(value){
+   const p=await person(value),{study,stimuli}=await get(p.study);
+   active(p,study);
+   await store.seen(p.code,now());
+   const ids=order(study,p);
+   function trial(position){
+    if(position>=ids.length)return null;
+    const id=p.handle+'-'+position,path='/api/study/media/'+id;
+    const s=stimuli.find(x=>x.id===ids[position]);
+    return {id,image:path+'/image',audio:s.track?path+'/audio':null,questions:questions(study,p)};
+   }
+   return {done:p.answered,total:ids.length,trial:trial(p.answered),upcoming:trial(p.answered+1)};
+  },
+  async media(id,kind){
+   const {handle,position}=trialId(id),p=await store.participant({handle});
+   if(!p||position>p.answered+1)fail(404,'Unknown trial');
+   const {study,stimuli}=await get(p.study);
+   active(p,study);
+   const s=stimuli.find(x=>x.id===order(study,p)[position]);
+   const sha=kind==='image'?s?.render_sha:kind==='audio'?s?.track_sha:null;
+   const media=sha&&await store.getMedia(sha);
+   if(!media)fail(404,'Media unavailable');
+   // The library tool removes titles from tracks. This makes sure of it.
+   return kind==='audio'?{...media,data:cleanAudio(Buffer.from(media.data)).data}:media;
+  },
+  async answer(body){
+   if(!body||typeof body.id!=='string'||typeof body.code!=='string'||Object.keys(body).some(k=>!['code','id','answers','audio_ok','ms'].includes(k)))fail(422,'Invalid answer');
+   const p=await person(body.code),{handle,position}=trialId(body.id);
+   if(handle!==p.handle)fail(404,'Unknown trial');
+   const {study}=await get(p.study);
+   const {answers,audio_ok,ms}=body,stimulus=order(study,p)[position];
+   if(!stimulus)fail(409,'Wrong order');
+   const response={participant:p.code,study:p.study,list:p.list,position,stimulus,answers,audio_ok,ms};
+   if(problems('response',response).length||Object.keys(answers).length!==study.questions.length||!study.questions.every(q=>Object.hasOwn(answers,q)))fail(422,'Invalid answer');
+   const saved=await store.saveAnswer(response,now());
+   if(saved==='gone')fail(p.dropped?410:404,p.dropped?'Place expired':'Unknown code');
+   if(saved==='closed')fail(409,'Study closed');
+   if(saved==='order')fail(409,'Wrong order');
+   if(saved==='conflict')fail(409,'Conflicting answer');
+   return saved;
+  },
+  async withdraw(value){
+   if(!await store.withdraw(value.trim().toUpperCase()))fail(404,'Unknown code');
+   return true;
+  },
+  async export(id){
+   const {study,places,stimuli,conditions,predictions}=await get(id);
+   if(study.status!=='draft'&&hash(predictions)!==study.predictions_sha)fail(409,'Prediction hash mismatch');
+   const {participants,responses}=await store.results(id);
+   return {study,places,stimuli:stimuli.map(s=>({...s,...conditions[s.id],predictions:predictions.filter(p=>p.stimulus===s.id)})),
+    participants:participants.map(({code,list,dropped,answered})=>({code,list,answered,questions:questions(study,{code}),
+     status:dropped?'dropped':answered===study.lists[list].length?'complete':'started'})),responses};
+  }
+ };
+}
+export function csv({study,stimuli,participants,responses}){
+ const viewers=unique(stimuli.flatMap(s=>s.predictions.map(p=>p.viewer))).sort();
+ const rows=[['study','participant','status','list','position','stimulus','scene','light','sound','track','question','first_question','rating','audio_ok','ms',
+  ...viewers.flatMap(v=>[v+' mean',v+' sd'])]];
+ for(const r of responses){
+  const person=participants.find(p=>p.code===r.participant),s=stimuli.find(x=>x.id===r.stimulus);
+  for(const q of person.questions){
+   const row=[study.id,r.participant,person.status,r.list,r.position,s.id,s.scene,s.light,s.sound,s.track,q,person.questions[0],r.answers[q],r.audio_ok,r.ms];
+   for(const v of viewers){
+    const repeats=s.predictions.filter(p=>p.viewer===v&&p.question===q);
+    if(!repeats.length)row.push('','');
+    else{
+     const {mean,sd}=spread(repeats[0].dist.map((_,i)=>repeats.reduce((sum,p)=>sum+p.dist[i],0)/repeats.length));
+     row.push(mean,sd);
+    }
+   }
+   rows.push(row);
+  }
+ }
+ return rows.map(row=>row.map(value=>{
+  const field=String(value??'');
+  return /[",\r\n]/.test(field)?'"'+field.replaceAll('"','""')+'"':field;
+ }).join(',')).join('\r\n')+'\r\n';
+}
