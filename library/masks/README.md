@@ -6,7 +6,7 @@ One PNG per mask, the size of its scene, three equal channels. 0 leaves a pixel 
 |---|---|
 | `far` | The distance: far street, sky, sea |
 | `near` | Exactly the rest: `near` + `far` = 255 at every pixel |
-| `lights` | Lamps, lit windows and their strong reflections, from the picture's own brightness. It stays below 255, so that dimming never turns a lamp darker than its rim |
+| `lights` | Lamps, bright lit windows and strong reflections, from the picture's own brightness. Usually below 255, so that dimming never turns a lamp darker than its rim. Dim windows, such as the orange rooms of `coast`, are not covered. A scene without light sources has no `lights` |
 
 A scene lists its masks in `scenes/manifest.json`. A scene without `masks` has global controls only.
 

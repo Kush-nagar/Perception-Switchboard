@@ -22,7 +22,7 @@
         {
           "name": "lights",
           "file": "store-lights.png",
-          "sha256": "084727992418f1a51889ea06b74c3dad087f2cccf2b91a853f000060ecfbbfb7"
+          "sha256": "626c4093adc455d2fd8d143dde4f9b25fcc985c9a76f0fb56a65993c78c7c83a"
         }
       ]
     },
@@ -47,7 +47,7 @@
         {
           "name": "lights",
           "file": "coast-lights.png",
-          "sha256": "b4ec0bc294597ae45bae45bea9ae0f37ad9f1179f1494be6ec8f89068a5a3d27"
+          "sha256": "6a5ebcd3ff9fe4642ac9db2e3755bc2a70678e5ca0743f32a3d460350d37d0d2"
         }
       ]
     }

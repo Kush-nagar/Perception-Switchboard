@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -27,12 +28,17 @@ def luminance(rgb: np.ndarray) -> np.ndarray:
     return rgb.astype(float) @ [.2126, .7152, .0722] / 255
 
 
+@cache
+def load_model():
+    from transformers import AutoImageProcessor, AutoModelForDepthEstimation
+    return (AutoImageProcessor.from_pretrained(MODEL, revision=REVISION),
+            AutoModelForDepthEstimation.from_pretrained(MODEL, revision=REVISION).eval())
+
+
 def estimate_depth(picture: Image.Image) -> np.ndarray:
     """Relative inverse depth: large is close, 0 is the farthest."""
     import torch
-    from transformers import AutoImageProcessor, AutoModelForDepthEstimation
-    processor = AutoImageProcessor.from_pretrained(MODEL, revision=REVISION)
-    model = AutoModelForDepthEstimation.from_pretrained(MODEL, revision=REVISION).eval()
+    processor, model = load_model()
     with torch.no_grad():
         return model(**processor(images=picture, return_tensors="pt")).predicted_depth[0].numpy()
 
@@ -57,13 +63,14 @@ def far_mask(depth: np.ndarray, rgb: np.ndarray, low: float = .05, high: float =
     return follow_edges(zoom(far, (h / depth.shape[0], w / depth.shape[1]), order=1, grid_mode=True, mode="nearest"), luminance(rgb))
 
 
-def lights_mask(rgb: np.ndarray) -> np.ndarray:
-    """Bright in itself and clearly brighter than its wide surroundings, so a bright sky or a white wall stays out.
+def lights_mask(rgb: np.ndarray, far: np.ndarray) -> np.ndarray:
+    """Bright in itself and clearly brighter than its wide surroundings, so a white wall stays out.
+    The distance has to be brighter still: a sky framed by dark trees would pass otherwise.
     The slope of 1 / .6 is a limit: if the mask rose faster with brightness, dimming the region would turn the brightest
     spots darker than their own edge, and the mask would show as rings."""
     y = luminance(rgb)
     around = gaussian_filter(y, rgb.shape[1] / 16, mode="nearest")
-    return gaussian_filter(np.clip((y - np.maximum(.4, around + .2)) / .6, 0, 1), 1.5, mode="nearest")
+    return gaussian_filter(np.clip((y - np.maximum(.4 + .25 * far, around + .2)) / .6, 0, 1), 1.5, mode="nearest")
 
 
 def make(scene: str, library: Path = LIBRARY, depth: Callable[[Image.Image], np.ndarray] = estimate_depth) -> list[dict]:
@@ -78,12 +85,16 @@ def make(scene: str, library: Path = LIBRARY, depth: Callable[[Image.Image], np.
         raise SystemExit(f"{scene}: the picture has changed since it was added")
     picture = Image.open(source).convert("RGB")
     rgb = np.asarray(picture)
-    far = np.rint(far_mask(depth(picture), rgb) * 255).astype(np.uint8)
-    lights = np.rint(lights_mask(rgb) * 255).astype(np.uint8)
+    distance = far_mask(depth(picture), rgb)
+    far = np.rint(distance * 255).astype(np.uint8)
+    lights = np.rint(lights_mask(rgb, distance) * 255).astype(np.uint8)
     (library / "masks").mkdir(exist_ok=True)
     item["masks"] = []
     for name, mask in {"near": 255 - far, "far": far, "lights": lights}.items():
         path = library / "masks" / f"{scene}-{name}.png"
+        if name == "lights" and mask.max() < 100:  # a daylight scene has no light sources to offer
+            path.unlink(missing_ok=True)
+            continue
         # Three equal channels: the PNG reader of the server knows only RGB.
         Image.fromarray(mask).convert("RGB").save(path, optimize=True)
         item["masks"].append({"name": name, "file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})

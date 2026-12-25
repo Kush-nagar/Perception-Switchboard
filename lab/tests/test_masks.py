@@ -45,8 +45,16 @@ def test_flat_depth_is_refused():
 
 
 def test_lights_finds_the_lamp_and_not_the_sky():
-    lights = masks.lights_mask(picture())
+    rgb = picture()
+    lights = masks.lights_mask(rgb, masks.far_mask(wall_depth(), rgb))
     assert lights[85, 65] > .7 and lights[:, W // 2 + 40:].max() < .01 and lights[30, 20] < .01
+
+
+def test_lights_leaves_out_a_sky_framed_by_dark_trees():
+    rgb = np.full((H, W, 3), 10, np.uint8)
+    rgb[20:100, 100:200] = 150
+    sky = (rgb[..., 0] == 150).astype(float)
+    assert masks.lights_mask(rgb, sky).max() < .01 < masks.lights_mask(rgb, 0 * sky).max()
 
 
 def test_dimming_the_lights_keeps_the_order_of_brightness():
@@ -54,7 +62,7 @@ def test_dimming_the_lights_keeps_the_order_of_brightness():
     x = np.abs(np.linspace(-12, 12, W))
     glow = np.rint(np.tile(225 * np.clip(1.5 - x, 0, 1) + 10, (H, 1))).astype(np.uint8)
     rgb = np.repeat(glow[..., None], 3, axis=2)
-    lights = masks.lights_mask(rgb)
+    lights = masks.lights_mask(rgb, np.zeros((H, W)))
     assert lights.max() > .3
     dimmed = (masks.luminance(rgb) * 2 ** (-100 / 102 * lights))[H // 2, :W // 2]
     assert (dimmed - np.maximum.accumulate(dimmed)).min() > -.03  # the final blur costs about .02, which nobody sees
@@ -80,6 +88,13 @@ def test_make_writes_the_files_and_the_manifest(tmp_path):
         assert image.mode == "RGB" and image.size == (W, H)
         pixels[m["name"]] = np.asarray(image)[..., 0].astype(int)
     assert (pixels["near"] + pixels["far"] == 255).all()
+    dull = picture()
+    dull[80:90, 60:70] = 60
+    Image.fromarray(dull).save(scenes / "room.png")
+    room["sha256"] = hashlib.sha256((scenes / "room.png").read_bytes()).hexdigest()
+    manifest.write_text(json.dumps({"version": 1, "items": [other, room]}))
+    assert [m["name"] for m in masks.make("room", tmp_path, wall_depth)] == ["near", "far"], "no lamp, no lights mask"
+    assert not (tmp_path / "masks" / "room-lights.png").exists()
     (scenes / "room.png").write_bytes(b"changed")
     with pytest.raises(SystemExit, match="changed"):
         masks.make("room", tmp_path, wall_depth)
