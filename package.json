@@ -1,8 +1,21 @@
 {
-  "name":"perception-switchboard",
-  "private":true,
-  "type":"module",
-  "version":"0.1.0",
-  "engines":{"node":">=24"},
-  "scripts":{"start":"node server.mjs","test":"node --test","bundle":"node bundle.mjs"}
+  "name": "perception-switchboard",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node bundle.mjs",
+    "typecheck": "tsc",
+    "test": "node --test",
+    "e2e": "node e2e/run.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
+  }
 }

@@ -1,13 +1,13 @@
 data/
 private/
 node_modules/
-.env*
-*.db*
-*.csv
-*.wav
-*.mp3
+# Files the app exports. Test fixtures with these names are fine.
+ratings*.csv
 sessions*.json
 director-run*.json
+!**/fixtures/**
+*.db*
+.env*
 Perception-Switchboard.html
 .env
 .env.*
