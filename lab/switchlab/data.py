@@ -21,9 +21,10 @@ KEYS = {"people": {"status", "min_trials", "drop_constant"}, "trials": {"need_au
 class Data:
     study: dict
     simulated: bool
-    stimuli: pd.DataFrame       # index id: scene, light, sound, render_sha, track_sha
+    stimuli: pd.DataFrame       # index id: scene, light, sound, render_sha, track, track_sha, recipe
     trials: pd.DataFrame        # one row per kept trial: person, list, stimulus, scene, light, sound, one column per question
     viewers: pd.DataFrame       # one row per viewer, question and stimulus: mean, sd, hears, repeats, place_visible
+    predictions: list[dict]     # every single ViewerResult, for traces
     sample: dict
     rules: dict
     stamp: dict
@@ -90,8 +91,8 @@ def load(path, rules_path=RULES) -> Data:
         notes.append("This study was never frozen, so its predictions could have been changed after seeing ratings.")
     if study["status"] == "frozen":
         notes.append("The study is still open. More answers may arrive.")
-    return Data(study, simulated, table[["scene", "light", "sound", "render_sha", "track_sha"]], trials,
-                _viewers(predictions), sample, rules,
+    return Data(study, simulated, table[["scene", "light", "sound", "render_sha", "track", "track_sha", "recipe"]], trials,
+                _viewers(predictions), predictions, sample, rules,
                 {"data_sha256": hashlib.sha256(raw).hexdigest(),
                  "exclusions_sha256": hashlib.sha256(canonical(rules).encode()).hexdigest()}, notes)
 

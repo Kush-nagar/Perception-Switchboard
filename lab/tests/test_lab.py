@@ -153,6 +153,36 @@ def test_viewers_are_scored_on_shift_level_and_spread(loaded):
     assert c["perfect"]["level"] < c["half of the people"]["level"] < c["flat"]["level"]
 
 
+def test_each_half_is_fitted_without_the_other(loaded):
+    # One trial is missing, so habits of people and levels of scenes no longer cancel by design.
+    short = copy.copy(loaded)
+    short.trials = loaded.trials.drop(index=0).reset_index(drop=True)
+    human = models.Human(short, "inviting")
+    first, second = next(human.halves(1, 0))
+    before, theirs = human.shifts("sound", first), human.shifts("sound", second)
+    human.y = human.y + np.random.default_rng(0).normal(0, 3, len(human.y)) * second[human.person]
+    assert np.allclose(before, human.shifts("sound", first), atol=1e-6)
+    assert not np.allclose(theirs, human.shifts("sound", second), atol=0.1)
+    c = models.ceiling(human, {}, splits=20)
+    assert c["half_size"]["people"] == [20, 20] and c["half_size"]["ratings"] == [239, 240] and c["half_size"]["stimuli"] == [48, 48]
+
+
+def test_shift_intervals_agree_with_the_effect_table(loaded):
+    # Same draws, but one averages scenes and the other is a regression, so they differ a little once cells are uneven.
+    row = next(r for r in analyze.analyze(loaded, n=300) if r["primary"])
+    s = models.models(loaded, None, n=300)["inviting"]["scores"]["overall mean"]["shift"]["sound"]
+    assert np.allclose(sorted(-b for b in s["bias_interval"]), row["interval"], atol=0.1)
+
+
+def test_the_largest_miss_comes_with_its_trace(loaded):
+    m = models.models(loaded, None, n=100)["inviting"]
+    f = m["failure"]
+    worst = max(abs(p["difference"]) for s in m["scores"].values() if s["kind"] == "viewer"
+                for e, x in s["shift"].items() if e == "light" or s["hears"] for p in x["by_scene"])
+    assert abs(f["difference"]) == worst and f["n_ratings"] == 40 and len(f["stimuli"]) == 4
+    assert all(len(s["answers"]) == 3 and s["answers"][0]["reason"] and "actual" not in s for s in f["stimuli"])
+
+
 def test_baselines_and_the_note_about_the_missing_extra(loaded, export_file, monkeypatch):
     found = models.find_media(loaded, export_file)
     monkeypatch.setattr(models, "find_spec", lambda name: None)
@@ -160,6 +190,8 @@ def test_baselines_and_the_note_about_the_missing_extra(loaded, export_file, mon
     scores = m["inviting"]["scores"]
     assert {"overall mean", "rules baseline", "fake:sim-hears", "fake:sim-sees-only"} == set(scores)
     assert "not installed" in m["inviting"]["skipped"]["image embedding"] and "only score inviting" in m["bright"]["skipped"]["rules baseline"]
+    human = models.Human(loaded, "inviting").means()
+    assert scores["overall mean"]["level"]["error"] == pytest.approx(np.abs(human - human.mean()).mean())
     assert scores["overall mean"]["shift"]["light"]["predicted"] == pytest.approx(0)
     assert scores["rules baseline"]["shift"]["light"]["predicted"] > 0 and scores["rules baseline"]["shift"]["sound"]["predicted"] > 0
     assert scores["fake:sim-sees-only"]["shift"]["sound"]["predicted"] == pytest.approx(0) and not scores["fake:sim-sees-only"]["hears"]

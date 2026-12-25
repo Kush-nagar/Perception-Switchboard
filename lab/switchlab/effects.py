@@ -57,6 +57,12 @@ class Design:
         basis = basis[0][:, basis[1] > 1e-9 * basis[1][0]]
         self.noise_basis, self.noise_df = basis, n - basis.shape[1]
 
+    def fit(self, y, weight) -> np.ndarray:
+        """Everyone's level, every scene's level and the three factors, for ratings that count `weight` times."""
+        xw = self.x * weight[:, None]
+        # The tiny ridge only settles columns that the weights leave empty.
+        return np.linalg.solve(self.x.T @ xw + 1e-8 * np.eye(self.x.shape[1]), xw.T @ y)
+
     def _contrasts(self, unit) -> dict[str, np.ndarray]:
         """One row per person or scene. A unit that lacks a needed cell is left out of that effect."""
         cells = np.stack([[(unit == u) & (self.cell == c) for c in range(4)] for u in range(unit.max() + 1)]).astype(float)
@@ -121,11 +127,8 @@ def resample(design: Design, y, n=2000, seed=0) -> dict[str, np.ndarray]:
     """Every effect, estimated again in n draws of people and scenes."""
     people, scenes = draws(design.person.max() + 1, design.scene.max() + 1, n, seed)
     out = np.empty((n, 3))
-    # The tiny ridge only settles columns that a draw leaves empty.
-    ridge = 1e-8 * np.eye(design.x.shape[1])
     for i in range(n):
-        xw = design.x * (people[i][design.person] * scenes[i][design.scene])[:, None]
-        out[i] = np.linalg.solve(design.x.T @ xw + ridge, xw.T @ y)[-3:]
+        out[i] = design.fit(y, people[i][design.person] * scenes[i][design.scene])[-3:]
     return {"light": out[:, 0], "sound": out[:, 1], "both": out[:, 0] + out[:, 1], "interaction": out[:, 2]}
 
 

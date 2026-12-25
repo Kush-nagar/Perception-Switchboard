@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 from .analyze import analyze, open_export, options, p_text, size, span  # noqa: E402
 from .data import ROOT  # noqa: E402
-from .models import find_media, models  # noqa: E402
+from .models import find_media, half_size, models  # noqa: E402
 from .power import noise_from  # noqa: E402
 
 INK, SOFT, GRID, BLUE = "#191919", "#666666", "#e4e4e4", "#257de0"
@@ -110,7 +110,7 @@ def charts(summary, folder) -> list[tuple[str, str]]:
                 if half["half of the people"][kind] is not None:
                     ax.axvline(half["half of the people"][kind], color=SOFT, lw=1, ls=(0, (4, 3)))
             axes[1].set_xlabel("Average error in points against a random half of the people. Dashed: the other half of the people")
-            _save(fig, folder, f"error-{question}.png", summary, f"Who predicts the ratings of {question} best", f"Lower is better. {n}")
+            _save(fig, folder, f"error-{question}.png", summary, f"Who predicts the ratings of {question} best", f"Lower is better. {half_size(m['ceiling'])[0].upper()}{half_size(m['ceiling'])[1:]}")
             made.append((f"error-{question}.png", f"Error next to baselines and ceiling, {question}"))
             spread = [(k, v["spread"]["ratio"], v["spread"]["interval"]) for k, v in viewers.items() if v["spread"] and v["spread"]["ratio"] is not None]
             if spread:
@@ -155,6 +155,17 @@ def _f(x, sign="") -> str:
     return "unknown" if x is None else f"{x:{sign}.2f}"
 
 
+def _failure(f, question) -> list[str]:
+    def plain(text):
+        return " ".join(text.split()).replace("|", "/").replace("<", "(").replace(">", ")").replace("`", "'")
+    out = [f"### The largest miss: {f['viewer']}, {f['effect']} in {f['scene']}", "",
+           f"It predicted {_f(f['predicted'], '+')}, people moved {_f(f['actual'], '+')} on {question} ({f['n_people']} people, {f['n_ratings']} ratings of this scene). "
+           f"This is the worst of {f['picked_from']} misses, so part of it is chance. All it said about this scene:", ""]
+    return out + _table(["Version", "Track", "Repeat", "Predicted mean", "Predicted spread", "Reason", "Human ratings"],
+                        [[f"{s['light']}, {s['sound']}", s["track"] or "silent", a["repeat"], _f(a["mean"]), _f(a["sd"]), plain(a["reason"]), s["n_ratings"]]
+                         for s in f["stimuli"] for a in s["answers"]])
+
+
 def markdown(summary, made) -> str:
     s, stamp = summary["sample"], summary["stamp"]
     out = [f"# Study {summary['study']['id']}: light and sound", ""]
@@ -186,9 +197,10 @@ def markdown(summary, made) -> str:
         out += [f"- {k}: {why}" for k, why in m["skipped"].items()] + ([""] if m["skipped"] else [])
         out += [f"Human ceiling: the people are split at random into two halves, {c['splits']} times. Everyone below is compared with the same half. "
                 "Half of the people is itself a noisy guess, so a very good viewer could land a little below its error.", ""]
-        out += _table(["Error against half of the people", "Level", "Light shift", "Sound shift", "Sample"], [[k, *map(_f, e.values()), n] for k, e in c["error_on_half"].items()])
+        out += _table(["Error against half of the people", "Level", "Light shift", "Sound shift", "Sample"], [[k, *map(_f, e.values()), half_size(c)] for k, e in c["error_on_half"].items()])
         r = c["r_between_halves"]
-        out += [f"Correlation between the halves: level {_f(r['level'])}, light shift {_f(r['light'])}, sound shift {_f(r['sound'])} ({n}).", ""]
+        out += [f"Correlation between the halves: level {_f(r['level'])}, light shift {_f(r['light'])}, sound shift {_f(r['sound'])} ({half_size(c)}).", ""]
+        out += _failure(m["failure"], question) if m["failure"] else []
         rows, low = m["pictures"], summary["exclusion_rules"]["claims"]["min_ratings_per_picture"]
         enough = [p for p in rows if "refused" not in p]
         out += [f"Single pictures: {len(enough)} of {len(rows)} stimuli have the {low} ratings that a statement about one picture needs.",

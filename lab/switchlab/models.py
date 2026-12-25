@@ -115,11 +115,14 @@ class Human:
         stim = pd.Series(range(len(self.stimuli)), index=self.stimuli.index)[t.stimulus].to_numpy()
         self.at = np.zeros((len(self.stimuli), len(t)))
         self.at[stim, np.arange(len(t))] = 1
-        design = Design(t.person, t.scene, cell_of(t.light, t.sound))
-        # Shifts use ratings without the habits of each person, so that who is in which list does not look like a shift.
-        self.fair = design.adjust @ self.y
+        self.design = Design(t.person, t.scene, cell_of(t.light, t.sound))
         self.n_per_stimulus = self.at.sum(axis=1)
+        self._drawn: tuple = (None, [])
         self.size = {"n_people": len(self.people), "n_scenes": len(self.scenes), "n_ratings": len(t)}
+
+    def _weight(self, people, scenes=None) -> np.ndarray:
+        weight = np.ones(len(self.y)) if people is None else np.asarray(people, float)[self.person]
+        return weight if scenes is None else weight * scenes[self.design.scene]
 
     def _mean(self, values, weight) -> np.ndarray:
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -127,11 +130,27 @@ class Human:
 
     def means(self, people=None) -> np.ndarray:
         """Mean rating of each stimulus. people = how often each person counts."""
-        return self._mean(self.y, np.ones(len(self.y)) if people is None else people[self.person])
+        return self._mean(self.y, self._weight(people))
+
+    def fair(self, people=None, scenes=None) -> np.ndarray:
+        """Mean of each stimulus without the habits of each person, so that who is in which list does not look like a
+        shift. The habits are fitted again for the people that count, so nobody else has a say in the result."""
+        weight = self._weight(people, scenes)
+        return self._mean(self.y - self.design.x[:, :-3] @ self.design.fit(self.y, weight)[:-3], weight)
 
     def shifts(self, effect, people=None) -> np.ndarray:
         """The effect inside each scene."""
-        return self.shift_of(self._mean(self.fair, np.ones(len(self.y)) if people is None else people[self.person]), effect)
+        return self.shift_of(self.fair(people), effect)
+
+    def redraws(self, n, seed) -> list[tuple]:
+        """People and scenes drawn again. All viewers are scored on the same draws, so they are made once."""
+        if self._drawn[0] != (n, seed):
+            made = []
+            for people, scenes in zip(*draws(len(self.people), len(self.scenes), n, seed)):
+                fair = self.fair(people, scenes)
+                made.append((scenes, self.means(people), self.variances(people), {e: self.shift_of(fair, e) for e in ("light", "sound")}))
+            self._drawn = ((n, seed), made)
+        return self._drawn[1]
 
     def shift_of(self, per_stimulus, effect) -> np.ndarray:
         weights = np.array(EFFECTS[effect])
@@ -142,7 +161,7 @@ class Human:
 
     def variances(self, people=None) -> np.ndarray:
         """Variance between people at each stimulus, not known where fewer than 2 rated."""
-        w = np.ones(len(self.y)) if people is None else people[self.person]
+        w = self._weight(people)
         n = self.at @ w
         with np.errstate(invalid="ignore", divide="ignore"):
             return np.where(n > 1, (self._mean(self.y**2, w) - self._mean(self.y, w) ** 2) * n / (n - 1), np.nan)
@@ -184,9 +203,16 @@ def ceiling(human: Human, predictors: dict[str, np.ndarray], seed=0, splits=SPLI
     errors = {name: {k: [] for k in kinds} for name in ("half of the people", *predictors)}
     r = {k: [] for k in kinds}
     fixed = {name: {k: p if k == "level" else human.shift_of(p, k) for k in kinds} for name, p in predictors.items()}
+    sizes: dict[str, list] = {k: [] for k in ("people", "ratings", "stimuli", "scenes")}
     for a, b in human.halves(splits, seed):
+        level, fair = [human.means(h) for h in (a, b)], [human.fair(h) for h in (a, b)]
+        for h, half in zip((a, b), level):
+            sizes["people"].append(int(h.sum()))
+            sizes["ratings"].append(int(h[human.person].sum()))
+        sizes["stimuli"].append(int(np.isfinite(level[0] - level[1]).sum()))
+        sizes["scenes"] += [int(np.isfinite(human.shift_of(fair[0] - fair[1], k)).sum()) for k in ("light", "sound")]
         for k in kinds:
-            one, other = (human.means(h) if k == "level" else human.shifts(k, h) for h in (a, b))
+            one, other = level if k == "level" else (human.shift_of(f, k) for f in fair)
             errors["half of the people"][k].append(_average(np.abs(one - other)))
             r[k].append(_r(one, other))
             for name in predictors:
@@ -195,7 +221,9 @@ def ceiling(human: Human, predictors: dict[str, np.ndarray], seed=0, splits=SPLI
         values = [v for v in values if v is not None and np.isfinite(v)]
         return float(np.mean(values)) if values else None
     return {"error_on_half": {name: {k: mean(v) for k, v in e.items()} for name, e in errors.items()},
-            "r_between_halves": {k: mean(v) for k, v in r.items()}, "splits": splits, **human.size}
+            "r_between_halves": {k: mean(v) for k, v in r.items()}, "splits": splits,
+            # Smallest and largest over the splits: people and ratings in one half, stimuli and scenes that both halves rated.
+            "half_size": {k: [min(v), max(v)] for k, v in sizes.items()}, **human.size}
 
 
 def score(human: Human, predicted, sd=None, n=DRAWS, seed=0) -> dict:
@@ -207,18 +235,17 @@ def score(human: Human, predicted, sd=None, n=DRAWS, seed=0) -> dict:
     point = {"level": _average(np.abs(level_error)), "bias": _average(level_error)}
     ratio = np.sqrt(np.mean(np.square(sd)[keep]) / np.mean(variance[keep])) if sd is not None and keep.any() and np.mean(variance[keep]) > 0 else None
     boot: dict[str, list] = {k: [] for k in ("level", "bias", "ratio", *(f"{e}_{k}" for e in effects for k in ("error", "bias", "predicted")))}
-    for people, scenes in zip(*draws(len(human.people), len(human.scenes), n, seed)):
+    for scenes, means, v, shifts in human.redraws(n, seed):
         weight = scenes[human.stim_scene]
-        miss = predicted - human.means(people)
+        miss = predicted - means
         boot["level"].append(_average(np.abs(miss), weight))
         boot["bias"].append(_average(miss, weight))
         if ratio is not None:
-            v = human.variances(people)
             known = np.isfinite(v)
             human_variance = _average(v, weight)
             boot["ratio"].append(np.sqrt(_average(np.where(known, np.square(sd), np.nan), weight) / human_variance) if human_variance > 0 else np.nan)
         for e, (guess, _) in effects.items():
-            real = human.shifts(e, people)
+            real = shifts[e]
             both = np.where(np.isfinite(real), guess, np.nan)
             for k, v in (("error", np.abs(guess - real)), ("bias", guess - real), ("predicted", both)):
                 boot[f"{e}_{k}"].append(_average(v, scenes))
@@ -267,9 +294,8 @@ def models(data: Data, set_file=None, n=DRAWS, seed=0, embedder=None) -> dict:
                                   "mean": v["mean"].to_numpy(float), "sd": v["sd"].to_numpy(float)}
         actual = human.means()
         rated = np.isfinite(actual)
-        if len(human.scenes) > 1:
-            guess = np.array([_average(actual[scene != s]) for s in scene])
-            entries["overall mean"] = {"kind": "baseline", "note": "always the mean of the other scenes", "mean": guess, "sd": None}
+        entries["overall mean"] = {"kind": "baseline", "note": "always the mean of all stimuli, which it takes from these same ratings",
+                                   "mean": np.full(len(ids), _average(actual)), "sd": None}
         if question != "inviting":
             skipped["rules baseline"] = "skipped: the rules only score inviting"
         elif images is None:
@@ -288,8 +314,27 @@ def models(data: Data, set_file=None, n=DRAWS, seed=0, embedder=None) -> dict:
             entries["image embedding"] = {"kind": "baseline", "note": "ridge on CLIP embeddings, tested on scenes it never saw, hears nothing", "mean": guess, "sd": None}
         scored = {name: {k: v for k, v in e.items() if k not in ("mean", "sd")} | score(human, e["mean"], e["sd"], n, seed) for name, e in entries.items()}
         out[question] = {"scores": scored, "skipped": skipped, "ceiling": ceiling(human, {k: e["mean"] for k, e in entries.items()}, seed),
-                         "pictures": _single(data, human, entries, n, seed)}
+                         "failure": failure(data, question, scored), "pictures": _single(data, human, entries, n, seed)}
     return out
+
+
+def failure(data: Data, question, scores) -> dict | None:
+    """The scene and change that a viewer got most wrong, with everything it said about that scene. It is the worst of
+    many, so part of the miss is chance. A viewer that gets no sound is not blamed for sound."""
+    misses = [(abs(p["difference"]), name, effect, p) for name, s in scores.items() if s["kind"] == "viewer"
+              for effect, x in s["shift"].items() if effect == "light" or s["hears"] for p in x["by_scene"]]
+    if not misses:
+        return None
+    _, viewer, effect, miss = max(misses, key=lambda m: m[:3])
+    seen = data.stimuli[data.stimuli.scene == miss["scene"]]
+    t = data.rated(question)
+    t = t[t.scene == miss["scene"]]
+    said = [p for p in data.predictions if (p["viewer"], p["question"]) == (viewer, question)]
+    return {"viewer": viewer, "effect": effect, "picked_from": len(misses), **miss, "n_people": int(t.person.nunique()),
+            "stimuli": [{"stimulus": sid, "light": s.light, "sound": s.sound, "track": s.track, "render_sha": s.render_sha, "recipe": s.recipe,
+                         "n_ratings": int((t.stimulus == sid).sum()),
+                         "answers": sorted(({k: p[k] for k in ("repeat", "prompt_version", "heard_audio", "dist", "mean", "sd", "place_visible", "reason")}
+                                            for p in said if p["stimulus"] == sid), key=lambda p: p["repeat"])} for sid, s in seen.iterrows()]}
 
 
 def _single(data, human, entries, n, seed) -> list[dict]:
@@ -307,6 +352,13 @@ def _single(data, human, entries, n, seed) -> list[dict]:
     return rows
 
 
+def half_size(c) -> str:
+    def show(k):
+        low, high = c["half_size"][k]
+        return f"{low}" if low == high else f"{low} to {high}"
+    return f"each half {show('people')} people, {show('ratings')} ratings; {show('stimuli')} stimuli, {show('scenes')} scenes compared"
+
+
 def main(argv: list[str]) -> None:
     p = options("models", "Scores each viewer against people.")
     p.add_argument("--media", help="set.json that names the picture files")
@@ -322,6 +374,6 @@ def main(argv: list[str]) -> None:
         for name, why in m["skipped"].items():
             print(f"  {name}: {why}")
         c = m["ceiling"]
-        print("  Error against a random half of the people, level / light shift / sound shift:")
+        print(f"  Error against a random half of the people ({half_size(c)}), level / light shift / sound shift:")
         for name, e in c["error_on_half"].items():
             print(f"    {name}: " + " / ".join("unknown" if v is None else f"{v:.2f}" for v in e.values()))
