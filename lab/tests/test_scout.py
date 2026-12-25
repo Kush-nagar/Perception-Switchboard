@@ -62,8 +62,9 @@ def test_general_errors_come_from_the_random_third_alone(world, picks, export, r
             a["answers"]["inviting"] = 1 + a["position"] % 2
     again = scout.errors(scout.load(changed, picks), picks, n=300)
     for name in result:
-        assert again[name]["general"]["level"]["error"] == result[name]["general"]["level"]["error"]
-        assert again[name]["general"]["shift"]["bias"] == result[name]["general"]["shift"]["bias"]
+        for kind in ("level", "shift"):
+            for number in ("error", "error_of_a_perfect_viewer", "bias"):
+                assert again[name]["general"][kind][number] == result[name]["general"][kind][number]
         assert again[name]["targeted"] != result[name]["targeted"]
 
 

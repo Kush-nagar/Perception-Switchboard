@@ -100,9 +100,6 @@ def errors(data: Data, picks, n=DRAWS, seed=0) -> dict:
             return np.bincount(stim, weight * y, len(ids)) / count
 
     actual = human(np.ones(len(y)))
-    # How far the mean of so few ratings lies from the truth by chance, per picture: the error that even a perfect viewer shows.
-    count = np.bincount(stim, minlength=len(ids))
-    wobble = np.sum((y - actual[stim]) ** 2) / max(len(y) - np.sum(count > 0), 1) / np.where(count > 0, count, np.nan)
     redraws = [(human(p[person].astype(float)), s[scene]) for p, s in zip(*draws(len(people), len(scenes), n, seed))]
 
     def measure(predicted, chosen):
@@ -110,6 +107,11 @@ def errors(data: Data, picks, n=DRAWS, seed=0) -> dict:
         def miss(means, kind):
             d = predicted - means
             return (d if kind == "level" else d - d[source])[at]
+        # How far the mean of so few ratings lies from the truth by chance, from these pictures and their unedited ones alone:
+        # the error that even a perfect viewer shows.
+        mine = np.isin(stim, [*at, *source[at]])
+        count = np.bincount(stim[mine], minlength=len(ids))
+        wobble = np.sum((y - actual[stim])[mine] ** 2) / max(mine.sum() - np.sum(count > 0), 1) / np.where(count > 0, count, np.nan)
         out = {}
         for kind in ("level", "shift"):
             now = miss(actual, kind)
