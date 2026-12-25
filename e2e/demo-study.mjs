@@ -53,7 +53,13 @@ export async function demoStudy({sounds,places=15,port=0}={}){
  const server=createStudyApp(file);
  server.listen(port,'127.0.0.1');
  const stop=()=>{db.close();rmSync(dir,{recursive:true,force:true})};
- try{await once(server,'listening')}catch(e){stop();throw e}
+ try{await once(server,'listening')}
+ catch(e){
+  // Closing also releases the server's own connection to the file.
+  await new Promise(done=>server.close(done));
+  stop();
+  throw e;
+ }
  const origin='http://127.0.0.1:'+server.address().port;
  return {id,origin,link:`${origin}/study/#${id}`,engine,bundle,
   async close(){
