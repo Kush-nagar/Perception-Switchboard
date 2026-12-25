@@ -340,6 +340,7 @@ function thanks(){
 
 function resume(done){
  view('resume',`<h1>Welcome back</h1><p>${person.finished?'All your ratings are saved.':done===undefined?'':`You have done ${done} of ${total} scenes.`}</p>
+<p>Your code: <strong class="code"></strong><br>With it your answers can be deleted. If someone else takes part on this computer now, write it down first.</p>
 <button class="primary" id="continue">Go on</button>${another}`);
 }
 

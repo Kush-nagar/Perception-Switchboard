@@ -162,6 +162,7 @@ export default async function participant({page:studio,origin}){
   await p.page.reload();
   await p.view('resume');
   assert.deepEqual(await p.sounds(),[],'Nothing plays before a click');
+  assert.match(await p.page.locator('.code').innerText(),new RegExp(p.posts('answer')[0].code),'The code can be written down before someone else starts');
   await p.page.locator('#continue').click();
   await p.page.locator('main[data-view="scene"],main[data-view="check"]').waitFor();
   if(await p.current()==='check')await p.check(2);
