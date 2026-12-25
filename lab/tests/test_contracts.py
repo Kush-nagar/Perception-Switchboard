@@ -28,3 +28,8 @@ def test_rules_that_a_schema_cannot_express():
     level = {k: float(x) for k, x in s["recipe"]["global"].items()}
     assert problems("stimulus", {**s, "recipe": {**s["recipe"], "global": level}}) == [], "0.0 and 0 are one number"
     assert "unknown stimulus" in problems("study", {**y, "lists": [["0" * 64]]})[0]
+    check = read(FOLDER / "fixtures" / "attention.valid.json")
+    for answer, right in ((2, "passed"), (7, "failed"), (None, "missing")):
+        for outcome in ("passed", "failed", "missing"):
+            found = problems("attention", {**check, "answer": answer, "outcome": outcome})
+            assert found == ([] if outcome == right else ["outcome does not follow from answer"])

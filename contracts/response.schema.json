@@ -51,6 +51,7 @@
       "type": "boolean"
     },
     "ms": {
+      "description": "Milliseconds from the moment the scene and its sound start until the answers are sent. Not from when the rating buttons unlock, which is after the 15-second sound.",
       "type": "integer",
       "minimum": 0
     }
