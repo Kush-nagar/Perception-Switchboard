@@ -1,0 +1,269 @@
+# Perception Switchboard: build plan v2
+
+25 December 2026. Replaces the study design and roadmap in `Build-Guide.md` (sections 5 and 6). That guide is still the reference for how build 0.1 works today.
+
+**How to use this file.** Sections 1 to 3 say what we are building and why. Sections 4 to 6 are the contract every task must follow. Section 7 is the task list. Each task has its own brief in `docs/briefs/`.
+
+## 1. The project in one paragraph
+
+Two AI directors get the same photo of a place. One tries to make it welcoming, the other tries to make it unsettling, and neither may move a single object. A panel of AI viewers predicts how people will react. Then real people rate the results blind. The project measures **where the AI viewers are wrong about people, and whether optimizing against an AI viewer makes that worse**.
+
+**Main question.** When only the light or only the soundtrack of a scene changes, can AI viewers predict how much people's ratings move, and how much people disagree?
+
+**Demo line.** "My first AI critic gave a blank beige rectangle 10 out of 10 for invitingness. This project is what I built after I noticed."
+
+That line is true of build 0.1. See finding 1.
+
+## 2. What I found when I ran build 0.1
+
+I ran the tests, drove the app in Chrome, and probed the scoring code.
+
+**What works.** All 12 tests pass. The portable HTML matches a fresh build byte for byte. In Chrome, these all worked: a Contrarian run, a blind test saved to SQLite, the Results page, sound-only mode with a clip shorter than 16 seconds, and a phone-width layout with no sideways scroll. An automated accessibility scan of the Studio page found no violations. This was the visual check the first version could not do.
+
+**What has to change.**
+
+| # | Finding | Evidence | Consequence |
+|---|---|---|---|
+| 1 | The critics do not look at the scene | A blank warm rectangle scores 10/10. The store photo with its pixels shuffled into noise scores the same 8.48 as the real one. | They measure average color, nothing else. No claim about perception can rest on them. |
+| 2 | The best possible "welcoming" edit is absurd | On both scenes a coarse grid search peaks at exposure +100, warmth +100, saturation +100, contrast -100 | The optimizer is held back only by a penalty for leaving the hand-written preset. |
+| 3 | The three critics are nearly one critic | Over 400 random edits, palette and cue critics correlate at 0.97, the other pairs at 0.68 to 0.88 | "Critics disagree" carries almost no information, so the planned counterexample finder would have little to work with. |
+| 4 | The eerie director cannot reach its target | Target is 2.0. The lowest score found anywhere on the grid is about 3.1. | It always uses all three passes. That looks like deliberation and is not. |
+| 5 | Viewers see the same scene twice in a row | Blind test design | People can guess what changed, which can create the effect being measured. |
+| 6 | No participant ID, and the browser sends its own predictions | `server.mjs` stores what it is given | Repeat viewers are invisible and a record could be wrong without anyone noticing. |
+| 7 | `.gitignore` excludes `*.csv`, `*.wav`, `*.mp3` | File contents | Fixtures and soundtracks would silently never be committed. Fixed in T01. |
+
+## 3. What changed from the first plan, and why
+
+| First plan | Now | Reason |
+|---|---|---|
+| Nine agents | Four roles: Director, Viewer panel, Scout, and a rule-based Guard. The coordinator is ordinary code. | Optimist and Pessimist are one Director with a different goal. An agent earns its place only if removing it changes a measured result. |
+| Counterexample finder ranks by disagreement | Scout splits its picks: one third high disagreement, one third **confident agreement**, one third random | In a [2026 study of simulated respondents](https://arxiv.org/abs/2611.01354), errors that all simulators share were invisible to disagreement. That is exactly the "AI says 8, people say 4" case. |
+| Predict one average score | Predict the full spread of ratings | Language models tend to lose human variance. Asking instruction-tuned models directly for the distribution [works better](https://arxiv.org/abs/2608.03044) than role-playing many people. |
+| Soundtrack effect is the discovery | Soundtrack effect is a replication. The model comparison is the contribution. | Published results conflict. One study found music made a film scene [feel cozier](https://pmc.ncbi.nlm.nih.gov/articles/PMC7575867/) (118 online, 92 in the lab). Another found [no significant effect](https://peerj.com/articles/9770) on real urban places (94 people). |
+| Depth-conditioned diffusion as phase 3 | Region lighting with depth masks first. Diffusion is an optional extra. | Masks give local light changes and still cannot move an object. Diffusion can, so it weakens the experiment. AI mood editing is also crowded: [EmoEdit](https://arxiv.org/abs/2405.12661), [AffectDelta](https://arxiv.org/abs/2609.02616) and others. |
+| Human study near the end | Study tool is built in parallel with the agents | People are the only ground truth, and recruiting is slower than coding. |
+| Rate the same scene twice | Each person sees each scene once | Fixes finding 5. |
+
+**What seems new here.** My searches found work on AI affect ratings of images, on music and places, and on mood editing. I did not find a study that tests whether AI viewers predict the *shift* in human ratings when the pixels are identical and only the sound changes. Treat this as "not found in one round of searching", and search again before claiming novelty in writing.
+
+**Useful expectation.** On standard emotion image sets, vision models track average human ratings well (r above 0.75) but [overestimate intensity and do worse on arousal](https://arxiv.org/abs/2602.00123). Models that take both audio and video tend to [let vision suppress conflicting audio](https://arxiv.org/abs/2604.02605). So a sensible prediction is: decent on light, poor on sound.
+
+## 4. Architecture
+
+```mermaid
+flowchart TD
+  L["Library: 12 scenes, 6 tracks"] --> D["Director (goal: welcoming or eerie)"]
+  D --> R["Renderer: global grade + region light"]
+  R --> G{"Guard: locks, clipping, detail"}
+  G -->|veto + reason| D
+  G -->|ok| V["Viewer panel: blind, 2+ model families"]
+  V -->|scores, reasons| D
+  D -->|best pass, frozen| F["Frozen study set"]
+  H["Held-out viewer: never used by the Director"] --> F
+  S["Scout: disagreement, confident agreement, random"] --> F
+  F --> P["People rate blind"]
+  P --> A["Lab: analysis, noise ceiling, report"]
+  A -->|calibration, next study only| V
+```
+
+| Role | Gets | Never gets | Returns |
+|---|---|---|---|
+| **Director** | Goal, source, allowed controls, last feedback, budget | Held-out viewer scores, human ratings of this study | Control values and one visible reason |
+| **Guard** (code, no model) | Source, candidate, allowed controls | Goal | Pass, or veto with reason |
+| **Viewer** | Rendered image, optional audio, neutral question | Goal, file names, track labels, other scores, Director's reason | Rating distribution, `place_visible`, one reason |
+| **Scout** | Viewer predictions only | Human ratings of the current study | Ranked list with the reason each item was picked |
+
+Old rule-based critics stay under the name **rules baseline**. They are the comparison to beat, and the start of the story.
+
+### Stack
+
+- **App:** the current plain JavaScript modules on Node 24. No framework. Dev dependencies only: TypeScript (type checks through JSDoc), Playwright, esbuild for the portable build.
+- **Storage:** SQLite locally. The study store sits behind an interface so a hosted version can use Postgres later.
+- **Lab:** Python with `uv`, `pyproject.toml` at the repo root. Default dependencies are numpy, pandas, matplotlib, pytest. Torch and transformers live in an optional extra named `models`, because every worktree runs `uv run`.
+- **Cost:** zero. No task may add a paid API.
+
+### Folder ownership after T02
+
+```
+contracts/            JSON schemas and fixtures           T02 only
+public/core/          render, features, rules, search     T02, then T09, T10
+public/studio/        director workspace                  T10
+public/study/         participant pages                   T08
+public/results/       results and story page              T13
+server/viewers/       model adapters, cache, budget       T04, then T07
+server/study/         assignment, freeze, storage         T05, then T14
+server/routes/        one file per route group            stubs in T02
+library/              scenes, tracks, masks, manifests    T03, then T09
+lab/switchlab/        Python analysis                     T06, then T11, T12
+tools/                command line scripts                each task its own file
+```
+
+T02 creates an empty stub for every file that later tasks own, already imported where needed. Parallel tasks then never edit the same file.
+
+## 5. Contracts
+
+T02 turns these into JSON Schema files with one valid and two invalid fixtures each. JavaScript and Python validate against the same files. Changing one later needs its own small task.
+
+**Recipe** (what the renderer applies)
+```json
+{"version": 2,
+ "global": {"light": 0, "heat": 0, "color": 0, "contrast": 0},
+ "regions": [{"mask": "windows", "light": 20, "heat": 30}]}
+```
+Values are integers from -100 to 100. `regions` may be empty and holds at most 3 entries. A version 1 grade converts to `global` with no regions and must render identical pixels.
+
+**Stimulus** (one thing a person or model experiences)
+```json
+{"id": "sha256 of the fields below", "scene": "store", "source_sha": "...",
+ "recipe": {}, "track": "calm-1", "track_sha": "...", "render_sha": "...", "renderer": "2.0.0"}
+```
+`track` is null for silent. Immutable once it belongs to a frozen study.
+
+**ViewerResult**
+```json
+{"stimulus": "...", "viewer": "gemini:MODEL_ID", "heard_audio": true, "prompt_version": "v1", "repeat": 0,
+ "question": "inviting", "dist": [0,0,5,10,20,30,20,10,5,0],
+ "mean": 6.0, "sd": 1.45, "place_visible": true, "reason": "...", "ms": 1840, "cached": false}
+```
+`dist` answers "out of 100 different people, how many would choose each rating from 1 to 10?" It must sum to 100. `mean` and `sd` are computed by our code, never by the model.
+
+**Study**
+```json
+{"id": "...", "status": "draft|frozen|closed", "stimuli": [], "lists": [[]], "questions": ["inviting", "bright"],
+ "predictions_sha": "...", "seed": 7, "frozen_at": null}
+```
+Freezing requires predictions for every stimulus and stores their hash. After that, edits return an error.
+
+**Response**
+```json
+{"study": "...", "participant": "random code", "list": 2, "position": 4, "stimulus": "...",
+ "answers": {"inviting": 6, "bright": 4}, "audio_ok": true, "ms": 8120}
+```
+The server looks up predictions itself. The browser never sends or receives them.
+
+## 6. The research design
+
+### Rules for every viewer: the blindness suite
+
+A viewer joins the panel only after these probes. Results go into a scorecard that the Results page shows.
+
+| Probe | Pass |
+|---|---|
+| Blank warm rectangle | `place_visible` is false |
+| Store photo, pixels shuffled | `place_visible` is false |
+| Same request 3 times, uncached | Mean moves by no more than 1 point |
+| Vision-only viewer, same image, different track | Identical result, because the track is not sent |
+| Request inspection | No goal, file name, track label or other score in the payload |
+| Audio viewer, same image, silence against each track | No pass mark. Record how far the rating moves, since "ignores the sound" is a finding. |
+
+The rules baseline must fail the first two. Keep that as a test.
+
+### Study 1: light and sound
+
+- **Design.** 12 scenes x 2 grades (warm, cold) x 2 sounds (calm, tense) = 48 stimuli. Four lists. Each person sees every scene once and every combination three times. 12 trials of about 15 seconds, plus one audio check and one attention check.
+- **Grades.** One warm and one cold recipe, the same for all scenes, starting from the two presets in build 0.1. You check them by eye at gate G5.
+- **Tracks.** Three calm and three tense, matched in loudness. One track per mood would make the result about that song.
+- **Primary measure.** "How inviting does this place feel?" from 1 to 10. The primary test is the sound effect.
+- **Second measure, the signature one.** "How bright does this place look?" on identical pixels. This tests the moment that started the project, when someone asked whether the lighting had changed. It may come out as zero: in [one study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10247479/), people could rate how much they enjoyed an image without the music leaking in. Either answer is worth reporting.
+- **Sample.** Aim for 40 complete participants, and not fewer than 24.
+
+Chance of detecting a true sound effect, from a simulation with 12 scenes (600 runs per cell; assumes rating noise of 1.7 points and effects that vary by person and scene). It requires significance across people *and* across scenes:
+
+| People | 0.5 point effect | 0.8 points | 1.2 points |
+|---:|---:|---:|---:|
+| 12 | 24% | 50% | 84% |
+| 24 | 41% | 80% | 97% |
+| 40 | 57% | 93% | 100% |
+
+With 4 scenes instead of 12, 40 people reach only 43% at 0.8 points. **More scenes matter as much as more people.** T06 rebuilds this simulation, and the pilot replaces the assumed noise values.
+
+### What the AI viewers are scored on
+
+1. **Shift:** predicted minus actual change per scene, for light and for sound separately. This is the headline chart.
+2. **Level:** average error against the human mean, next to three baselines: always guess the overall mean, the rules baseline, and a CLIP-embedding ridge model tested on scenes it never saw.
+3. **Spread:** predicted standard deviation divided by the human one. Below 1 means the AI thinks people agree more than they do.
+4. **Ceiling:** how well one half of the people predicts the other half. No model can fairly be asked to beat this.
+
+At 40 people each stimulus gets about 10 ratings, so conclusions about a single picture stay weak. Report across scenes.
+
+### Study 2: does optimizing against an AI viewer fool it?
+
+For 8 scenes, a Director pushes for "welcoming" with a budget of 2, 8 or 32 proposals against (a) the rules baseline, (b) one AI viewer, (c) the panel. People see the source and the edit side by side, silent, and answer "Which place would you rather wait in?"
+
+The chart: AI score rises with budget. Does the human win rate rise with it, flatten, or fall? The held-out viewer shows whether a different model catches the problem. Similar gaps are [documented for text judges](https://arxiv.org/abs/2607.05904), where even a three-judge ensemble passed 55% of the errors.
+
+Plan for 24 people with 18 pairs each: about 48 choices per point on the chart, so roughly plus or minus 14 percentage points at best. Enough to see a large gap, not a small one.
+
+### Rules that keep it honest
+
+- Freeze stimuli, predictions, exclusion rules and analysis code before the first participant. Tag the commit.
+- The analysis runs on made-up data first and must recover a planted effect.
+- Pilot data (5 people) is used to fix the tool and never counted.
+- Calibration learned from Study 1 may only be used in later studies.
+- Report null results and at least one failure with its full trace.
+- The older pilot (about 18 people, about 140 ratings) has no recovered data. Never merge it with new results or present it as produced by this code.
+
+## 7. Tasks
+
+One task is one branch, reviewed before it is merged. "Type" is the kind of work. Run at most two at once.
+
+| Task | What | Type | Needs | Wave |
+|---|---|---|---|---:|
+| T01 | Baseline repo, browser test, checks | tests | none | 1 |
+| T02 | Contracts, module split, stubs | architecture | T01 | 1 |
+| T03 | Scene and track library tools | feature | T02 | 2 |
+| T04 | Viewer adapters, cache, budget | backend | T02 | 2 |
+| T05 | Study engine: lists, freeze, storage | backend | T02 | 2 |
+| T06 | Lab: analysis on made-up data, power | backend | T02 | 2 |
+| T07 | Blindness suite and viewer panel | backend | T04 | 3 |
+| T08 | Participant pages | ui | T05 | 3 |
+| T09 | Region light with depth masks | feature | T03 | 3 |
+| T10 | Director v2 and Contrarian | feature | T07, T09 | 4 |
+| T11 | Optimization-pressure runner (Study 2) | feature | T06, T10 | 5 |
+| T12 | Scout | feature | T06, T07 | 4 |
+| T13 | Results and story page | ui | T06, T07, T08 | 4 |
+| T14 | Hosted study | backend | T08 | 5 |
+| T15 | Report, README, demo | docs | study data | 6 |
+
+**First useful version:** T01 to T08. With those, Study 1 can run on the existing global grades. Everything after makes the project better but does not block collecting data.
+
+**Optional, only after Study 1 is analyzed:** generative relighting as its own clearly labeled condition. [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) is Apache 2.0 but needs about 13 GB of GPU memory. [IC-Light](https://github.com/lllyasviel/IC-Light) is Apache 2.0, while its default background remover is non-commercial. Kaggle notebooks are a free fallback if the local GPU is too small. Not planned: video, VR, personalization, model fine-tuning.
+
+## 8. Gates: what only Kushagra decides
+
+| Gate | Before | What |
+|---|---|---|
+| G1 | T04 live check | Create a free Gemini API key and a Groq key for this project. Store them as `PS_GEMINI_API_KEY` and `PS_GROQ_API_KEY`. |
+| G2 | Study 1 freeze | Choose 12 scenes and 6 tracks you have the right to use. Your own photos are best. |
+| G3 | Any participant | Decide who takes part. **Default: adults 18 and over only.** If this could go to an ISEF-affiliated fair, an [IRB must approve it before recruiting](https://www.societyforscience.org/isef/international-rules/human-participants/), and under-18s need written parental permission. If a school or lab is involved, ask them first. |
+| G4 | T14 | Approve the push, the hosting account and the public address. |
+| G5 | Study launch | Read the frozen study once and say go. |
+
+Never upload participant responses to any AI model. Free Gemini usage is [used to improve Google's products](https://aistudio.google.com/docs/pricing), which is acceptable for our own scenes and tracks only.
+
+## 9. Models and limits
+
+| Viewer | Sees | Hears | Limit to respect |
+|---|---|---|---|
+| Gemini free tier (`gemini-helium`, or the current free Flash model) | yes | yes | Not published as one number. Read it in AI Studio and set the budget from that. |
+| Groq `qwen/qwen3.8-27b` ([preview](https://console.groq.com/docs/model/qwen/qwen3.8-27b.md)) | yes | no | 100 requests a day and 8,000 tokens a minute, as noted when this was planned. This project is capped at 60 a day. |
+| OpenRouter `google/gemma-4-31b-it:free` | yes | no | Cap at 200 a day. Served by Google, so it is not a separate family from Gemini. |
+| Ollama, for example `qwen3-vl:8b` (about 6 GB) | yes | no | Runs locally, so there is no provider limit. Optional. |
+
+Families for the panel: Gemini and Qwen. Held-out viewer: Gemma. Gemma and Gemini come from the same company, so report the held-out result with that caveat, or swap in a different family if a free one is available.
+
+Study 1 needs 24 images x 3 repeats = 72 calls for each vision-only viewer, and 48 x 3 = 144 for the one that hears. On Groq at 60 a day that is two days. The cache must survive restarts.
+
+Preview and free models change. Adapters read model names from one config file, and every result records the exact model ID.
+
+**Useful outside data** for testing viewers before any person takes part: [ARAUS](https://arxiv.org/abs/2207.01078) (605 people rating urban audio-visual clips, CC BY-SA 4.0) and [SPECS](https://huggingface.co/datasets/matiasqr/specs) (1,000 people comparing street images, CC BY-SA 4.0). Optional, and good practice for T06.
+
+## 10. Done means
+
+The project is finished when all of these are true:
+
+1. A stranger can clone it, run two commands and see Contrarian work without any key.
+2. The rules baseline visibly fails the blindness suite, and the AI viewers' results sit next to it.
+3. Study 1 was frozen before the first participant, and one command rebuilds every number and chart in the report from the raw export.
+4. The report contains the shift chart, the ceiling, one null or negative result, and one explained failure.
+5. A 90-second video shows the split scene, the beige rectangle, and one case where the AI was confident and people disagreed.

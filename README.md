@@ -1,0 +1,32 @@
+# Perception Switchboard
+
+Would you walk into the same store if the soundtrack changed?
+
+![Rainy corner shop](public/media/store.webp)
+
+A local experiment studio for editing a still, comparing competing mood directions and measuring how people actually respond. Two original AI-generated scenes ship with the app. No participants, ratings, audio clips or model weights are bundled.
+
+## Run
+
+Use Node.js 24. No npm dependencies or keys are required.
+
+```sh
+node --test
+node server.mjs
+```
+
+Open [the studio](http://127.0.0.1:4173). Stop with Ctrl+C. Set PORT to choose another local port. For the portable edition run `node bundle.mjs` and open `Perception-Switchboard.html` in a modern desktop browser. The portable edition uses browser storage and omits the model service. Storage can vary by file location and browser. Export before moving the file.
+
+## First run
+
+1. Open **After hours**, select **Contrarian**, then **Run both directors**.
+2. Drag the split. Read the agent notebook and download Run JSON.
+3. Hand the screen to someone who has not seen the edits. Use **Start blind test**. Ratings persist only after both answers.
+4. Open **Results** to see the paired difference. Use **Sound only** with two local recordings you have permission to use. The pixels stay fixed.
+5. Export JSON for a complete analysis record. CSV gives a flat row per rating.
+
+The default director is bounded search using hand-authored visual priors. A ridge model learns from local labels after four completed sessions. Set PS_MODEL to an installed, local Ollama vision model to enable image-based planning and critique. The application does not download a model. Select Vision in the engine menu after restarting.
+
+Read [the build guide](Build-Guide.md) for contracts, assumptions, evaluation, failure modes and a development backlog. Use [the release checklist](CHECKS.md) before making claims about a deployment.
+
+This is a single-operator local project. Do not publish the database or expose the local API to the public internet. Only use media you are authorized to process. The two stills were created for this project. No film frames or commercial songs are required.

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Perception Switchboard</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div class="brand"><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.3"><ellipse cx="20" cy="20" rx="9" ry="18" transform="rotate(45 20 20)"/><ellipse cx="20" cy="20" rx="9" ry="18" transform="rotate(-45 20 20)"/><circle cx="20" cy="20" r="17"/></g><circle cx="20" cy="20" r="4" fill="currentColor"/></svg>Perception Switchboard</div>
+<nav><button class="on" id="studio">Studio</button><button id="results">Results <span id="count">0</span></button></nav>
+<span class="status" id="status">Local workspace</span></header>
+<main id="lab">
+<div class="top"><div><div class="eyebrow" id="number">SCENE 01 / 02</div><h1 id="title">After hours</h1></div>
+<div class="row"><button id="guide">How it works</button><button id="export">↓ Save frame</button></div></div>
+<div class="grid"><section>
+<div class="screen"><canvas id="screen" width="1280" height="720" aria-label="Current scene preview"></canvas>
+<div id="tag">SOURCE</div><div id="divider" hidden></div><input type="range" min="0" max="100" value="50" aria-label="Comparison position" id="wipe" hidden></div>
+<div class="toolbar"><div class="row" id="views"><button class="on" data-view="A">A <span>Source</span></button><button data-view="split">◫ Split</button><button data-view="B">B <span>Edit</span></button></div>
+<button id="listen" disabled>▷ Play sound</button></div>
+<div class="shelf"><div class="eyebrow">SCENE LIBRARY</div>
+<div class="strip" id="scenes"><button data-scene="store" class="picked"><img src="media/store.webp" alt="">After hours</button>
+<button data-scene="coast"><img src="media/coast.webp" alt="">Last light</button>
+<button id="upload">＋ Add scene</button></div></div>
+<input hidden type="file" id="image" accept="image/png,image/jpeg,image/webp">
+</section>
+<aside>
+<div class="row spread"><h2>Direction</h2><button class="link" id="reset">↺ Reset</button></div>
+<div class="switch" id="modes"><button class="on" data-mode="solo">Solo</button><button data-mode="duel">Contrarian</button></div>
+<label for="condition">Change</label><select id="condition"><option>Visual mix</option><option>Light only</option><option>Palette only</option><option>Sound only</option><option>Combined</option></select>
+<div id="goalBox"><label for="goal">Target mood</label><select id="goal"><option>Welcoming</option><option>Eerie</option><option>Nostalgic</option><option>Lonely</option><option>Energetic</option></select></div>
+<p id="versus" hidden>Two directors take the same frame. A aims for welcoming, B for eerie.</p>
+<div id="tracks" hidden><p>Use two different audio clips you have permission to play. Each plays from the start for up to 16 seconds.</p>
+<div id="slots"></div></div>
+<label for="engine">Agent engine</label><select id="engine"><option value="local">Local search + cue critics</option></select>
+<div hidden id="briefBox"><label for="brief">Direction for the vision model</label><input id="brief" maxlength="240" placeholder="Keep the windows inviting but the road cold."></div>
+<button class="primary" id="run">✧ &nbsp; Run director</button>
+<div class="fine" id="info" aria-live="polite">Uses pixel statistics. No model download required.</div>
+<div class="line"></div><div class="row spread"><h3 id="manual">Manual grade · B</h3><button class="link" id="pin">Set B as A</button></div>
+<div id="sliders"></div>
+<button class="wide" id="start">Start blind test &nbsp; →</button>
+</aside></div>
+<section class="trace"><div class="row spread"><h2>Agent notebook</h2><button id="saveTrace">↓ Run JSON</button></div><div id="log">Run a director to inspect scores and revisions. Manual edits replace the current run.</div></section>
+</main>
+<main id="report" hidden><div class="top"><div><div class="eyebrow">HUMAN EVALUATION</div><h1>Results</h1></div><div class="row"><button id="csv">↓ CSV</button><button id="json">↓ JSON</button></div></div>
+<div id="stats"></div></main>
+<dialog id="help"><h2>One scene, two readings</h2>
+<p>Pick a scene. In Solo, A stays fixed as B changes. In Contrarian, two directors aim for opposite moods. Drag the split to compare them.</p>
+<p>Try Light only, Palette only or Sound only to isolate a control. Sound only holds every pixel fixed and uses two local tracks. Audio tags are your hypotheses about each track. The model does not hear it.</p>
+<p>Each round evaluates color and exposure and rejects excessive clipping. The optional vision model sees a small still. Predicted invitingness is a hypothesis on a 1–10 scale.</p>
+<p>Hand the screen to a fresh viewer before starting. The test hides goals and shuffles the order. Results store paired scores and settings locally. Export before changing devices.</p>
+<button class="primary" id="closeHelp">Got it</button></dialog>
+<dialog id="study"><div class="row spread"><div class="eyebrow" id="step"></div><button class="link" id="cancel">Exit</button></div>
+<div id="consent"><h2>Rate two scenes</h2><p>Participation is optional. Two ratings and presentation settings will be saved on this device. No name is needed. You may exit before saving.</p><p id="audioNote"></p><button id="begin" class="primary">I agree · Begin</button></div>
+<div id="trial" hidden><canvas width="1280" height="720" id="blind"></canvas>
+<h2>How inviting does this place feel?</h2><div class="row" id="scale"></div>
+<div class="row spread fine"><span>Not at all</span><span>Very inviting</span></div>
+<button id="advance" class="primary" disabled>Next</button></div>
+<div id="thanks" hidden><h2>Thank you.</h2><p>Both ratings are saved. Please return the screen to the host.</p><button id="done" class="primary">Return to studio</button></div>
+<p id="warning" role="alert"></p></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="app.mjs"></script></body></html>
