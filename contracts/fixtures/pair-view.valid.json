@@ -1,0 +1,6 @@
+{
+  "id": "0123456789abcdef0123456789abcdef-4",
+  "question": "Which place would you rather wait in?",
+  "left": "/api/study/media/0123456789abcdef0123456789abcdef-4/left",
+  "right": "/api/study/media/0123456789abcdef0123456789abcdef-4/right"
+}
