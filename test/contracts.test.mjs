@@ -22,6 +22,9 @@ test('rules that a schema cannot express',()=>{
  const a=read('attention.valid.json');
  for(const [answer,right] of [[2,'passed'],[7,'failed'],[null,'missing']])for(const outcome of ['passed','failed','missing'])
   assert.deepEqual(problems('attention',{...a,answer,outcome}),outcome===right?[]:['outcome does not follow from answer']);
+ const r=read('response.valid.json'),{recognized,...unanswered}=r;
+ for(const ok of [unanswered,...['yes','no','not_sure'].map(recognized=>({...r,recognized}))])assert.deepEqual(problems('response',ok),[]);
+ for(const bad of ['maybe',true,null])assert.equal(problems('response',{...r,recognized:bad}).length,1);
  for(const junk of [null,5,'x',[],{}])for(const name of names)assert.ok(problems(name,junk).length);
 });
 test('a schema keyword the checker does not know is an error, not a pass',()=>{

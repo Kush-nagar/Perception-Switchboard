@@ -1,6 +1,6 @@
 // The study engine: predictions, freeze, places, trials, answers, export. Practice sessions of build 0.1 are never read here.
 import {randomBytes,randomInt} from 'node:crypto';
-import {attentionOutcome,canonical,problems,sha256,spread} from '../../contracts/index.mjs';
+import {attentionOutcome,canonical,problems,schemas,sha256,spread} from '../../contracts/index.mjs';
 import {isStudyReady} from '../../library/ready.mjs';
 import {HttpError} from '../http.mjs';
 import {cleanAudio} from '../viewers/media.mjs';
@@ -9,6 +9,8 @@ import {home,manifest,shuffle} from './design.mjs';
 const staleTime=60*60*1000,alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // The attention check of docs/PLAN.md section 6. Pages show the instruction as it is, with the numbers 1 to 10.
 const expected=2,instruction=`This is an attention check. Please choose ${expected}.`;
+// Asked about every scene once all ratings are saved. Pages show it as it is.
+const recognitionQuestion='Did you recognize this place from a film, show or game?',recognitionAnswers=schemas['response.schema.json'].properties.recognized.enum;
 const code=()=>Array.from({length:12},()=>alphabet[randomInt(alphabet.length)]).join('').match(/.{4}/g).join('-');
 /** @returns {never} */
 function fail(status,message){throw new HttpError(status,message)}
@@ -157,7 +159,10 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    }
    // When the check is due it comes before `trial`, which the page can load meanwhile.
    const attention=!p.attention&&p.answered===checkAfter(study,p)?{instruction}:null;
-   return {done:p.answered,total:ids.length,attention,trial:trial(p.answered),upcoming:trial(p.answered+1)};
+   // Only after the last rating: the same scenes in the same order, picture only.
+   const again=p.answered===ids.length?trial(p.recognized):null;
+   const recognition=again&&{id:again.id,image:again.image,question:recognitionQuestion,done:p.recognized};
+   return {done:p.answered,total:ids.length,attention,trial:trial(p.answered),upcoming:trial(p.answered+1),recognition};
   },
   async media(id,kind){
    const {handle,position}=trialId(id),p=await store.participant({handle});
@@ -192,6 +197,13 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    if(problems('attention',record).length)fail(422,'Invalid answer');
    return told(await store.saveAttention(record,now()),p);
   },
+  /** The recognition question: {code,id,recognized}. Never changes a rating. */
+  async recognize(body){
+   if(!body||typeof body.id!=='string'||typeof body.code!=='string'||Object.keys(body).length!==3||!recognitionAnswers.includes(body.recognized))fail(422,'Invalid answer');
+   const p=await person(body.code),{handle,position}=trialId(body.id);
+   if(handle!==p.handle)fail(404,'Unknown trial');
+   return told(await store.saveRecognized({participant:p.code,position,recognized:body.recognized},now()),p);
+  },
   async withdraw(value){
    if(!await store.withdraw(value.trim().toUpperCase()))fail(404,'Unknown code');
    return true;
@@ -208,13 +220,13 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
 }
 export function csv({study,stimuli,participants,responses,attention}){
  const viewers=unique(stimuli.flatMap(s=>s.predictions.map(p=>p.viewer))).sort();
- const rows=[['study','participant','status','attention_check','list','position','stimulus','scene','light','sound','track','question','first_question','rating','audio_ok','ms',
+ const rows=[['study','participant','status','attention_check','list','position','stimulus','scene','light','sound','track','question','first_question','rating','audio_ok','ms','recognized',
   ...viewers.flatMap(v=>[v+' mean',v+' sd'])]];
  for(const r of responses){
   const person=participants.find(p=>p.code===r.participant),s=stimuli.find(x=>x.id===r.stimulus);
   const check=attention.find(a=>a.participant===r.participant)?.outcome;
   for(const q of person.questions){
-   const row=[study.id,r.participant,person.status,check,r.list,r.position,s.id,s.scene,s.light,s.sound,s.track,q,person.questions[0],r.answers[q],r.audio_ok,r.ms];
+   const row=[study.id,r.participant,person.status,check,r.list,r.position,s.id,s.scene,s.light,s.sound,s.track,q,person.questions[0],r.answers[q],r.audio_ok,r.ms,r.recognized];
    for(const v of viewers){
     const repeats=s.predictions.filter(p=>p.viewer===v&&p.question===q);
     if(!repeats.length)row.push('','');

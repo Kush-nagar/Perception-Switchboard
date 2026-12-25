@@ -137,9 +137,9 @@ Freezing requires predictions for every stimulus and stores their hash. After th
 **Response**
 ```json
 {"study": "...", "participant": "random code", "list": 2, "position": 4, "stimulus": "...",
- "answers": {"inviting": 6, "bright": 4}, "audio_ok": true, "ms": 18120}
+ "answers": {"inviting": 6, "bright": 4}, "audio_ok": true, "ms": 18120, "recognized": "yes|no|not_sure"}
 ```
-The server looks up predictions itself. The browser never sends or receives them. `ms` counts from the moment the scene and its sound start until the answers are sent, not from when the rating buttons unlock. Ratings open after the 15-second sound, so an honest `ms` is at least about 15000.
+The server looks up predictions itself. The browser never sends or receives them. `ms` counts from the moment the scene and its sound start until the answers are sent, not from when the rating buttons unlock. Ratings open after the 15-second sound, so an honest `ms` is at least about 15000. `recognized` is the answer to the recognition question of section 6. The server takes it only after all of that person's ratings are saved and stores it apart from the rating, which never changes. It is left out if there is no answer.
 
 **Attention** (one per person, not a rating)
 ```json
@@ -166,12 +166,13 @@ The rules baseline must fail the first two. Keep that as a test.
 
 ### Study 1: light and sound
 
-- **Design.** 12 scenes x 2 grades (warm, cold) x 2 sounds (calm, tense) = 48 stimuli. Four lists. Each person sees every scene once and every combination three times. 12 trials of about 15 seconds, plus one audio check and one attention check.
+- **Design.** 12 scenes x 2 grades (warm, cold) x 2 sounds (calm, tense) = 48 stimuli. Four lists. Each person sees every scene once and every combination three times. 12 trials of about 15 seconds, plus one audio check and one attention check, and at the end one short question per scene about recognizing it.
 - **Grades.** One warm and one cold recipe, the same for all scenes, starting from the two presets in build 0.1. You check them by eye at gate G5.
 - **Tracks.** Three calm and three tense, matched in loudness. One track per mood would make the result about that song.
 - **Primary measure.** "How inviting does this place feel?" from 1 to 10. The primary test is the sound effect.
 - **Second measure, the signature one.** "How bright does this place look?" on identical pixels. This tests the moment that started the project, when someone asked whether the lighting had changed. It may come out as zero: in [one study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10247479/), people could rate how much they enjoyed an image without the music leaking in. Either answer is worth reporting.
 - **Attention check.** One plain instruction between two scenes: "This is an attention check. Please choose 2." A wrong number is a fail and leaves the main analysis. A result missing for a technical reason is not a fail: the person stays in and is counted separately. Nobody's data is deleted, except when they withdraw. The report counts exclusions per reason and repeats the primary test with the fails included, as a secondary result. The rule is in `lab/switchlab/exclusions.toml`.
+- **Recognized scenes.** After all ratings are saved, each scene is shown once more, picture only, with the question "Did you recognize this place from a film, show or game?" (yes, no, not sure). It is one of the last things, so it can't influence a rating. The main analysis keeps all scenes. A secondary result repeats the light and sound effects without the trials answered with yes. "Not sure" and missing answers stay in both, and the report counts them. Someone who stops during these questions has still finished.
 - **Sample.** Aim for 40 usable participants after exclusions, about 10 per list, and not fewer than 24. There are 15 places per list, so that excluded people can be replaced.
 - **When to stop recruiting.** At 40 usable people, decided only from the counts of `node tools/study.mjs count ID`, which shows no ratings or results. Nobody looks at the main result before that.
 

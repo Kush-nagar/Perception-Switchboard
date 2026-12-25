@@ -8,7 +8,7 @@ import {createPostgresStore} from './postgres.mjs';
  * @typedef {T|Promise<T>} Awaitable
  */
 /** @typedef {{study:any,stimuli:any[],conditions:Record<string,any>,places:number,predictions:any[]}} Stored */
-/** @typedef {{code:string,handle:string,study:string,list:number,dropped:boolean,answered:number,attention:boolean}} Participant attention: the check has a result */
+/** @typedef {{code:string,handle:string,study:string,list:number,dropped:boolean,answered:number,attention:boolean,recognized:number}} Participant attention: the check has a result. recognized: how many scenes have an answer to the recognition question */
 /**
  * @typedef {object} StudyStore
  * @property {'sqlite'|'postgres'} kind
@@ -24,8 +24,9 @@ import {createPostgresStore} from './postgres.mjs';
  * @property {(code:string,now:number)=>Awaitable<void>} seen Refresh activity.
  * @property {(response:any,now:number)=>Awaitable<'created'|'same'|'conflict'|'order'|'closed'|'gone'>} saveAnswer Append once in order.
  * @property {(record:any,now:number)=>Awaitable<'created'|'same'|'conflict'|'order'|'closed'|'gone'>} saveAttention Save the attention check once, when exactly `position` scenes are answered.
- * @property {(code:string)=>Awaitable<boolean>} withdraw Erase a participant, their answers and their attention check at any stage.
- * @property {(id:string)=>Awaitable<{participants:Omit<Participant,'study'|'handle'|'attention'>[],responses:any[],attention:any[]}>} results Read a study's ratings and progress.
+ * @property {(record:{participant:string,position:number,recognized:string},now:number)=>Awaitable<'created'|'same'|'conflict'|'order'|'closed'|'gone'>} saveRecognized Save once, in order, and only when every scene of the list is rated. Never touches a rating.
+ * @property {(code:string)=>Awaitable<boolean>} withdraw Erase a participant, their answers, their attention check and their recognition answers at any stage.
+ * @property {(id:string)=>Awaitable<{participants:Omit<Participant,'study'|'handle'|'attention'|'recognized'>[],responses:any[],attention:any[]}>} results Read a study's ratings and progress. A response has `recognized` only if that was answered.
  */
 /** @param {DatabaseSync|string} target an open SQLite database, or a Postgres address @returns {StudyStore} */
 export const openStudyStore=target=>target instanceof DatabaseSync?createSqliteStore(target):createPostgresStore(target);
