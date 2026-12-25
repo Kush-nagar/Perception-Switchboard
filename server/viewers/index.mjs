@@ -48,11 +48,22 @@ export function loadViewers({config=readConfig(),env=process.env,request=fetch,s
  return Object.fromEntries(Object.entries(config).map(([name,v])=>[name,createViewer(name,v,{env,request,db,sleep,now,maxWait})]));
 }
 
+/** Replaces the key in a text, also where JSON escapes spell it, at any depth. Only a text that hides the key comes back unescaped. */
+function redact(text,secret){
+ if(!secret)return String(text);
+ const seen=String(text).replaceAll(secret,'[key]');
+ let plain=seen,before;
+ do{before=plain;plain=plain.replace(/\\+(?:u([0-9a-f]{4}))?/gi,(_,hex)=>hex?String.fromCharCode(parseInt(hex,16)):'\\')}while(plain!==before);
+ return plain.includes(secret)?plain.replaceAll(secret,'[key]'):seen;
+}
+
 /** @typedef {ReturnType<typeof createViewer>} Viewer */
 function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
  const adapter=adapters[config.adapter],id=config.adapter+':'+config.model;
  const limits={id,per_day:config.per_day,per_minute:config.per_minute,day_zone:config.day_zone};
  const hears=!!config.audio;
+ /** Everything a provider said goes through this before it is cut to length, stored or shown. JSON is parsed first: unescaping could break it. */
+ const clean=text=>redact(text,adapter.key&&env[adapter.key]);
  const heard=stimulus=>hears&&stimulus.track_sha!==null;
 
  /** What makes two calls the same call. A viewer that is not sent the track has one answer for all tracks. */
@@ -62,7 +73,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
  async function send(input){
   const secret=adapter.key?env[adapter.key]:'';
   if(adapter.key&&!secret)throw new ViewerError('setup',adapter.key+' is not set');
-  const hide=text=>String(text).replaceAll(secret||'\0','[key]').slice(0,300);
+  const hide=text=>clean(text).slice(0,300);
   for(let limited=0;;){
    for(let wait;(wait=db().book(limits,now()))!==0;){
     if(wait===null)throw new ViewerError('budget','the daily cap of '+config.per_day+' calls is reached');
@@ -77,7 +88,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
     const response=await request(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(config.timeout_ms??120000),
      headers:{'Content-Type':'application/json',...extra},body:JSON.stringify(payload)});
     ({status,headers}=response);
-    const text=(await response.text()).replaceAll(secret||'\0','[key]');
+    const text=await response.text();
     try{body=JSON.parse(text)}catch{body={error:{message:text}}}
    }catch(e){
     if(adapter.local&&e?.name!=='TimeoutError')throw new ViewerError('setup','no answer from '+adapter.local+'. Is it running?');
@@ -97,11 +108,11 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
    // book() above now waits until the pause is over.
   }
  }
- /** The model's text, once it is certain that the model we asked for gave it for free. */
+ /** The model's text as it came, key included, once it is certain that the model we asked for gave it for free. */
  function readText(body){
   const {text,model,cost}=adapter.read(body);
   if(cost)throw new ViewerError('trouble','the provider reports a price. Stop and check the account');
-  if(model&&!adapter.same(model,config.model))throw new ViewerError('trouble','another model answered: '+String(model).slice(0,100));
+  if(model&&!adapter.same(model,config.model))throw new ViewerError('trouble','another model answered: '+clean(model).slice(0,100));
   return text;
  }
 
@@ -137,8 +148,8 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
    let answer;
    for(let n=1;n<=tries;n++){
     const {text,ms}=await send(input);
-    try{answer={...readAnswer(text),ms};break}
-    catch(e){answer={failed:e.message,text:String(text??'').slice(0,2000)}}
+    try{answer={...readAnswer(text,clean),ms};break}
+    catch(e){answer={failed:e.message,text:clean(text??'').slice(0,2000)}}
    }
    if(!fresh)db().put(at,answer);
    return result(answer,false);
