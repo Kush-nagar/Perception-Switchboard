@@ -258,14 +258,12 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
   ...bundle.stimuli.flatMap(s=>[s.scene,s.track,s.id,s.source_sha,s.render_sha,s.track_sha])];
  const captured=wire.join('\n').toLowerCase();
  for(const word of forbidden)assert.ok(!captured.includes(word.toLowerCase()),word);
- const prefix='/api/operator/studies/'+id;
- assert.equal((await ask('/api/operator/studies',undefined,200,null))[0].id,id);
- assert.equal((await ask(prefix+'/export.csv')).toString().trim().split('\r\n').length,25);
- const result=await ask(prefix+'/export.json',undefined,200,null);
+ const result=await engine.export(id);
+ assert.equal(csv(result).trim().split('\r\n').length,25);
  assert.equal(result.responses.length,12);
  assert.ok(!JSON.stringify(result).includes('practice'));
  assert.deepEqual((await ask('/api/state',undefined,200,null)).records,[practice]);
- await ask(prefix+'/close',{},200,['closed']);
+ await engine.close(id);
  await post('next',{code},409);
  await post('withdraw',{code},200,['removed']);
  assert.equal((await engine.export(id)).responses.length,0);
@@ -310,19 +308,24 @@ test('a half finished repeat cannot be frozen',async t=>{
  await engine.freeze(id);
 });
 
-test('operator routes answer this computer only, and a server without them has no such address',async t=>{
- const {apps,db,id,engine}=await setup(t),app=createApp(db,'');
+test('no address freezes, closes or exports a study, and the list says nothing about its content',async t=>{
+ const {apps,db,id,engine}=await setup(t),app=createApp(db,''),{code}=await engine.claim(id);
  app.listen(0,'127.0.0.1');
  await once(app,'listening');
  apps.push(app);
- const port=app.address().port,routes=[['GET','/api/operator/studies'],...['export.json','export.csv'].map(x=>['GET','/api/operator/studies/'+id+'/'+x]),
-  ...['freeze','close'].map(x=>['POST','/api/operator/studies/'+id+'/'+x])];
- const status=(method,path,headers)=>new Promise((ok,no)=>http.request({port,host:'127.0.0.1',method,path,headers},r=>{r.resume();ok(r.statusCode)}).on('error',no).end());
- const alone=participant(/** @type {any} */({study:engine}));
- for(const [method,url] of routes){
-  assert.equal(await status(method,url,{Host:'study.example:'+port}),403);
-  assert.equal(await status(method,url,{Host:'127.0.0.1:'+port,Origin:'https://study.example'}),403);
-  assert.equal(await alone({method,url,send:()=>assert.fail('answered '+url),json:async()=>({})}),undefined);
+ const port=app.address().port,list='/api/operator/studies';
+ const ask=(method,path,headers={})=>new Promise((ok,no)=>http.request({port,host:'127.0.0.1',method,path,headers},r=>{
+  let text='';r.on('data',d=>text+=d);r.on('end',()=>ok({status:r.statusCode,text}));
+ }).on('error',no).end());
+ assert.deepEqual(JSON.parse((await ask('GET',list)).text),[{id,status:'frozen'}]);
+ assert.equal((await ask('GET',list,{Host:'study.example:'+port})).status,403);
+ assert.equal((await ask('GET',list,{Origin:'https://study.example'})).status,403);
+ for(const method of ['GET','POST','DELETE'])for(const action of ['','/freeze','/close','/export','/export.json','/export.csv']){
+  const {status,text}=await ask(method,list+'/'+id+action);
+  assert.equal(status,404);
+  assert.ok(!text.includes(code));
  }
  assert.equal((await engine.export(id)).study.status,'frozen');
+ // A public server leaves the operator file out. The participant routes never answer for it.
+ assert.equal(await participant(/** @type {any} */({study:engine}))({method:'GET',url:list,send:()=>assert.fail('answered'),json:async()=>({})}),undefined);
 });
