@@ -2,7 +2,7 @@
 // Server and tools only: the browser gets nothing from this folder.
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-export const names=['recipe','stimulus','viewer-result','study','response','attention'];
+export const names=['recipe','stimulus','viewer-result','study','response','attention','pair','pair-view','choice','pair-study'];
 const read=file=>JSON.parse(readFileSync(new URL(file,import.meta.url),'utf8'));
 export const schemas=Object.fromEntries(names.map(n=>[n+'.schema.json',read(n+'.schema.json')]));
 
@@ -47,6 +47,7 @@ export function canonical(value){
  return JSON.stringify(value,(_,v)=>kind(v)==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 }
 export const sha256=data=>createHash('sha256').update(data).digest('hex');
+/** The id of a Stimulus, and of a Pair: the hash of all its other fields. */
 export function stimulusId({id,...fields}){return sha256(canonical(fields))}
 /** Mean and population standard deviation of a rating distribution, rounded to 2 decimals. */
 export function spread(dist){
@@ -66,7 +67,16 @@ const extra={
   return Math.abs(mean-v.mean)>.0101||Math.abs(sd-v.sd)>.0101?['mean or sd does not follow from dist']:[];
  },
  study:v=>v.lists.flat().every(id=>v.stimuli.includes(id))?[]:['lists name an unknown stimulus'],
- attention:v=>v.outcome===attentionOutcome(v.answer,v.expected)?[]:['outcome does not follow from answer']
+ attention:v=>v.outcome===attentionOutcome(v.answer,v.expected)?[]:['outcome does not follow from answer'],
+ pair(v){
+  const {source,edit}=v;
+  if([source,edit].some(s=>s.id!==stimulusId(s))||v.id!==stimulusId(v))return ['id does not match the fields'];
+  if(['scene','source_sha','renderer'].some(k=>source[k]!==edit[k]))return ['source and edit are not the same scene'];
+  if(v.viewers.some(x=>(x==='rules:baseline')!==(v.optimizer==='rules')))return ['viewers do not match the optimizer'];
+  return source.render_sha===edit.render_sha?['source and edit are the same picture']:[];
+ },
+ 'pair-view':v=>['left','right'].every(side=>v[side]===`/api/study/media/${v.id}/${side}`)?[]:['an address does not match its trial and side'],
+ 'pair-study':v=>v.lists.flat().every(id=>v.pairs.includes(id))?[]:['lists name an unknown pair']
 };
 /**
  * Every problem in words. An empty list means the value keeps the contract.

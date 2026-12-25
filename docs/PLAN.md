@@ -147,6 +147,36 @@ The server looks up predictions itself. The browser never sends or receives them
 ```
 `position` is the number of scenes rated before the check. The browser sends only the chosen number, or that a technical error prevented an answer (`answer` is then null and `outcome` is missing). The server decides the outcome and never tells the browser.
 
+The next four are for Study 2 (T11). The contracts above do not change for it.
+
+**Pair** (the untouched scene and one edit of it; server only)
+```json
+{"id": "sha256 of the fields below", "source": {}, "edit": {}, "budget": 8,
+ "optimizer": "rules|viewer|panel", "viewers": ["gemini:MODEL_ID", "groq:MODEL_ID"]}
+```
+`source` and `edit` are whole Stimulus records of the same scene, both silent. `source` has a recipe that changes nothing and goes through the same renderer, so the files differ only in the edit. The two pictures must differ. `budget` is 2, 8 or 32 proposals. `viewers` names who gave the scores the Director saw: only `rules:baseline` for `rules`, one AI viewer for `viewer`, two or more for `panel`, never the held-out viewer. A pair holds no score. Those stay ViewerResults of its two stimuli.
+
+**PairView** (everything a browser gets about a pair)
+```json
+{"id": "random handle-4", "question": "Which place would you rather wait in?",
+ "left": "/api/study/media/random handle-4/left", "right": "/api/study/media/random handle-4/right"}
+```
+No other field is allowed. The budget, the optimizer, the viewers, any score, any hash, the scene name and which side is the edit never reach the browser.
+
+**Choice** (one answered pair)
+```json
+{"study": "...", "participant": "random code", "list": 2, "position": 4, "pair": "...",
+ "left": "source|edit", "choice": "left|right", "ms": 5240}
+```
+The browser sends only the trial `id`, `choice` and `ms`, with the person's code. The server draws `left` at random for each person and pair, stores it and never sends it. `position` runs from 0 to 17. `ms` counts from the moment both pictures are visible until the choice is sent. There is no "can't decide".
+
+**PairStudy** (a Study made of pairs)
+```json
+{"id": "...", "status": "draft|frozen|closed", "pairs": [], "lists": [[]],
+ "predictions_sha": "...", "seed": 7, "frozen_at": null}
+```
+Each list holds the 18 pairs one person sees, all different. Freezing works as for a Study.
+
 ## 6. The research design
 
 ### Rules for every viewer: the blindness suite
