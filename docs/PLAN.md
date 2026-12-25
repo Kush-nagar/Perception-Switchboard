@@ -233,7 +233,7 @@ One task is one branch, reviewed before it is merged. "Type" is the kind of work
 
 | Gate | Before | What |
 |---|---|---|
-| G1 | T04 live check | Create a free Gemini API key and a Groq key for this project. Store them as `PS_GEMINI_API_KEY` and `PS_GROQ_API_KEY`. |
+| G1 | T04 live check | Create three free API keys for this project: Gemini, Groq and OpenRouter. Store them as `PS_GEMINI_API_KEY`, `PS_GROQ_API_KEY` and `PS_OPENROUTER_API_KEY`. |
 | G2 | Study 1 freeze | Choose 12 scenes and 6 tracks you have the right to use. Your own photos are best. |
 | G3 | Any participant | Decide who takes part. **Default: adults 18 and over only.** If this could go to an ISEF-affiliated fair, an [IRB must approve it before recruiting](https://www.societyforscience.org/isef/international-rules/human-participants/), and under-18s need written parental permission. If a school or lab is involved, ask them first. |
 | G4 | T14 | Approve the push, the hosting account and the public address. |

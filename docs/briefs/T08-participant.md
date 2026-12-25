@@ -10,7 +10,7 @@ Done means:
 - The next image and sound are loaded before the scene starts, so there is no delay or flash. Refreshing continues at the right place. If playback fails, it says so and records it.
 - Nothing on the page, in the page source or in network requests reveals the condition or that some images only differ in sound.
 - Works by keyboard and at 390 px, with contrast of 4.5 or better and respect for reduced motion.
-- `npm run e2e` includes a complete run and a refresh in the middle.
+- `npm run e2e` includes a complete run and a refresh in the middle. It fails if the rating buttons unlock before the sound finishes.
 
 Limits: Dark, quiet look in line with the Studio. No countdowns, no scores, no hints about what a good answer is. The consent text is a draft for Kushagra to approve.
 Owns: `public/study/**`, its e2e tests.
