@@ -79,7 +79,7 @@ function scaleOf(q){
  const low=Math.floor(Math.min(0,...all)-.2),high=Math.ceil(Math.max(0,...all)+.2),step=high-low>8?3:high-low>5?2:1;
  return {low,high,ticks:Array.from({length:high-low+1},(_,i)=>low+i).filter(t=>t%step===0)};
 }
-const [wide,tall,left,top,plot]=[262,276,28,22,220];
+const [wide,tall,left,top,plot]=[262,282,28,22,220];
 function scatter(id,effect,v,q,scale){
  const s=v.shift[effect],near=q.ceiling.error_on_half['half of the people'][effect];
  const at=x=>(x-scale.low)/(scale.high-scale.low)*plot,X=x=>left+at(x),Y=x=>top+plot-at(x);
@@ -97,7 +97,7 @@ function scatter(id,effect,v,q,scale){
    h('line',{x1:X(low),y1:Y(low),x2:X(high),y2:Y(high),class:'right'}),
    s.by_scene.map(p=>h('g',{class:'dot'},h('circle',{cx:X(p.actual),cy:Y(p.predicted),r:12,class:'hit'}),h('circle',{cx:X(p.actual),cy:Y(p.predicted),r:5}),
     h('title',null,`${p.scene}: predicted ${change(p.predicted)}, people ${change(p.actual)}`))),
-   h('text',{x:left,y:12},'↑ predicted change, points'),h('text',{x:left+plot,y:tall-5,'text-anchor':'end'},'actual change, points →')));
+   h('text',{x:left,y:12},'↑ predicted change, points'),h('text',{x:left+plot,y:tall-4,'text-anchor':'end'},'actual change, points →')));
 }
 function shifts(q,question,level){
  const scale=scaleOf(q),viewers=viewersOf(q),n=size(q.ceiling),half=q.ceiling.error_on_half,sizes=q.ceiling.half_size;
@@ -112,7 +112,7 @@ function shifts(q,question,level){
     [...new Set([...light.keys(),...sound.keys()])].map(s=>[s,...[light,sound].flatMap(m=>[change(m.get(s)?.predicted),change(m.get(s)?.actual)]),String((light.get(s)??sound.get(s)).n_ratings)]))];
   })),
   h('h'+level,null,'How far off is that?'),
-  h('p',null,`Average miss per scene, in rating points. Lower is better. All are compared with the same random half of the people (${between(sizes.people)} people, ${between(sizes.ratings)} ratings, ${between(sizes.scenes)} scenes). The other half of the people is the human ceiling: no viewer can fairly be asked to do much better.`),
+  h('p',null,`Average miss per scene, in rating points. Lower is better. All are compared with the same random half of the people (${between(sizes.people)} ${crowd}, ${between(sizes.ratings)} ratings, ${between(sizes.scenes)} scenes). The other half of the people is the human ceiling. It is a noisy guess itself, so a very good viewer can land below it.`),
   grid('Average miss per scene, '+question,['Who','Light','Sound'],Object.entries(half).map(([who,e])=>[
    who==='half of the people'?h('b',null,'The other half of the people'):who==='overall mean'?'Always guessing “no change”':nameOf(who),...effects.map(x=>plain(e[x]))]))
  ];
