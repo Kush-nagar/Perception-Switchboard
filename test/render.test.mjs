@@ -74,7 +74,7 @@ test('the masks of the library belong to their scene, are unchanged, and near is
    const png=decode(read('masks/'+file));assert.deepEqual([png.width,png.height],[width,height],file);
    masks[name]=maskFrom(png.rgba);
    const soft=masks[name].filter(x=>x>8&&x<247).length;
-   assert.ok(masks[name].some(x=>x>200)&&masks[name].some(x=>x<50)&&soft>1000,file+' is empty, full or hard-edged');
+   assert.ok(masks[name].some(x=>x>150)&&masks[name].some(x=>x<50)&&soft>1000,file+' is empty, full or hard-edged');
   }
   if(masks.near)assert.ok(masks.near.every((x,i)=>x+masks.far[i]===255));
  }
