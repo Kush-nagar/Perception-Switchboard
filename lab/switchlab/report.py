@@ -14,7 +14,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from .analyze import analyze, open_export, options, p_text, secondary, size, span  # noqa: E402
+from .analyze import analyze, open_export, options, p_text, recognized_text, secondary, size, span, without_recognized  # noqa: E402
 from .data import ROOT  # noqa: E402
 from .models import find_media, half_size, models  # noqa: E402
 from .power import noise_from  # noqa: E402
@@ -54,6 +54,7 @@ def summarize(data, set_file, draws, seed, embedder=None) -> dict:
         "study": {k: data.study[k] for k in ("id", "status", "frozen_at", "predictions_sha", "questions")}, "notes": data.notes,
         "sample": data.sample, "exclusion_rules": data.rules, "effects": analyze(data, draws, seed),
         "secondary_with_failed_attention": secondary(data, draws, seed),
+        "secondary_without_recognized": without_recognized(data, draws, seed),
         "noise": {q: {"values": noise_from(data, q), "n_people": m["ceiling"]["n_people"], "n_scenes": m["ceiling"]["n_scenes"], "n_ratings": m["ceiling"]["n_ratings"]} for q, m in questions.items()},
         "questions": questions})
 
@@ -156,6 +157,12 @@ def _f(x, sign="") -> str:
     return "unknown" if x is None else f"{x:{sign}.2f}"
 
 
+def _effects(rows, label) -> list[str]:
+    return _table(["Question", "Effect", "Points", "95% interval", "p people", "p scenes", "p both together", "Result", "Sample"],
+                  [[r["question"], f"{r['effect']}{label(r)}: {r['meaning']}", _f(r["estimate"], "+"), span(r["interval"]), p_text(r["p_people"]),
+                    p_text(r["p_scenes"]), p_text(r["p_together"]), r["verdict"], size(r)] for r in rows])
+
+
 def _failure(f, question) -> list[str]:
     def plain(text):
         return " ".join(text.split()).replace("|", "/").replace("<", "(").replace(">", ")").replace("`", "'")
@@ -183,17 +190,23 @@ def markdown(summary, made) -> str:
             "\"Found\" needs p below 0.05 across people, across scenes, and in the test that adds up both. The primary test is the sound effect on inviting. "
             "The others are not corrected for their number, so read them as hints. Intervals resample people and scenes. They are wider than the tests need, so one can "
             "touch zero although the effect counts as found.", ""]
-    out += _table(["Question", "Effect", "Points", "95% interval", "p people", "p scenes", "p both together", "Result", "Sample"],
-                  [[r["question"], f"{r['effect']}{' (primary)' if r['primary'] else ''}: {r['meaning']}", _f(r["estimate"], "+"), span(r["interval"]), p_text(r["p_people"]),
-                    p_text(r["p_scenes"]), p_text(r["p_together"]), r["verdict"], size(r)] for r in summary["effects"]])
+    out += _effects(summary["effects"], lambda r: " (primary)" if r["primary"] else "")
     if r := summary["secondary_with_failed_attention"]:
         failed = s["people_excluded"]["failed the attention check"]
         out += ["### Secondary: the primary test with failed attention checks included", "",
                 "This is not the main result. It repeats the primary test with the people left in who failed the attention check but keep every other rule. "
                 + (f"{failed} failed." if failed else "Nobody failed, so it is the same."), ""]
-        out += _table(["Question", "Effect", "Points", "95% interval", "p people", "p scenes", "p both together", "Result", "Sample"],
-                      [[r["question"], f"{r['effect']} (secondary): {r['meaning']}", _f(r["estimate"], "+"), span(r["interval"]), p_text(r["p_people"]),
-                        p_text(r["p_scenes"]), p_text(r["p_together"]), r["verdict"], size(r)]])
+        out += _effects([r], lambda _: " (secondary)")
+    known = s["recognized"]
+    out += ["### Secondary: the same effects without recognized scenes", "",
+            "This is not the main result. After all ratings, people were asked about each scene whether they recognized the place from a film, show or game. "
+            "This leaves out the trials they answered with yes. \"Not sure\" and missing answers stay in. "
+            "A person or scene that then lacks a version an effect compares is not in the p-value for it, so the sample can shrink a little. "
+            "Everything else in this report uses all scenes. "
+            + ("Nobody answered the question, so this says nothing about recognition. " if known["missing"] == s["trials"] else "" if known["yes"] else "No scene was recognized, so it is the same. ")
+            + ("" if summary["secondary_without_recognized"] else "Nothing is left to test. "), "", recognized_text(s), ""]
+    if summary["secondary_without_recognized"]:
+        out += _effects(summary["secondary_without_recognized"], lambda _: " (secondary)")
     for question, m in summary["questions"].items():
         c, n = m["ceiling"], size(m["ceiling"])
         out += [f"## AI viewers: {question}", "", "Shift: how far the mean rating moves inside a scene. The error is the average miss per scene.", ""]

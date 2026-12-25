@@ -162,6 +162,58 @@ def test_failed_checks_leave_the_main_result_and_missing_ones_stay(tmp_path, cap
     assert kept.sample["people"] == 40 and analyze.secondary(kept) is None
 
 
+def test_results_come_with_and_without_recognized_scenes(tmp_path, capsys, monkeypatch):
+    export, files = simulate.build(people=40, dropouts=2, recognized=0.2, seed=7)
+    before = simulate.build(people=40, dropouts=2, seed=7)[0]["responses"]
+    assert [r["answers"] for r in before] == [r["answers"] for r in export["responses"]]
+    sound = {s["id"]: s["sound"] for s in export["stimuli"]}
+    done = [r for r in export["responses"] if "recognized" in r]
+    # Recognized calm scenes get a 10, so leaving them out must lower the sound effect. Some others are not sure or did not answer.
+    for r in done:
+        if r["recognized"] == "yes" and sound[r["stimulus"]] == "calm":
+            r["answers"]["inviting"] = 10
+    others = [r for r in done if r["recognized"] == "no"]
+    for r in others[:7]:
+        r["recognized"] = "not_sure"
+    for r in others[7:12]:
+        del r["recognized"]
+    yes = len(done) - len(others)
+    path = simulate.write(tmp_path / "sim", export, files)
+    d = data.load(path)
+    assert d.sample["recognized"] == {"yes": yes, "no": len(others) - 12, "not_sure": 7, "missing": 5} and yes > 50
+    main, less = analyze.analyze(d, n=100), analyze.without_recognized(d, n=100)
+    assert [(r["question"], r["effect"]) for r in main] == [(r["question"], r["effect"]) for r in less]
+    assert {r["n_ratings"] for r in main} == {480} and {r["n_ratings"] for r in less} == {480 - yes}
+    assert next(r for r in main if r["primary"])["estimate"] > next(r for r in less if r["primary"])["estimate"] + 0.2
+    monkeypatch.setattr(models, "find_spec", lambda name: None)
+    report.main([str(path), "--draws", "100", "--out", str(tmp_path / "out")])
+    text = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
+    assert summary["sample"]["recognized"]["yes"] == yes and len(summary["secondary_without_recognized"]) == len(summary["effects"]) == 8
+    assert text.index("(primary)") < text.index("### Secondary: the same effects without recognized scenes")
+    assert f"{yes} of 480 trials" in text and "Not sure: 7. No answer: 5." in text
+    capsys.readouterr()
+    analyze.main([str(path), "--draws", "100"])
+    said = capsys.readouterr().out
+    assert said.count("PRIMARY. ") == 1 and said.index("PRIMARY. ") < said.index("SECONDARY, not the main result: the same without recognized scenes")
+
+
+def test_no_recognized_scene_or_nothing_but_recognized_scenes(tmp_path, capsys):
+    export = simulate.build(people=12, seed=8)[0]
+    path = save(tmp_path, export)
+    d = data.load(path)
+    assert analyze.without_recognized(d, n=100) == analyze.analyze(d, n=100)
+    analyze.main([str(path), "--draws", "100"])
+    assert capsys.readouterr().out.count("PRIMARY. ") == 1
+    for r in export["responses"]:
+        if "recognized" in r:
+            r["recognized"] = "yes"
+    d = data.load(save(tmp_path, export))
+    assert len(analyze.analyze(d, n=100)) == 8 and analyze.without_recognized(d, n=100) == []
+    text = report.markdown(report.summarize(d, None, 100, 0), [])
+    assert "Nothing is left to test" in text and "144 of 144 trials" in text
+
+
 def test_the_count_shows_people_and_nothing_about_ratings(tmp_path):
     export, files = simulate.build(people=30, dropouts=3, failed=4, missing=2, seed=6)
     path = simulate.write(tmp_path / "one", export, files)
@@ -204,6 +256,7 @@ def test_a_damaged_export_is_refused(made, tmp_path):
     refuse("bad attention", lambda e: e["attention"][0].update(answer=7))
     refuse("attention check that is repeated", lambda e: e["attention"].append(e["attention"][0]))
     refuse("without a result of the attention check", lambda e: e["attention"].pop(0))
+    refuse("did not finish", lambda e: e["responses"][-1].update(recognized="no"))
     refuse("not a study export", lambda e: e.pop("participants"))
 
 

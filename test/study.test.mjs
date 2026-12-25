@@ -195,8 +195,8 @@ test('tool writes a score set and exports joined repeats, detecting tampering',a
  assert.equal(table,csv(result));
  assert.equal(result.responses.length,1);
  assert.equal(table.trim().split('\r\n').length,3);
- assert.match(table,/inviting,\w+,7,true,18100,5,1/);
- assert.match(table,/bright,\w+,3,true,18100,,/);
+ assert.match(table,/inviting,\w+,7,true,18100,,5,1/);
+ assert.match(table,/bright,\w+,3,true,18100,,,/);
  connection.exec("UPDATE studies SET predictions=json_set(predictions,'$[0].mean',9)");
  await assert.rejects(engine.export(id),/hash mismatch/);
 });
@@ -229,7 +229,7 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
  }
  const post=(path,body,status,keys)=>ask('/api/study/'+path,body,status,keys);
  const claim=()=>post('claim',{study:id},200,['code','total']);
- const {code}=await claim(),other=await claim(),next=()=>post('next',{code},200,['done','total','attention','trial','upcoming']);
+ const {code}=await claim(),other=await claim(),next=()=>post('next',{code},200,['done','total','attention','trial','upcoming','recognition']);
  await claim();
  await claim();
  await post('claim',{study:id},409);
@@ -246,6 +246,8 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
  for(let i=0;i<12;i++){
   const state=await next();
   assert.equal(state.done,i);
+  assert.equal(state.recognition,null);
+  await post('recognize',{code,id:first.trial.id,recognized:'yes'},409);
   for(const trial of [state.trial,state.upcoming].filter(Boolean)){
    assert.deepEqual(Object.keys(trial),['id','image','audio','questions']);
    assert.deepEqual(trial.questions,first.trial.questions);
@@ -269,7 +271,29 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
   await post('answer',answer(code,state.trial.id),200,['saved']);
  }
  assert.equal(checks,1);
- assert.equal((await next()).trial,null);
+ const rated=connection.prepare('SELECT rowid,* FROM answers WHERE code=? ORDER BY rowid').all(code);
+ assert.equal(rated.length,12);
+ for(const bad of [{code},{code,id:3,recognized:'yes'}])await post('recognize',bad,400);
+ for(const bad of [{},{recognized:'maybe'},{recognized:true},{recognized:null},{recognized:'yes',answers:{inviting:1,bright:1}},{recognized:'yes',ms:1}])
+  await post('recognize',{code,id:first.trial.id,...bad},422);
+ await post('recognize',{code:other.code,id:first.trial.id,recognized:'yes'},404);
+ await post('recognize',{code,id:first.upcoming.id,recognized:'yes'},409);
+ for(let i=0;i<12;i++){
+  // Asking again is what a refresh does: it goes on at the first scene without an answer.
+  const state=await next();
+  assert.deepEqual(state,await next());
+  assert.equal(state.trial,null);
+  assert.equal(state.upcoming,null);
+  assert.equal(state.done,12);
+  const id=first.trial.id.replace(/0$/,String(i)),recognized=['yes','no','not_sure'][i%3];
+  assert.deepEqual(state.recognition,{id,image:'/api/study/media/'+id+'/image',question:'Did you recognize this place from a film, show or game?',done:i});
+  await ask(state.recognition.image);
+  assert.deepEqual(await post('recognize',{code,id,recognized},200,['saved']),{saved:'created'});
+  assert.deepEqual(await post('recognize',{code,id,recognized},200,['saved']),{saved:'same'});
+  await post('recognize',{code,id,recognized:recognized==='yes'?'no':'yes'},409);
+ }
+ assert.deepEqual(await next(),{done:12,total:12,attention:null,trial:null,upcoming:null,recognition:null});
+ assert.deepEqual(connection.prepare('SELECT rowid,* FROM answers WHERE code=? ORDER BY rowid').all(code),rated,'no rating, time or order changed');
  await post('answer',{...body,ms:1},200,['saved']);
  await post('answer',{...body,audio_ok:false},409);
  connection.prepare('UPDATE participants SET seen=0 WHERE code=?').run(other.code);
@@ -283,6 +307,10 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
  const result=await engine.export(id);
  assert.equal(csv(result).trim().split('\r\n').length,25);
  assert.equal(result.responses.length,12);
+ assert.deepEqual(result.responses.map(r=>r.recognized),Array.from({length:12},(_,i)=>['yes','no','not_sure'][i%3]));
+ assert.ok(result.responses.every(r=>!problems('response',r).length));
+ assert.match(csv(result),/,ms,recognized,/);
+ assert.equal(csv(result).split(',18100,not_sure,').length,9);
  assert.ok(!JSON.stringify(result).includes('practice'));
  assert.deepEqual((await (await fetch('http://127.0.0.1:'+studio.address().port+'/api/state')).json()).records,[practice]);
  await engine.close(id);
@@ -329,6 +357,23 @@ test('passed, failed and missing checks reach both exports, and a technical erro
  assert.deepEqual(logs,['counted']);
  assert.deepEqual(given,[result]);
  assert.ok(!readdirSync(data).includes('exports'));
+});
+
+test('stopping during the recognition questions still counts as finished, and nobody reclaims the place',async t=>{
+ const {engine,id,advance}=await setup(t,1),{code}=await engine.claim(id);
+ for(let i=0;i<12;i++){
+  const next=await engine.next(code);
+  await pass(engine,code,next);
+  await engine.answer(answer(code,next.trial.id));
+ }
+ await engine.recognize({code,id:(await engine.next(code)).recognition.id,recognized:'no'});
+ advance();
+ for(let i=0;i<3;i++)await engine.claim(id);
+ await assert.rejects(engine.claim(id),/Study full/);
+ assert.equal((await engine.next(code)).recognition.done,1);
+ const {participants,responses}=await engine.export(id);
+ assert.equal(participants.find(p=>p.code===code).status,'complete');
+ assert.deepEqual(responses.map(r=>r.recognized),['no',...Array(11).fill(undefined)]);
 });
 
 test('the count command reaches the lab',{skip:spawnSync('uv',['--version']).error?'uv is not installed':false},async t=>{
@@ -433,7 +478,7 @@ test('the participant address serves the study and nothing else, and the Studio 
  for(const word of [':'+ports[1],':4173','studio','library','operator','warm','cold','calm','tense','light-sound',...bundle.stimuli.flatMap(s=>[s.scene,s.track])])
   assert.ok(!said.includes(word),word);
  for(const path of ['/study/','/study/index.html','/study/study.mjs'])assert.equal((await ask(ports[1],'GET',path)).status,404,path);
- for(const action of ['claim','next','answer','attention','withdraw'])assert.equal((await ask(ports[1],'POST','/api/study/'+action,JSON.stringify({study:id}))).status,404);
+ for(const action of ['claim','next','answer','attention','recognize','withdraw'])assert.equal((await ask(ports[1],'POST','/api/study/'+action,JSON.stringify({study:id}))).status,404);
  assert.equal((await ask(ports[1],'GET','/library/tracks/manifest.json')).status,200);
 });
 

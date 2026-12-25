@@ -26,6 +26,15 @@ export function storeSuite(name,open){
   assert.equal(await store.saveAnswer({...response,position:1},2),'order');
   assert.equal(await store.saveAnswer(response,2),'created');
   const check={study:id,participant:'AAAAAA',position:1,expected:2,answer:2,outcome:'passed'};
+  const known={participant:'AAAAAA',position:0,recognized:'yes'};
+  assert.equal(await store.saveRecognized({...known,participant:'BBBBBB'},2),'order','ratings come first');
+  assert.equal(await store.saveRecognized({...known,position:1},2),'order');
+  assert.equal(await store.saveRecognized({...known,participant:'NOBODY'},2),'gone');
+  assert.equal((await store.participant({code:'AAAAAA'})).recognized,0);
+  assert.deepEqual((await store.results(id)).responses,[response]);
+  assert.equal(await store.saveRecognized(known,2),'created');
+  assert.equal(await store.saveRecognized({...known,position:1},2),'order');
+  assert.equal((await store.participant({code:'AAAAAA'})).recognized,1);
   assert.equal((await store.participant({code:'AAAAAA'})).attention,false);
   assert.equal(await store.saveAttention({...check,position:0},2),'order');
   assert.equal(await store.saveAttention(check,2),'created');
@@ -44,7 +53,11 @@ export function storeSuite(name,open){
   assert.equal(await store.saveAttention({...check,participant:'BBBBBB',position:0},22),'gone');
   assert.equal(await store.saveAttention({...check,participant:'DDDDDD',position:0},22),'closed');
   assert.deepEqual((await store.results(id)).attention,[check]);
-  assert.deepEqual((await store.results(id)).responses,[response]);
+  assert.equal(await store.saveRecognized(known,22),'same');
+  assert.equal(await store.saveRecognized({...known,recognized:'no'},22),'conflict');
+  assert.equal(await store.saveRecognized({...known,participant:'BBBBBB'},22),'gone');
+  assert.equal(await store.saveRecognized({...known,participant:'DDDDDD'},22),'closed');
+  assert.deepEqual((await store.results(id)).responses,[{...response,recognized:'yes'}]);
   assert.equal(await store.withdraw('AAAAAA'),true);
   assert.equal(await store.withdraw('BBBBBB'),true);
   assert.deepEqual((await store.results(id)).responses,[]);

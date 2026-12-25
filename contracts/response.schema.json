@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "response.schema.json",
   "title": "Response",
-  "description": "One rated trial. list and position count from 0. The browser never sends or receives predictions.",
+  "description": "One rated trial, and afterwards whether the person recognized its scene. list and position count from 0. The browser never sends or receives predictions.",
   "type": "object",
   "properties": {
     "study": {
@@ -54,6 +54,14 @@
       "description": "Milliseconds from the moment the scene and its sound start until the answers are sent. Not from when the rating buttons unlock, which is after the 15-second sound.",
       "type": "integer",
       "minimum": 0
+    },
+    "recognized": {
+      "description": "Answer to \"Did you recognize this place from a film, show or game?\", asked after all ratings of this person are saved. It is stored apart from the rating and never changes it. Left out if the person did not answer.",
+      "enum": [
+        "yes",
+        "no",
+        "not_sure"
+      ]
     }
   },
   "required": [

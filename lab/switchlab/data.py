@@ -23,7 +23,7 @@ class Data:
     study: dict
     simulated: bool
     stimuli: pd.DataFrame       # index id: scene, light, sound, render_sha, track, track_sha, recipe
-    trials: pd.DataFrame        # one row per kept trial: person, list, stimulus, scene, light, sound, one column per question
+    trials: pd.DataFrame        # one row per kept trial: person, list, stimulus, scene, light, sound, recognized, one column per question
     viewers: pd.DataFrame       # one row per viewer, question and stimulus: mean, sd, hears, repeats, place_visible
     predictions: list[dict]     # every single ViewerResult, for traces
     sample: dict
@@ -35,6 +35,10 @@ class Data:
     @property
     def questions(self) -> list[str]:
         return self.study["questions"]
+
+    def without_recognized(self) -> "Data":
+        """The kept trials minus every scene its person recognized. People stay, whatever number of scenes that leaves them."""
+        return replace(self, trials=self.trials[self.trials.recognized != "yes"].reset_index(drop=True))
 
     def rated(self, question) -> pd.DataFrame:
         return self.trials.dropna(subset=[question]).reset_index(drop=True)
@@ -134,10 +138,12 @@ def _exclude(study, people, responses, attention, table, rules):
         place = study["lists"][r["list"]] if r["list"] < len(study["lists"]) else []
         if r["study"] != study["id"] or r["participant"] not in status or r["stimulus"] not in place or key in seen:
             raise SystemExit("The export holds an answer that is repeated or does not belong to this study")
+        if "recognized" in r and status[r["participant"]] != "complete":
+            raise SystemExit("The export has a recognition answer of a person who did not finish")
         seen.add(key)
     rows = pd.DataFrame([{"person": r["participant"], "list": r["list"], "stimulus": r["stimulus"], "audio_ok": r["audio_ok"],
-                          "ms": r["ms"], **{q: r["answers"].get(q, np.nan) for q in study["questions"]}} for r in responses],
-                        columns=["person", "list", "stimulus", "audio_ok", "ms", *study["questions"]])
+                          "ms": r["ms"], "recognized": r.get("recognized", "missing"), **{q: r["answers"].get(q, np.nan) for q in study["questions"]}} for r in responses],
+                        columns=["person", "list", "stimulus", "audio_ok", "ms", "recognized", *study["questions"]])
     rows = rows.join(table[["scene", "light", "sound"]], on="stimulus")
     who, what, questions = rules["people"], rules["trials"], study["questions"]
     out_people, out_trials = Counter(), Counter()
@@ -170,7 +176,8 @@ def _exclude(study, people, responses, attention, table, rules):
     return rows, {"people_joined": len(status), "people": int(rows.person.nunique()), "scenes": int(rows.scene.nunique()),
                   "trials": len(rows), "people_excluded": dict(out_people),
                   "people_per_list": [sum(p["code"] in kept and p["list"] == i for p in people) for i in range(len(study["lists"]))],
-                  "attention_missing": sum(attention.get(c) == "missing" for c in kept), "trials_excluded": dict(out_trials)}
+                  "attention_missing": sum(attention.get(c) == "missing" for c in kept), "trials_excluded": dict(out_trials),
+                  "recognized": {k: int((rows.recognized == k).sum()) for k in ("yes", "no", "not_sure", "missing")}}
 
 
 def _viewers(predictions) -> pd.DataFrame:

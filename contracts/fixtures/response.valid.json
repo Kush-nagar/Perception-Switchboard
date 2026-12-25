@@ -9,5 +9,6 @@
     "bright": 4
   },
   "audio_ok": true,
-  "ms": 18120
+  "ms": 18120,
+  "recognized": "not_sure"
 }

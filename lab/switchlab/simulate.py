@@ -49,9 +49,9 @@ def ratings(rng, cell, person, scene, effect, noise, person_sd, scene_sd, level=
 
 
 def build(people=40, scenes=12, sound=0.8, light=1.0, interaction=0.0, bright_sound=0.0, bright_light=2.0, noise=1.7,
-          person_sd=0.7, scene_sd=0.5, dropouts=2, seed=1, failed=0, missing=0) -> tuple[dict, dict]:
+          person_sd=0.7, scene_sd=0.5, dropouts=2, seed=1, failed=0, missing=0, recognized=0.0) -> tuple[dict, dict]:
     """Returns (export, files). files maps a picture hash to its bytes. Of the people who finish, the last ones fail the attention check
-    and those before them have no result. Their ratings are made like everyone else's."""
+    and those before them have no result. Their ratings are made like everyone else's. recognized is the share of scenes a person says yes to."""
     rng = np.random.default_rng(seed)
     study_id, stimuli, files, grid = f"sim-{seed}", [], {}, {}
     for i in range(scenes):
@@ -77,6 +77,7 @@ def build(people=40, scenes=12, sound=0.8, light=1.0, interaction=0.0, bright_so
         answers[q] = np.clip(np.round(y), 1, 10).astype(int)
 
     responses, participants, attention = [], [], []
+    known = np.random.default_rng([seed, 1]).random((total, scenes)) < recognized  # own stream, so the ratings stay the same
     for p in range(total):
         code = f"sim-{seed}-{p + 1:04d}"
         done = scenes if p < people else int(rng.integers(1, scenes))
@@ -88,7 +89,8 @@ def build(people=40, scenes=12, sound=0.8, light=1.0, interaction=0.0, bright_so
         for position, i in enumerate(rng.permutation(scenes)[:done]):
             row = p * scenes + int(i)
             responses.append({"study": study_id, "participant": code, "list": p % 4, "position": position, "stimulus": grid[int(i), int(cell[row])],
-                              "answers": {q: int(answers[q][row]) for q in QUESTIONS}, "audio_ok": True, "ms": int(rng.integers(16000, 45000))})
+                              "answers": {q: int(answers[q][row]) for q in QUESTIONS}, "audio_ok": True, "ms": int(rng.integers(16000, 45000)),
+                              **({"recognized": "yes" if known[p, i] else "no"} if p < people else {})})
 
     predictions = []
     for name, v in VIEWERS.items():
@@ -142,6 +144,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--dropouts", type=int, default=2)
     p.add_argument("--failed", type=int, default=0, help="how many of those who finish fail the attention check")
     p.add_argument("--missing", type=int, default=0, help="how many of those who finish have no attention check result")
+    p.add_argument("--recognized", type=float, default=0.0, help="share of scenes that those who finish recognize, 0 to 1")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--out", default="data/simulated")
     o = vars(p.parse_args(argv))
@@ -150,5 +153,7 @@ def main(argv: list[str]) -> None:
         p.error("scenes must be a multiple of 4, people at least 1, and the other numbers not negative")
     if min(o["failed"], o["missing"]) < 0 or o["failed"] + o["missing"] > o["people"]:
         p.error("failed and missing can't be more than the people who finish")
+    if not 0 <= o["recognized"] <= 1:
+        p.error("recognized must be from 0 to 1")
     path = write(out, *build(**o))
     print(f"SIMULATED data: {o['people']} made-up people who finished and {o['dropouts']} who did not. Wrote {path}")

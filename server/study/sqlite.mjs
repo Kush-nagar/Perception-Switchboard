@@ -10,7 +10,8 @@ export function createSqliteStore(db){
  CREATE TABLE IF NOT EXISTS participants(code TEXT PRIMARY KEY,handle TEXT UNIQUE,study TEXT,list INTEGER,
   dropped INTEGER DEFAULT 0,answered INTEGER DEFAULT 0,seen INTEGER);
  CREATE TABLE IF NOT EXISTS answers(code TEXT,position INTEGER,data TEXT,PRIMARY KEY(code,position));
- CREATE TABLE IF NOT EXISTS attention(code TEXT PRIMARY KEY,data TEXT);`);
+ CREATE TABLE IF NOT EXISTS attention(code TEXT PRIMARY KEY,data TEXT);
+ CREATE TABLE IF NOT EXISTS recognized(code TEXT,position INTEGER,answer TEXT,PRIMARY KEY(code,position));`);
  const run=(sql,...args)=>db.prepare(sql).run(...args).changes;
  /** @returns {any} */
  const get=(sql,...args)=>db.prepare(sql).get(...args);
@@ -32,7 +33,8 @@ export function createSqliteStore(db){
   const row='code' in key?get('SELECT * FROM participants WHERE code=?',key.code):get('SELECT * FROM participants WHERE handle=?',key.handle);
   if(!row)return null;
   const {code,handle,study,list,dropped,answered}=row;
-  return {code,handle,study,list,dropped:!!dropped,answered,attention:!!get('SELECT 1 FROM attention WHERE code=?',code)};
+  return {code,handle,study,list,dropped:!!dropped,answered,attention:!!get('SELECT 1 FROM attention WHERE code=?',code),
+   recognized:get('SELECT count(*) AS n FROM recognized WHERE code=?',code).n};
  }
  function seen(code,now){
   run('UPDATE participants SET seen=max(seen,?) WHERE code=?',now,code);
@@ -117,10 +119,30 @@ export function createSqliteStore(db){
     return 'created';
    });
   },
+  saveRecognized({participant:code,position,recognized},now){
+   return transaction(()=>{
+    const p=participant({code});
+    if(!p)return 'gone';
+    const prior=get('SELECT answer FROM recognized WHERE code=? AND position=?',code,position);
+    if(prior){
+     if(prior.answer!==recognized)return 'conflict';
+     seen(code,now);
+     return 'same';
+    }
+    if(p.dropped)return 'gone';
+    const study=getStudy(p.study).study,total=study.lists[p.list].length;
+    if(study.status!=='frozen')return 'closed';
+    if(p.answered<total||position!==p.recognized||position>=total)return 'order';
+    run('INSERT INTO recognized VALUES (?,?,?)',code,position,recognized);
+    seen(code,now);
+    return 'created';
+   });
+  },
   withdraw(code){
    const removed=transaction(()=>{
     run('DELETE FROM answers WHERE code=?',code);
     run('DELETE FROM attention WHERE code=?',code);
+    run('DELETE FROM recognized WHERE code=?',code);
     return !!run('DELETE FROM participants WHERE code=?',code);
    });
    // The write-ahead log would keep the old pages for a while.
@@ -130,7 +152,8 @@ export function createSqliteStore(db){
   results(id){
    return transaction(()=>({
     participants:all('SELECT code,list,dropped,answered FROM participants WHERE study=? ORDER BY rowid',id).map(p=>({...p,dropped:!!p.dropped})),
-    responses:all('SELECT data FROM answers JOIN participants USING(code) WHERE study=? ORDER BY answers.rowid',id).map(r=>parse(r.data)),
+    responses:all('SELECT data,answer FROM answers JOIN participants USING(code) LEFT JOIN recognized USING(code,position) WHERE study=? ORDER BY answers.rowid',id)
+     .map(r=>r.answer?{...parse(r.data),recognized:r.answer}:parse(r.data)),
     attention:all('SELECT data FROM attention JOIN participants USING(code) WHERE study=? ORDER BY attention.rowid',id).map(r=>parse(r.data))
    }));
   }
