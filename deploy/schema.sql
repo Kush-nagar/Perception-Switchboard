@@ -153,9 +153,12 @@ begin
  select study into s from study.studies where id=p.study;
  if s->>'status'<>'frozen' then return 'closed'; end if;
  if v_position<>p.answered or v_position>=jsonb_array_length(s->'lists'->p.list) then return 'order'; end if;
+ -- Nobody finishes without an attention check. The site asks for it earlier. The operator's tools may load anything.
+ if current_setting('role',true) is distinct from 'service_role' and v_position>0 and v_position=jsonb_array_length(s->'lists'->p.list)-1
+  and not exists(select 1 from study.attention where code=v_code) then return 'order'; end if;
  -- The site checks all this before. Here it holds for anyone who calls the database directly.
  select array_agg(q) into questions from jsonb_array_elements_text(s->'questions') q;
- if p_record->>'study'<>p.study or p_record->'list'<>to_jsonb(p.list)
+ if p_record->>'study' is distinct from p.study or p_record->'list'<>to_jsonb(p.list)
   or not (s->'lists'->p.list) @> jsonb_build_array(p_record->'stimulus') or jsonb_typeof(p_record->'stimulus')<>'string'
   or exists(select 1 from study.answers a where a.code=v_code and a.data->'stimulus'=p_record->'stimulus')
   or jsonb_typeof(p_record->'audio_ok')<>'boolean' or not study.whole(p_record->'ms',0,9007199254740991)

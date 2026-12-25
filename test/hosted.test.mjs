@@ -79,7 +79,7 @@ test('the public role may call nine functions and touch nothing else',async()=>{
 
 test('keys: the site refuses a secret key and an open connection',()=>{
  const old=role=>['x',Buffer.from(JSON.stringify({role})).toString('base64url'),'x'].join('.');
- for(const key of ['sb_secret_x',old('service_role')])assert.throws(()=>createPostgresStore('https://a.example',{key,guest:true}),/never get the secret/);
+ for(const key of ['sb_secret_x',' sb_secret_x',old('service_role'),old('authenticated')])assert.throws(()=>createPostgresStore('https://a.example',{key,guest:true}),/never the secret/);
  createPostgresStore('https://a.example',{key:old('anon'),guest:true});
  assert.throws(()=>createPostgresStore('http://a.example',{key:'x'}),/https/);
  assert.throws(()=>createPostgresStore('https://a.example',{key:''}),/missing/);
@@ -186,9 +186,12 @@ test('the packed site has the participant pages and routes, and nothing of the o
  await assert.rejects(tool('check',id,'--site',origin),/1 checks failed/);
  await tool('invite',id,'on','--per-hour','2');
  assert.equal((await post(origin,'claim',{study:token})).status,200);
+ const fresh=tokenOf(await tool('invite',id,'new'));
+ assert.notEqual(fresh,token);
+ assert.equal((await post(origin,'claim',{study:token})).status,404,'the old link is dead');
  // Erasing yourself does not give back a start.
  await ask('withdraw',{code});
- const busy=await post(origin,'claim',{study:token});
+ const busy=await post(origin,'claim',{study:fresh});
  assert.equal(busy.status,503);
  assert.match(busy.data.error,/Try again later/);
 });
@@ -206,7 +209,7 @@ test('someone with the public key can only add valid answers to a place they hol
  assert.equal(rows[0].dropped,false);
  assert.ok(Math.abs(rows[0].seen-Date.now())<60000);
  const good={study:id,participant:code,list,position:0,stimulus:first,answers:{inviting:5,bright:5},audio_ok:true,ms:20000};
- for(const bad of [{answers:{inviting:11,bright:1}},{answers:{inviting:5}},{answers:{inviting:5,bright:5,more:1}},{answers:{inviting:'5',bright:5}},{answers:{inviting:5.5,bright:5}},{answers:null},{list:list+1},{study:'other'},
+ for(const bad of [{answers:{inviting:11,bright:1}},{answers:{inviting:5}},{answers:{inviting:5,bright:5,more:1}},{answers:{inviting:'5',bright:5}},{answers:{inviting:5.5,bright:5}},{answers:null},{list:list+1},{study:'other'},{study:null},{stimulus:null},
   {stimulus:'f'.repeat(64)},{stimulus:[first]},{audio_ok:'yes'},{audio_ok:null},{ms:-1},{ms:null},{recognized:'yes'},{position:null},{position:-1}])
   await assert.rejects(store.saveAnswer({...good,...bad},1),/Invalid answer/,JSON.stringify(bad));
  assert.equal(await store.saveAnswer(good,1),'created');
@@ -217,6 +220,10 @@ test('someone with the public key can only add valid answers to a place they hol
  assert.equal(await store.saveAnswer({...good,position:1,stimulus:second},1),'created');
  assert.equal(await store.saveRecognized({participant:code,position:0,recognized:'yes'},1),'order');
  assert.equal((await operator().results(id)).responses.length,2);
+ // Without an attention check nobody can finish, which would stop the count for the whole study.
+ const lazy='ABCD-EFGH-JK24',scenes=bundle.study.lists[1],saved=[];
+ for(const [position,stimulus] of scenes.entries())saved.push(await store.saveAnswer({...good,participant:lazy,list:1,position,stimulus},1));
+ assert.deepEqual(saved,[...Array(11).fill('created'),'order']);
 });
 
 test('rehearsal: 40 simulated people at once, balanced lists, every answer kept, backup and restore',async t=>{
@@ -286,8 +293,20 @@ test('rehearsal: 40 simulated people at once, balanced lists, every answer kept,
  const [code]=given.keys();
  assert.equal((await post(origin,'withdraw',{code})).status,200);
  assert.ok(!JSON.stringify(await operator().rpc('ps_dump',{p_id:id})).includes(code));
+ // The older backup and the export still hold that person, and the next backup says so.
+ const second=await tool('backup',id);
+ assert.equal(second.match(/WARNING/g).length,3);
+ assert.ok(second.includes('WARNING: '+backup+' holds 1 people'));
  // The next free place is on the list that lost someone, and the restored database goes on counting.
  assert.equal((await post(origin,'claim',{study:token})).status,200);
  await tool('close',id);
+ assert.equal((await post(origin,'claim',{study:token})).data.error,'Study closed');
+ // The last backup can be restored after the study is closed here too.
+ const last=(await tool('backup',id)).split('\n')[0],here=new DatabaseSync(join(data,'sessions.db'));
+ createSqliteStore(here).close(id);
+ here.close();
+ await pg.reset();
+ await tool('publish',id);
+ assert.match(await tool('restore',id,last),/Restored 40 people/);
  assert.equal((await post(origin,'claim',{study:token})).data.error,'Study closed');
 });

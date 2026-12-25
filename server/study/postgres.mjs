@@ -16,7 +16,7 @@ export function createPostgresStore(address,{key=process.env.PS_STORE_KEY,guest=
  const url=new URL(address);
  if(url.protocol!=='https:'&&url.hostname!=='127.0.0.1')throw Error('The database address must start with https://');
  if(!key)throw Error('PS_STORE_KEY is missing');
- if(guest&&(key.startsWith('sb_secret_')||role(key)==='service_role'))throw Error('The participant site must never get the secret key');
+ if(guest&&!key.startsWith('sb_publishable_')&&role(key)!=='anon')throw Error('The participant site takes only the public key, never the secret one');
  const headers={'Content-Type':'application/json',apikey:key,...role(key)?{Authorization:'Bearer '+key}:{}};
  async function rpc(name,args={}){
   const res=await fetch(new URL('/rest/v1/rpc/'+name,url),{method:'POST',headers,body:JSON.stringify(args),redirect:'error',signal:AbortSignal.timeout(guest?10000:60000)});

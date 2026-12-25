@@ -1,7 +1,7 @@
 // The operator's side of the hosted study. Runs on your own computer with the SECRET key. deploy/README.md has the order of steps.
 import {spawnSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
@@ -13,7 +13,7 @@ import {createSqliteStore} from '../server/study/sqlite.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const usage=`Usage (PS_STORE_URL and PS_STORE_KEY, the secret key, must be set):
   node deploy/study.mjs publish ID [--per-hour 30]   copy a frozen study to the host. The invite starts switched off.
-  node deploy/study.mjs invite ID [on|off] [--per-hour N] [--site https://...]
+  node deploy/study.mjs invite ID [on|off|new] [--per-hour N] [--site https://...]   new: another link, the old one stops working
   node deploy/study.mjs check ID --site https://...   before sending invitations. Also needs PS_PUBLIC_KEY.
   node deploy/study.mjs count ID    usable people against the target of 40. Shows no ratings and no results.
   node deploy/study.mjs backup ID | restore ID FILE
@@ -28,7 +28,7 @@ function countPeople(text){
 /** @param {string[]} argv */
 export async function main(argv,{data=join(root,'data'),url=process.env.PS_STORE_URL,key=process.env.PS_STORE_KEY,publicKey=process.env.PS_PUBLIC_KEY,log=console.log,counter=countPeople}={}){
  const {values:v,positionals:[command,id,extra,...rest]}=parseArgs({args:argv,allowPositionals:true,options:{'per-hour':{type:'string'},site:{type:'string'}}});
- const wanted={publish:[undefined],invite:[undefined,'on','off'],check:[undefined],count:[undefined],backup:[undefined],restore:[extra||'missing'],export:[undefined],close:[undefined]}[command];
+ const wanted={publish:[undefined],invite:[undefined,'on','off','new'],check:[undefined],count:[undefined],backup:[undefined],restore:[extra||'missing'],export:[undefined],close:[undefined]}[command];
  if(!id||rest.length||!wanted?.includes(extra)||(command==='check'&&!v.site))throw Error(usage);
  const hourly=v['per-hour']===undefined?undefined:Number(v['per-hour']);
  if(hourly!==undefined&&!(Number.isInteger(hourly)&&hourly>0))throw Error('--per-hour must be a whole number above 0');
@@ -42,7 +42,7 @@ export async function main(argv,{data=join(root,'data'),url=process.env.PS_STORE
  }
  if(command==='invite'){
   await invite();
-  return say(await remote.rpc('ps_invite',{p_study:id,p_hourly:hourly??null,p_open:extra?extra==='on':null}));
+  return say(await remote.rpc('ps_invite',{p_study:id,p_hourly:hourly??null,p_open:extra==='on'?true:extra==='off'?false:null,p_token:extra==='new'?token():null}));
  }
  if(command==='close'){
   if(!await remote.close(id))throw Error('The hosted study must be open');
@@ -54,12 +54,19 @@ export async function main(argv,{data=join(root,'data'),url=process.env.PS_STORE
   const dir=join(data,'backups'),file=join(dir,`${id}-${new Date().toISOString().replace(/\D/g,'').slice(0,17)}.json`);
   mkdirSync(dir,{recursive:true});
   writeFileSync(file,JSON.stringify(dump),{flag:'wx'});
-  return log(`${file}\n${dump.participants.length} people, ${dump.answers.length} ratings. Holds participant data. After someone withdraws, make a new backup and delete the older ones.`);
+  log(`${file}\n${dump.participants.length} people, ${dump.answers.length} ratings. Holds participant data.`);
+  // People erase themselves on the site. This is how the operator hears that older files still hold them.
+  const here=new Set(dump.participants.map(p=>p.code)),exports=join(data,'exports');
+  for(const old of [...readdirSync(dir).filter(f=>f.startsWith(id+'-')).map(f=>join(dir,f)),...['.csv','.json'].map(end=>join(exports,'ratings-'+id+end)).filter(f=>existsSync(f))]){
+   const gone=new Set((readFileSync(old,'utf8').match(/\b[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}\b/g)??[]).filter(code=>!here.has(code)));
+   if(gone.size)log(`WARNING: ${old} holds ${gone.size} people who are not on the host any more. If they withdrew, delete this file.`);
+  }
+  return;
  }
  if(command==='restore'){
   const dump=JSON.parse(readFileSync(extra,'utf8'));
   if(dump.id!==id)throw Error('That backup belongs to another study');
-  return log(`Restored ${await remote.rpc('ps_load',{p_dump:dump})} people`);
+  return log(`Restored ${await remote.rpc('ps_load',{p_dump:dump})} people. WARNING: anyone who withdrew after this backup is back. Erase them again.`);
  }
  if(command==='check')return check();
  // The rest needs the study on this computer: conditions and predictions never leave it.
@@ -69,7 +76,7 @@ export async function main(argv,{data=join(root,'data'),url=process.env.PS_STORE
   if(!entry)throw Error('This study is not on this computer');
   const joined={...local,results:remote.results};
   if(command==='publish'){
-   if(entry.study.status!=='frozen')throw Error('Freeze the study first');
+   if(entry.study.status==='draft')throw Error('Freeze the study first');
    // Also checks the hash of the predictions.
    await createStudyEngine(local).export(id);
    const shas=[...new Set(entry.stimuli.flatMap(s=>[s.render_sha,s.track_sha]).filter(Boolean))],media=[];
@@ -131,6 +138,8 @@ export async function main(argv,{data=join(root,'data'),url=process.env.PS_STORE
    const res=await site('/api/study/next',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:'NOBODY'})});
    return res.status===404&&(await res.json()).error==='Unknown code';
   });
+  // Nobody can start with the id of the study. A site on another database would not even know it.
+  await test('The site uses the same study',async()=>(await site('/api/study/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({study:id})})).status===409);
   for(const path of ['/','/api/state','/api/operator/studies','/library/tracks/manifest.json'])
    await test('The site refuses '+path,async()=>(await site(path)).status===404);
   if(bad.length)throw Error(bad.length+' checks failed. Do not send invitations yet.');

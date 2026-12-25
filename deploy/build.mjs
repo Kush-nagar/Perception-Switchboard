@@ -4,11 +4,12 @@ import {cpSync,mkdirSync,rmSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildSync} from 'esbuild';
+import {names} from '../contracts/index.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 /** @param {string} [out] is emptied first @returns {string[]} the packed files */
 export function pack(out=join(root,'dist','.vercel','output')){
  const {metafile}=buildSync({absWorkingDir:root,entryPoints:['deploy/index.mjs'],bundle:true,platform:'node',format:'esm',write:false,metafile:true,outdir:'x'});
- const schemas=['recipe','stimulus','viewer-result','study','response','attention'].map(name=>`contracts/${name}.schema.json`);
+ const schemas=names.map(name=>`contracts/${name}.schema.json`);
  const files=[...Object.keys(metafile.inputs),...schemas,'public/study'],site=join(out,'functions','index.func');
  rmSync(out,{recursive:true,force:true});
  for(const file of files){
