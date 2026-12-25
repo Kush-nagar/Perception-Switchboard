@@ -11,7 +11,8 @@ export async function infer(body,model,request=fetch){
   const properties={reason:{type:'string',maxLength:240},...(director?{g:gradeSchema}:{score:{type:'number',minimum:1,maximum:10}})};
   const format={type:'object',properties,required:Object.keys(properties),additionalProperties:false};
   const instruction=director?
-   'You are a colorist. Suggest absolute controls from -100 to +100. light is exposure, heat is red vs blue, color is saturation, contrast controls tonal spread. Use only allowed axes, zero others. Respond to the previous critique and cite a visible detail. Brief: '+JSON.stringify(context):
+   'You are a colorist. Suggest absolute controls from -100 to +100. light is exposure, heat is red vs blue (positive is warmer, negative is cooler), color is saturation, contrast controls tonal spread. Use only allowed axes, zero others. '+(context.feedback?'Respond to the previous critique and cite a visible detail.':'Cite a visible detail.')+
+   ' Brief: '+JSON.stringify({...context,feedback:context.feedback||undefined}):
    'You are an independent viewer. Rate how inviting this place looks from 1 (least) to 10 (most). Give one visible reason. You have no sound or target information.';
   const response=await request('http://127.0.0.1:11434/api/chat',{method:'POST',redirect:'error',
    headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(60000),

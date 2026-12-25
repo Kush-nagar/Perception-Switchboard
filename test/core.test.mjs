@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdtempSync,rmSync,readFileSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {neutral,legal} from '../public/core/recipe.mjs';
+import {axes,neutral,legal} from '../public/core/recipe.mjs';
 import {grade} from '../public/core/render.mjs';
 import {evaluate} from '../public/core/rules.mjs';
 import {fit,benchmark,summarize} from '../public/core/ratings.mjs';
@@ -96,4 +96,21 @@ test('static controls referenced by code are present in the document',()=>{
    .map(f=>readFileSync(new URL('../public/'+f,import.meta.url),'utf8')).join('\n');
  assert.ok(js.includes("$('blind')"));
  for(const [,id] of js.matchAll(/\$\('([A-Za-z]+)'\)/g))assert.ok(html.includes('id="'+id+'"'),id);
+});
+/** @param {any} feedback */
+const directorPrompt=async feedback=>{
+ let prompt='';
+ await infer({role:'director',image:'AAAA',context:{goal:'Welcoming',allowed:axes,center:neutral,feedback}},'mock',async(_url,options)=>{
+  prompt=JSON.parse(options.body).messages[1].content;
+  return Response.json({message:{content:JSON.stringify({g:neutral,reason:'lamp'})}});
+ });
+ return prompt;
+};
+test('director prompt mentions a previous critique only when there is one',async()=>{
+ assert.doesNotMatch(await directorPrompt(null),/previous|critique|feedback/i);
+ const later=await directorPrompt({view:{score:2,reason:'dark'}});
+ assert.match(later,/Respond to the previous critique/);assert.match(later,/"feedback":\{"view":\{"score":2,"reason":"dark"/);
+});
+test('director prompt states which way heat goes',async()=>{
+ assert.match(await directorPrompt(null),/heat is red vs blue \(positive is warmer, negative is cooler\)/);
 });
