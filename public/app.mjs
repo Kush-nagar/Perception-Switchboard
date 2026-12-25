@@ -233,6 +233,7 @@ async function init(){
  for(let i=0;i<2;i++){
   const l=el('label','Track '+(i?'B':'A'),$('slots')),f=el('input','',l);f.type='file';f.accept='audio/*';
   const tone=el('select','',$('slots'));tone.id='tone'+i;tone.setAttribute('aria-label','Predicted cue '+(i?'B':'A'));
+  // @ts-expect-error Option turns the number into a string.
   for(const [v,name] of [[0,'Unlabeled'],[1,'Expected inviting'],[-1,'Expected unsettling']])tone.add(new Option(name,v));
   tone.onchange=()=>{clearRun();display();sync()};
   f.onchange=async()=>{
