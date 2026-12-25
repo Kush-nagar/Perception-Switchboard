@@ -331,6 +331,29 @@ export default async function participant({page:studio,origin}){
   console.log('PASS 11. Participant: complete run by keyboard at 390 px with reduced motion');
  }
 
+ async function leaves(){
+  const p=await person(demo);
+  await p.prepare();
+  await p.scene(1);
+  let release;
+  const held=new Promise(done=>release=done);
+  await p.context.route('**/api/study/answer',async route=>{await held;await route.continue()});
+  await p.rate(6,6);
+  await p.page.locator('#leave').click();
+  await p.view('left');
+  const reply=p.page.waitForResponse('**/api/study/answer');
+  release();
+  await reply;
+  await p.page.waitForTimeout(500);
+  assert.equal(await p.current(),'left','A late reply does not bring the scenes back');
+  assert.equal((await p.sounds()).filter(s=>s.view==='scene').length,1,'No sound starts after leaving');
+  await p.page.locator('#continue').click();
+  await p.page.locator('main[data-view="scene"],main[data-view="check"]').waitFor();
+  assert.equal((await rowsOf(demo,p.posts('answer')[0].code)).rows.length,1);
+  await p.clean();
+  console.log('PASS 13. Participant: leaving while an answer is being sent stays left, and the answer is kept');
+ }
+
  async function closes(){
   const p=await person(closing),late=await person(closing);
   await p.prepare();
@@ -363,7 +386,7 @@ export default async function participant({page:studio,origin}){
   await context.close();
  }
  try{
-  const runs=await Promise.allSettled([complete(),failures(),keyboard(),closes(),noLink()]);
+  const runs=await Promise.allSettled([complete(),failures(),keyboard(),leaves(),closes(),noLink()]);
   const failed=runs.flatMap(r=>r.status==='rejected'?[r.reason]:[]);
   if(failed.length)throw failed.length===1?failed[0]:new AggregateError(failed,failed.map(e=>e.stack).join('\n'));
  }finally{

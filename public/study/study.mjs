@@ -48,7 +48,7 @@ function view(name,html,{leave=true}={}){
  main.innerHTML=html+'<p class="error" role="alert"></p>'+(leave?'<footer><button type="button" class="link" id="leave">Stop for now</button></footer>':'');
  for(const element of main.querySelectorAll('.code'))element.textContent=person?.code??'';
  if($('#leave'))$('#leave').onclick=left;
- if($('#continue'))$('#continue').onclick=event=>person.ready?sending(event.currentTarget,proceed):soundCheck();
+ if($('#continue'))$('#continue').onclick=event=>person.ready?sending(event.currentTarget,()=>proceed()):soundCheck();
  if($('#another'))$('#another').onclick=()=>{forget();welcome()};
  const remove=$('#delete');
  // Asks once more inside the page. The second click of a double click does not count.
@@ -83,7 +83,7 @@ const consent=`<h1>Rate some places</h1>
 <h2>Before you agree</h2>
 <ul>
 <li>Taking part is your choice. You can stop at any time.</li>
-<li>We save a random code, your ratings, your answers to one short check and to a few last questions, how long each answer took, and whether the sound played.</li>
+<li>We save a random code, your ratings, your answers to one short check and to a few last questions, how long each answer took, whether the sound played, and when you were last active.</li>
 <li>We do not ask for your name or your email address.</li>
 <li>Some details are explained only after the study, because knowing them now could change your answers.</li>
 <li>If you stop early, the answers you gave stay saved. Press "Stop for now" to see your code. With the code you can delete them.</li>
@@ -220,9 +220,10 @@ function start(){
  };
 }
 
-/** Asks where the person is and shows that. Answers false if the connection failed. */
-async function proceed(){
- const mine=turn,reply=await post('next',{code:person.code});
+/** Asks where the person is and shows that, unless they moved on since `mine`. Answers false if the connection failed. */
+async function proceed(mine=turn){
+ if(mine!==turn)return;
+ const reply=await post('next',{code:person.code});
  if(mine===turn)return follow(reply);
 }
 function follow(reply){
@@ -259,7 +260,8 @@ async function scene({done,trial:{id,image:url,audio,questions:order},upcoming})
  if(mine!==turn)return;
  if(!image)return retry();
  trial('scene',`<h1>Scene ${done+1} of ${total}</h1>`,{image,buffer:loaded&&!running?false:loaded,order},async body=>{
-  const reply=await post('answer',{code:person.code,id,...body});
+  const mine=turn,reply=await post('answer',{code:person.code,id,...body});
+  if(mine!==turn)return;
   if(lost(reply))return false;
   // Finished once the ratings are saved, even if the study closes right after.
   if(reply.status===200&&done+1===total)remember({finished:true});
@@ -271,12 +273,13 @@ async function scene({done,trial:{id,image:url,audio,questions:order},upcoming})
 function check({attention,trial:coming}){
  let body;
  const send=async()=>{
+  const mine=turn;
   let reply=await post('attention',body);
   if(lost(reply)&&!body.technical_error){
    body={code:person.code,technical_error:true};
    reply=await post('attention',body);
   }
-  return lost(reply)?false:proceed();
+  return lost(reply)?false:proceed(mine);
  };
  preload(coming);
  try{
@@ -314,7 +317,7 @@ async function recognize({id,image:url,question,done}){
   body??={code:person.code,id,recognized:$('form').elements.recognized.value};
   $('fieldset').disabled=true;
   sending($('#next'),async()=>{
-   const ok=lost(await post('recognize',body))?false:await proceed();
+   const mine=turn,ok=lost(await post('recognize',body))?false:await proceed(mine);
    if(ok===false&&$('#finish'))$('#finish').hidden=false;
    return ok;
   });
