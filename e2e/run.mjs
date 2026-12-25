@@ -1,6 +1,7 @@
 // End-to-end Playwright checks against the local server.
 // All generated viewer ratings in this script are simulated.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -143,6 +144,11 @@ try {
   const page = await context.newPage();
   await page.goto(origin, { waitUntil: 'load' });
   await waitForStudioReady(page);
+  // Headless browsers never request the tab icon, so a missing one would go unnoticed.
+  const icon = await page.evaluate(
+    () => document.querySelector('link[rel~="icon"]')?.href ?? new URL('/favicon.ico', location.href).href
+  );
+  assert.equal((await fetch(icon)).status, 200, `Tab icon is missing: ${icon}`);
 
   // 1. Contrarian run
   await runContrarian(page);
@@ -241,9 +247,9 @@ try {
   for (let i = 0; i < 2; i++) {
     await page.locator('#step', { hasText: `SCENE ${i + 1} / 2` }).waitFor({ state: 'visible' });
     const buttons = page.locator('#scale button');
-    for (let j = 0; j < 10; j++) {
-      assert.equal(await buttons.nth(j).isDisabled(), true, `Trial ${i + 1} button ${j + 1} should start disabled`);
-    }
+    // One read for all buttons: the clip lasts only half a second.
+    const locked = await page.locator('#scale button:disabled').count();
+    assert.equal(locked, 10, `Trial ${i + 1}: rating buttons should start disabled`);
     await page.locator('#scale button:not([disabled])').first().waitFor({ state: 'visible', timeout: 5000 });
     for (let j = 0; j < 10; j++) {
       assert.equal(await buttons.nth(j).isEnabled(), true, `Trial ${i + 1} button ${j + 1} should enable after audio`);
@@ -260,8 +266,11 @@ try {
   const soundRec = stateAfterSound.records[1];
   assert.equal(soundRec.condition, 'Sound only');
   assert.deepEqual(soundRec.arms[0].g, soundRec.arms[1].g, 'Sound only arms must share grade');
-  assert.notEqual(soundRec.arms[0].track, soundRec.arms[1].track, 'Sound only arms must have different track hashes');
-  console.log('PASS 5. Sound only: ratings waited for clip end, condition matches, g identical, track hashes differ');
+  const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+  assert.deepEqual(soundRec.arms.map((a) => a.track), [sha(wavTone(440)), sha(wavTone(660))], 'Track hashes per arm');
+  const soundByArm = soundRec.order === 'AB' ? soundRatings : soundRatings.toReversed();
+  assert.deepEqual(soundRec.arms.map((a) => a.y), soundByArm, 'Sound only ratings per arm');
+  console.log('PASS 5. Sound only: ratings waited for clip end, condition matches, g identical, tracks and ratings on the right arms');
 
   // 6. 390 x 844 layout check
   await page.setViewportSize({ width: 390, height: 844 });
