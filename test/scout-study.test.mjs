@@ -103,7 +103,7 @@ test('the whole chain: candidates, picks, draft, simulated answers, error estima
  await study(['create','--design','picks'],w.options);
  const id=w.lines.find(l=>/^s[0-9a-f]{12}$/.test(l));
  assert.ok(w.lines.some(l=>l.startsWith('SIMULATED'))&&w.lines.some(l=>/after Study 1/.test(l)));
- assert.ok(w.lines.some(l=>/still promises 12 pictures with sound/.test(l))&&w.lines.at(-1).endsWith(' --questions inviting'));
+ assert.ok(w.lines.at(-1).endsWith(' --questions inviting'));
  // A scene that got another picture meanwhile.
  const manifest=join(w.library,'scenes','manifest.json'),before=readFileSync(manifest,'utf8'),scene=Object.keys(picks.sources)[0];
  write(manifest,{version:1,items:read(manifest).items.map(x=>x.id===scene?{...x,sha256:sha256('new')}:x)});
@@ -126,6 +126,8 @@ test('the whole chain: candidates, picks, draft, simulated answers, error estima
  await study(['import-predictions',join(w.data,'known.json'),'--study',id],w.options);
  await study(['freeze',id],w.options);
 
+ // What the pages say comes from here: neither the design nor that there were picks.
+ assert.deepEqual(await engine.about(id),{total:Object.keys(picks.sources).length,sound:false,questions:['inviting']});
  // Simulated people agree with viewer a, except that the targeted picks repel them.
  const people=new Map(shown.map(s=>[s.id,['agreement','disagreement'].includes(reasons.get(s.id))?1:Math.round(guess(s)[0].mean)]));
  const lists=draft.study.lists;

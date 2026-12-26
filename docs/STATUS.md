@@ -1,6 +1,6 @@
 # Status
 
-Updated 25 December 2026, about 16:00. Nothing has been pushed. No paid calls were made.
+Updated 25 December 2026, about 19:40. Nothing has been pushed. No paid calls were made.
 
 ## Merged into local `main`
 
@@ -18,6 +18,11 @@ Updated 25 December 2026, about 16:00. Nothing has been pushed. No paid calls we
 | T08 Participant pages | `cad93f3` |
 | Pair contract (needed by T11) | `b14dbce` |
 | T12 Scout | `db64d25` |
+| T14 Hosted study (local only, nothing online) | `2624648` |
+| Scout to study | `ee4aaff` |
+| T09 Region light | `b06f23d` |
+| T13 Results page | `cf73ee6` |
+| Silent study text | `10402cc` |
 
 Try the participant flow with `node e2e/demo-study.mjs`. It uses demo material and deletes the answers when stopped with Ctrl+C.
 
@@ -25,16 +30,14 @@ Try the participant flow with `node e2e/demo-study.mjs`. It uses demo material a
 
 | Task | Branch |
 |---|---|
-| T09 Region light | `task/region-light-00569e` |
-| Scout to study (candidate edits, study from picks) | `task/scout-to-study-e3f700` |
-| T13 Results page | `task/results-page-c977d2` |
-| T14 Hosted study | `task/hosted-study-99c719` |
+| T10 Director v2 | `task/director-v2-804db0` |
+| T11, first half: Pair study (page, storage, analysis) | in progress |
+| Miss per viewer (Results page always has a full example) | `task/miss-per-viewer-1b68cf` |
 
 ## Next
 
-1. T10 Director v2, when T09 has landed.
-2. T11 Pressure study, when T10 and T14 have landed. It should accept more than 8 scenes: with 18 pairs from 8 scenes the original keeps coming back. Kushagra chooses the number before Study 2 is frozen.
-3. T15 Report, when there is real study data.
+1. T11, second half: `tools/pressure.mjs`, when T10 and Pair study have landed.
+2. T15 Report, when there is real study data.
 
 ## Still open
 
@@ -53,5 +56,8 @@ Try the participant flow with `node e2e/demo-study.mjs`. It uses demo material a
 **Before the freeze**
 - Read the cut-offs in `lab/switchlab/exclusions.toml`. Decided on 25 December: the fastest allowed answer stays at 1.5 seconds for now. Set the final limit from the pilot's real answer times, before the freeze.
 - Decide whether the AI viewers also predict "bright". At 18 calls a day, Gemini needs at least 8 days for "inviting" alone and 16 for both.
+
+**Before Study 2 is frozen**
+- Choose the number of scenes. With 18 pairs from 8 scenes the original keeps coming back; 12 is recommended.
 
 **Later:** G3 (who takes part), G4 (push, hosting, public address), G5 (final go).

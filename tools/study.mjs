@@ -57,7 +57,6 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
    writeFileSync(file,JSON.stringify({stimuli:bundle.stimuli,media}));
    log(study);
    if(scout)log('A draft from the picks of the Scout, for a study after Study 1. Study 1 keeps its own design. The reason of each pick stays on the server.');
-   if(scout)log('Before anyone takes part: public/study/study.mjs still promises 12 pictures with sound and asks for headphones. This study is silent and shows '+bundle.study.lists[0].length+'. Change that text first.');
    log('node tools/score.mjs --set "'+file+'" --viewers <names>'+(scout?' --questions '+bundle.study.questions.join(','):''));
   }else if(command==='import-predictions'){
    log(await engine.importPredictions(JSON.parse(readFileSync(id,'utf8')),v.study));
