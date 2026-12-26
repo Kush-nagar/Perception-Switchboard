@@ -37,7 +37,9 @@ Try the participant flow with `node e2e/demo-study.mjs`, or `node e2e/demo-study
 
 T15 Report, README and demo. The final report needs real study data.
 
-No live viewer has passed the blindness suite yet, no scene is approved, and every human rating shown is simulated.
+Groq passed the blindness suite on 26 December and the rules baseline failed it, as it should: `results/blindness/`. Gemini's run is not finished (HTTP 503). No scene is approved, and every human rating shown is simulated.
+
+Decided on 26 December 2026: the code is under the MIT license, with the name Kushagra. Photos, music and game screenshots are not covered and keep their own licenses, see `LICENSE-MEDIA.md`.
 
 ## Still open
 

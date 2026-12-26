@@ -5,8 +5,8 @@
       "id": "store",
       "file": "store.png",
       "sha256": "e14cdb494941db55ff733f4a358db11b6644e9f6a08ac63aa081ef9dd94cc94a",
-      "source": "AI-generated for this project, bundled since build 0.1 (public/media/store.webp)",
-      "license": "Original work made for this project",
+      "source": "AI-generated for this project, tool not recorded. Bundled since build 0.1 (public/media/store.webp)",
+      "license": "Made for this project. Not covered by the MIT license of the code, see LICENSE-MEDIA.md",
       "approved_by": null,
       "masks": [
         {
@@ -30,8 +30,8 @@
       "id": "coast",
       "file": "coast.png",
       "sha256": "c9549a1b42cbc2e7d9233b0ad682cc196f6095a93965359041bbbb731daaf8e3",
-      "source": "AI-generated for this project, bundled since build 0.1 (public/media/coast.webp)",
-      "license": "Original work made for this project",
+      "source": "AI-generated for this project, tool not recorded. Bundled since build 0.1 (public/media/coast.webp)",
+      "license": "Made for this project. Not covered by the MIT license of the code, see LICENSE-MEDIA.md",
       "approved_by": null,
       "masks": [
         {

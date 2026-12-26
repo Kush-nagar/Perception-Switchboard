@@ -22,6 +22,12 @@ html:has(.story){scroll-padding:90px 0 20px}
 .part{margin-top:72px}
 .story .part>h2,.story .part>h3{font:normal clamp(25px,3vw,36px)/1.18 Georgia,serif;letter-spacing:-.02em;text-wrap:balance}
 .story .viewer>:first-child,.story details h3,.story details h4,.story .part>:is(h3,h4):not(:first-child){font:600 16px/1.4 "Segoe UI",Arial,sans-serif;letter-spacing:0;margin:22px 0 6px}
+/* real results, apart from the simulated charts */
+.story .real{border:1.5px solid #8fc79a;border-radius:12px;padding:0 clamp(14px,2.5vw,28px) 14px}
+.story .real .tag{margin:0 0 22px;display:inline-block;padding:8px 14px;background:#cfe8d3;color:#1f2a21;border-radius:0 0 8px 8px;font-size:14px}
+.story .real .tag b{color:inherit}
+/* The heading comes after the tag, but looks like that of every part. */
+.story .part.real>.tag+:is(h2,h3){font:normal clamp(25px,3vw,36px)/1.18 Georgia,serif;letter-spacing:-.02em;margin:0 0 14px}
 /* tables */
 .story table{white-space:normal;margin:8px 0;font-size:15px;font-variant-numeric:tabular-nums}
 .story .scroll{

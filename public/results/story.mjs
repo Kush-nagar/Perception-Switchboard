@@ -37,32 +37,41 @@ const more=(title,...inside)=>h('details',null,h('summary',null,title),...inside
 
 // ---- 1. the rectangle
 
-const rated=(card,picture)=>{const r=card[picture]?.ratings;return r?.length?average(r):null};
+const probeOf=(card,id)=>card.probes.find(p=>p.id===id);
+const rated=(card,id)=>{const r=probeOf(card,id)?.ratings;return r?.length?average(r):null};
+/** Lowest and highest rating of the repeats. */
+const spanOf=(card,id)=>{const r=probeOf(card,id)?.ratings;return r?.length?between([score(Math.min(...r)),score(Math.max(...r))]):'No usable score'};
+const marks={pass:'✓ Pass',fail:'✕ Fail',recorded:'Recorded, no pass mark',none:'Does not apply'};
 function opening(data,photo,level){
  const rules=data.viewers.find(v=>v.role==='rules').card,empty=rated(rules,'blank'),store=rated(rules,'photo');
  const picture=(src,alt,value,text)=>h('figure',null,h('img',{src,alt,width:640,height:360}),
   h('figcaption',null,h('span',{class:'big'},score(value),h('small',null,' / 10')),h('span',null,text)));
- const said=c=>{
-  const s=c.blank?.status;
-  return [s==='pass'?'✓ Yes':s==='fail'?'✕ No':'Not finished',h('small',null,{passed:'passed all checks',failed:'failed the checks',open:'checks not finished'}[c.status])];
- };
- const rows=data.viewers.map(({id,role,card,outdated})=>{
-  const who=[nameOf(id),h('small',null,role==='rules'?'average color, no AI':role==='held-out'?'AI, kept aside as a check':'AI',card?.simulated?', simulated answers':'')];
-  if(!card)return [who,h('td',{colspan:3,class:'none'},role==='held-out'?'Not shown here, so that the AI that edits the light can’t learn from it':outdated?'Not run yet with the current questions':'Not run yet')];
-  return [who,...['blank','photo'].map(p=>{const x=rated(card,p);return x===null?'No usable score':score(x)}),said(card)];
+ // The rules answer "a place" to every picture by design, so that word must not look like something they saw.
+ const said=(role,card,id)=>role==='rules'?'can’t tell':probeOf(card,id)?.status!=='pass'?'✕ not recognized':id==='photo'?'✓ said: a place':'✓ said: no place';
+ const rows=data.viewers.map(({id,role,card,running,outdated})=>{
+  const who=[nameOf(id),h('small',null,role==='rules'?'average color, no AI':role==='held-out'?'AI, kept aside as a check':'AI, run by '+upper(id.split(':')[0]))];
+  if(!card)return [who,h('td',{colspan:5,class:'none'},role==='held-out'?'Not shown here, so that the AI that edits the light can’t learn from it':outdated?'Not run yet with the current questions':running?'In progress. Scores appear when every check is finished':'Not run yet')];
+  return [who,[day(card.started),h('small',null,card.answers+' answers'+(outdated?', with earlier questions':'')+(running?'. A newer run is in progress':''))],...['blank','shuffled','photo'].map(p=>[spanOf(card,p),h('small',null,said(role,card,p))]),
+   card.status==='passed'?'✓ Passed':'✕ Failed'];
  });
+ const ran=data.viewers.filter(v=>v.card);
  return [
   h('div',{class:'hero'},
    h('h'+level,{class:'claim'},`My first automatic critic gave a blank beige rectangle ${score(empty)} out of 10 for how inviting it looks.`),
    h('p',{class:'lead'},`It gave this shop ${score(store)}. It only measured average color and never saw a place. So I built a test that shows whether an AI viewer looks at the scene at all, and a study that ${data.report.made_up.people?'will compare':'compares'} their predictions with the ratings of real people.`),
    h('div',{class:'pair'},
     picture(data.blank,'A plain beige rectangle with nothing in it',empty,'Blank rectangle'),
-    picture(photo,'A corner shop on a rainy evening, its windows lit',store,'Photo of a shop')),
-   h('p',{class:'note'},`Both scores are a real run of the rules baseline on ${day(rules.started)}, ${rules.blank.ratings.length} answers per picture.`)),
-  h('div',{class:'part'},
-   h('h'+(level+1),null,'Does the viewer notice that nothing is there?'),
-   h('p',null,'Each viewer rates the same two pictures. One that sees a place in the rectangle does not join the panel of AI viewers.'),
-   grid('Score of each viewer for the two pictures',['Viewer','Rectangle','Shop','Noticed it is blank'],rows))
+    picture(photo,'A corner shop on a rainy evening, its windows lit',store,'Picture of a shop')),
+   h('p',{class:'note'},`Both scores are a real run of the rules baseline on ${day(rules.started)}, ${probeOf(rules,'blank').ratings.length} answers per picture.`)),
+  h('div',{class:'part real'},
+   h('p',{class:'tag'},h('b',null,'Real results.'),' Every number in this box is from a real run, not simulated.'),
+   h('h'+(level+1),null,'Can the viewer tell a place from junk?'),
+   h('p',null,'Each viewer rates a blank rectangle, the shop with its pixels shuffled into noise, and the shop itself, three times each. It must say that the first two show no place.'),
+   grid('Blindness suite: ratings and result of each viewer',['Viewer','Run','Rectangle','Shuffled shop','Shop','All checks'],rows),
+   h('p',null,h('b',null,'Passing means that a viewer can tell a real place from junk. It does not mean that it predicts how people rate a place.'),' A viewer can say that a picture is junk and still give it a middling rating.'),
+   h('p',null,'The rules baseline has no way to say that no place is there. Its score for the rectangle is simply what its formula gives for that color.'),
+   more('Every check of each viewer',ran.map(({id,card})=>[h('h'+(level+2),null,nameOf(id)),
+    grid('Every check of '+nameOf(id),['Check','Result','Finding'],card.probes.map(p=>[p.title,marks[p.status]??p.status,p.finding]))])))
  ];
 }
 
@@ -196,7 +205,8 @@ function story(data,photo,level){
  return out;
 }
 /** Without a server, the sample inside the file. @returns {Promise<any>} */
-const fetchResults=async()=>location.protocol==='file:'?(await import('./sample.mjs')).default:api('results');
+// @ts-ignore blindnessRows is put in by bundle.mjs
+const fetchResults=async()=>location.protocol==='file:'?{...(await import('./sample.mjs')).default,viewers:globalThis.blindnessRows}:api('results');
 /**
  * Adds the story to root. Uses no <section> elements: the practice sessions below it are the sections of the Results tab.
  * @param {HTMLElement} root @param {{level?:number, photo?:string}} [options] level of the first heading, and where the shop photo is
