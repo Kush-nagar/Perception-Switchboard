@@ -145,6 +145,29 @@ test('a run stopped by the daily cap goes on in the same scorecard; a finished r
  assert.equal(openCard(load().groq,[open]).todo.length,4);
  for(const old of [{prompt_version:'v0'},{suite:0},{material:'other'}])assert.equal(openCard(load().groq,[{...open,...old}]).todo.length,9);
 });
+test('a 503 makes one viewer wait while the other goes on, and what is finished is on disk during the wait',async t=>{
+ const dir=folder(t),lines=[],{load,calls}=provider(looks()),reached=Promise.withResolvers(),wake=Promise.withResolvers();
+ let sent=0;
+ const flaky=(/** @type {any} */options)=>{
+  const real=load(),down=load({request:async()=>new Response('{}',{status:503}),sleep:()=>{reached.resolve(null);return wake.promise},...options});
+  // The third question of groq meets a 503 once.
+  return {...real,groq:{...real.groq,ask:c=>(++sent===3?down:load(options)).groq.ask(c)}};
+ };
+ const running=main(['--viewers','groq,openrouter','--out',dir],{load:o=>o?.request?load(o):flaky(o),log:x=>lines.push(x)});
+ await reached.promise;
+ const read=name=>readCards(dir).find(c=>c.viewer===id(name));
+ while(!read('openrouter')?.finished)await new Promise(done=>setImmediate(done));
+ // Ctrl+C now would lose nothing: the two answers are in the file.
+ assert.deepEqual([read('groq').status,read('groq').answers.length,read('openrouter').status],['open',2,'passed']);
+ assert.ok(lines.includes('groq: HTTP 503. Try 2 of 5 in 1 minute.'));
+ wake.reject(Error('interrupted'));
+ await assert.rejects(running,/interrupted/);
+ assert.equal(read('groq').answers.length,2);
+ lines.length=0;
+ assert.equal(await main(['--viewers','groq','--out',dir],{load,log:x=>lines.push(x)}),true);
+ assert.match(lines[0],/7 calls to send, going on after 2/);
+ assert.equal(calls.filter(n=>n==='groq').length,9);
+});
 test('the command writes scorecards, a dry run sends nothing',async t=>{
  const dir=folder(t),{load,calls}=provider(looks()),lines=[],log=x=>lines.push(x);
  assert.equal(await main(['--viewers','groq','--out',dir,'--dry-run'],{load,log}),true);

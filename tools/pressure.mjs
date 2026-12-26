@@ -84,7 +84,7 @@ function chosenScenes(library,wanted){
  * @param {{data?:string, library?:string|URL, load?:()=>Record<string,any>, cards?:()=>any[], log?:(text:string)=>void}} [options]
  * @returns {Promise<boolean>} true when all edits and scores are made
  */
-export async function main(argv,{data=fileURLToPath(new URL('../data/',import.meta.url)),library=home,load=loadViewers,cards,log=console.log}={}){
+export async function main(argv,{data=fileURLToPath(new URL('../data/',import.meta.url)),library=home,load=()=>loadViewers({patient:console.log}),cards,log=console.log}={}){
  const {values:o}=parseArgs({args:argv,options:{design:{type:'string',default:'A'},viewer:{type:'string',default:'groq'},scenes:{type:'string'},
   repeats:{type:'string',default:'1'},out:{type:'string',default:join(data,'pressure')},live:{type:'boolean'},'retry-failed':{type:'boolean'}}});
  if(!Object.hasOwn(designs,o.design))throw Error('Unknown design '+o.design+'. Known: '+Object.keys(designs).join(', '));
