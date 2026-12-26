@@ -142,6 +142,7 @@ const config={
 const passed=(name,more={})=>({suite:suiteVersion,viewer:config[name].adapter+':'+config[name].model,prompt_version:promptVersion,hears:config[name].audio,started:'2026-01-01',status:'passed',noise_sd:.1,probes:[],...more});
 function panelOf(reply=(/** @type {any} */_)=>/** @type {any} */({}),cards=[passed('gemini'),passed('groq'),passed('openrouter')]){
  const sent=[];
+ let clock=Date.UTC(2026,0,1); // its own, so that nothing really waits
  const request=async(url,init)=>{
   const name=url.includes('googleapis')?'gemini':url.includes('groq')?'groq':'openrouter';
   sent.push({name,body:init.body});
@@ -151,7 +152,7 @@ function panelOf(reply=(/** @type {any} */_)=>/** @type {any} */({}),cards=[pass
   const text=own.text??JSON.stringify({dist,place_visible:true,reason:'Made-up answer: the street is dark.'});
   return Response.json(name==='gemini'?{candidates:[{content:{parts:[{text}]}}],modelVersion:config.gemini.model}:{model:config[name].model,choices:[{message:{content:text}}]});
  };
- const viewers=loadViewers({config,env:{PS_GEMINI_API_KEY:'a',PS_GROQ_API_KEY:'b',PS_OPENROUTER_API_KEY:'c'},request:/** @type {any} */(request),store:openStore(':memory:'),sleep:async()=>{}});
+ const viewers=loadViewers({config,env:{PS_GEMINI_API_KEY:'a',PS_GROQ_API_KEY:'b',PS_OPENROUTER_API_KEY:'c'},request:/** @type {any} */(request),store:openStore(':memory:'),now:()=>clock,sleep:async ms=>{clock+=ms}});
  return {panel:createPanel(viewers,{cards:()=>cards}),sent};
 }
 test('Node: panel and single viewer as engines, with the edit as a valid Stimulus',async()=>{

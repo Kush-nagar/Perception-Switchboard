@@ -95,7 +95,7 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
   const began=now(),key=r=>JSON.stringify(r),used=new Set([key(plain)]),random=dice(seed);
   let base=null,last=null,step=24;
 
-  /** @returns {{recipe:any, because:string, move?:any}} */
+  /** @returns {{recipe:any, because:string, move?:any, retreat?:boolean}} */
   function propose(){
     if(!run.trace.length)return {recipe:look,because:'The first proposal is a hand-written starting look. No edit has been judged yet.'};
     if(!feedback){
@@ -106,9 +106,9 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
     const {move}=last,lead=[];
     if(last.veto){
       const recipe=between(base.recipe,last.recipe);
-      if(!last.retreat&&!used.has(key(recipe)))return {recipe,move,because:'The last proposal was refused, so this one goes only half as far.'};
+      if(!last.retreat&&!used.has(key(recipe)))return {recipe,move,retreat:true,because:'The last proposal was refused, so this one goes only half as far.'};
       if(move)move.open=false;
-      lead.push('Half of it was refused too, so that change is dropped.');
+      lead.push(last.retreat?'Half of it was refused too, so that change is dropped.':'The last proposal was refused and is dropped.');
     }else if(last!==base){
       if(move)move.open=false;
       lead.push(`${last.score===base.score?'The last change moved nothing':'The last change went the wrong way'}, so it is undone.`);
@@ -167,7 +167,7 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
     if(r)base=run.source={recipe:plain,...r,ms:Math.round(now()-at)};
   }
   while(run.status==='running'&&run.trace.length<budget&&!stopped()){
-    const at=now(),{recipe,because,move=null}=propose();
+    const at=now(),{recipe,because,move=null,retreat=false}=propose();
     used.add(key(recipe));
     await progress({run,pending:recipe});
     if(stopped())break;
@@ -182,7 +182,7 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
       veto:veto.length?veto:null,score:r?.score??null,change:r?round(r.score-run.source.score):null,gain:r?round((r.score-base.score)*sense):null,
       viewers:r?.viewers??[],calls:r?.calls??0,ms:Math.round(now()-at)};
     run.trace.push(pass);
-    last={...pass,move,retreat:!!last?.veto&&!last.retreat&&feedback};
+    last={...pass,move,retreat};
     if(!pass.veto&&pass.gain>0){base=last;run.best=pass}
     await progress({run,pending:null});
   }
