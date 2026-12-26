@@ -41,7 +41,7 @@ async function normalBrowser(page){
 
 /** @param {{page:import('playwright-core').Page, origin:string}} env */
 export default async function participant({page:studio,origin}){
- const demo=await demoStudy({sounds:[300,350,400,450,500,550].map(tone)}),closing=await demoStudy({sounds:[310,360,410,460,510,560].map(tone)});
+ const demo=await demoStudy({sounds:[300,350,400,450,500,550].map(tone)}),closing=await demoStudy({sounds:[310,360,410,460,510,560].map(tone)}),quiet=await demoStudy({silent:true});
  const browser=await normalBrowser(studio);
  /** A new person: own storage, own log of everything sent and received. */
  async function person(study,options={}){
@@ -153,6 +153,11 @@ export default async function participant({page:studio,origin}){
 
  async function complete(){
   const p=await person(demo);
+  await p.open();
+  // The text of Study 1, word for word.
+  const welcome=await p.page.locator('main').innerText();
+  assert.ok(welcome.includes('You will see 12 pictures of places and hear a sound with each. Then you say how the place feels and looks to you. It takes about six minutes. You need headphones.'),welcome);
+  assert.ok(welcome.includes('how long each answer took, whether the sound played, and when you were last active.'),welcome);
   await p.prepare();
   await p.scene(1);
   assert.equal(p.posts('answer').length,0,'The practice scene is not sent');
@@ -351,6 +356,77 @@ export default async function participant({page:studio,origin}){
   console.log('PASS 13. Participant: leaving while an answer is being sent stays left, and the answer is kept');
  }
 
+ async function withoutSound(){
+  const total=10,p=await person(quiet),main=p.page.locator('main'),texts=[];
+  const read=async()=>texts.push(await main.innerText());
+  // Neither a sound output nor a sound file is ever asked for.
+  await p.page.addInitScript(()=>{
+   const Real=AudioContext;
+   /** @type {any} */(window).outputs=0;
+   window.AudioContext=class extends Real{constructor(){super();/** @type {any} */(window).outputs++}};
+  });
+  const outputs=()=>p.page.evaluate(()=>(/** @type {any} */(window)).outputs);
+  await p.open();
+  await read();
+  assert.match(texts[0],/You will see 10 pictures of places\. For each one you say how the place feels to you\. It takes about four minutes\.\n/);
+  await p.page.locator('#adult').check({force:true});
+  await p.page.locator('#agree').check({force:true});
+  await p.page.locator('#begin').click();
+  // No sound check in between.
+  await p.page.locator('main:not([data-view="welcome"])').waitFor();
+  const rate=async value=>{
+   // Far below the 15 seconds that a missing sound would take.
+   await p.page.locator('fieldset:not(:disabled)').waitFor({timeout:3000});
+   await read();
+   assert.equal(await p.page.locator('fieldset').count(),1,'Only the question of this study');
+   await p.page.waitForTimeout(300);
+   await p.pick('inviting',value);
+   await p.next.click();
+  };
+  assert.equal(await p.current(),'practice');
+  // Also after a refresh, when the page knows the study only from this browser.
+  await p.context.route('**/api/study/next',route=>route.abort());
+  await p.page.reload();
+  await p.view('resume');
+  await p.context.unroute('**/api/study/next');
+  await p.page.locator('#continue').click();
+  await p.view('practice');
+  await rate(5);
+  await p.view('start');
+  await read();
+  assert.match(texts.at(-1),/Now come 10 scenes\./);
+  await p.page.locator('#go').click();
+  let checks=0;
+  for(let n=1;n<=total;){
+   await p.page.locator('main[data-view="check"]').or(p.page.locator('h1',{hasText:`Scene ${n} of ${total}`})).waitFor();
+   if(await p.current()==='check'){
+    checks++;
+    await read();
+    await p.check(2);
+    await p.view('scene');
+    continue;
+   }
+   await rate(n);
+   n++;
+  }
+  assert.equal(checks,1);
+  await p.view('recognize');
+  await read();
+  await p.recognize(total);
+  await p.view('thanks');
+  await read();
+  for(const text of texts)assert.doesNotMatch(text,/sound|headphone|listen|hear|volume|silent/i);
+  assert.equal(await outputs(),0);
+  assert.ok(!p.sent.some(r=>r.url.endsWith('/audio')));
+  const {rows,check,person:record}=await rowsOf(quiet,p.posts('answer')[0].code);
+  assert.equal(record.status,'complete');
+  assert.equal(check.outcome,'passed');
+  assert.deepEqual(rows.map(r=>r.answers),Array.from({length:total},(_,i)=>({inviting:i+1})));
+  for(const r of rows)assert.ok(r.audio_ok&&r.ms>=300&&r.ms<15000&&r.recognized,`${r.ms} ms counts from the picture`);
+  await p.clean();
+  console.log('PASS 14. Participant: complete run of a silent study with 10 scenes: no word about sound, no sound check, ratings open with the picture');
+ }
+
  async function closes(){
   const p=await person(closing),late=await person(closing);
   await p.prepare();
@@ -381,13 +457,42 @@ export default async function participant({page:studio,origin}){
   await page.goto(origin+'/study/');
   assert.equal(await page.locator('h1').innerText(),'This study is not open yet.');
   await context.close();
+  // Before the page knows the study it promises nothing.
+  const p=await person(demo);
+  await p.context.route('**/api/study/about',route=>route.abort());
+  await p.page.goto(demo.link);
+  await p.view('retry');
+  await p.context.unroute('**/api/study/about');
+  await p.page.locator('#retry').click();
+  await p.view('welcome');
+  await p.clean();
+  // A link that does not work any more still lets people delete their answers.
+  const {code}=await demo.engine.claim(demo.id),gone=await person(demo);
+  await gone.page.goto(demo.origin+'/study/#unknown');
+  await gone.view('over');
+  await gone.page.locator('summary').click();
+  await gone.page.locator('#oldcode').fill(code);
+  await gone.page.locator('#delete-old').click();
+  await gone.page.locator('#olddone',{hasText:'Your answers are deleted.'}).waitFor();
+  assert.equal((await rowsOf(demo,code)).person,undefined);
+  // Someone whose place was deleted elsewhere, while the next request fails too.
+  await gone.context.route('**/api/study/about',route=>route.abort());
+  await gone.page.evaluate(([key,code])=>localStorage.setItem(key,JSON.stringify({code,ready:true,finished:false})),['study:'+demo.id,code]);
+  await gone.page.goto('about:blank');
+  await gone.page.goto(demo.link);
+  await gone.view('retry');
+  await gone.context.unroute('**/api/study/about');
+  await gone.page.locator('#retry').click();
+  await gone.view('welcome');
+  await gone.clean();
+  console.log('PASS 15. Participant: a failed first request can be tried again, and a dead link still deletes answers');
  }
  try{
-  const runs=await Promise.allSettled([complete(),failures(),keyboard(),leaves(),closes(),noLink()]);
+  const runs=await Promise.allSettled([complete(),failures(),keyboard(),leaves(),closes(),withoutSound(),noLink()]);
   const failed=runs.flatMap(r=>r.status==='rejected'?[r.reason]:[]);
   if(failed.length)throw failed.length===1?failed[0]:new AggregateError(failed,failed.map(e=>e.stack).join('\n'));
  }finally{
   await browser.close();
-  await Promise.all([demo.close(),closing.close()]);
+  await Promise.all([demo.close(),closing.close(),quiet.close()]);
  }
 }

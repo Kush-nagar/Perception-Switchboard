@@ -6,9 +6,15 @@ const main=document.getElementById('study'),study=location.hash.slice(1),key='st
 const $=selector=>main.querySelector(selector);
 // `turn` changes with every view, so that a late reply never replaces what the person sees by then.
 let turn=0,halt=()=>{},total=12;
-/** @type {{code:string,ready:boolean,finished:boolean}|null} */
+/** @typedef {{total:number,sound:boolean,questions:string[]}} About what the server says about the study */
+/** @type {About|null} */
+let about=null;
+/** @type {({code:string,ready:boolean,finished:boolean}&About)|null} */
 let person=null;
+/** A study without any sound: no sound check, no waiting, and the sound output stays untouched. */
+const silent=()=>(person??about)?.sound===false;
 try{person=JSON.parse(localStorage.getItem(key))}catch{}
+total=person?.total??total;
 function remember(changes){
  person={...person,...changes};
  try{localStorage.setItem(key,JSON.stringify(person))}catch{}
@@ -48,8 +54,17 @@ function view(name,html,{leave=true}={}){
  main.innerHTML=html+'<p class="error" role="alert"></p>'+(leave?'<footer><button type="button" class="link" id="leave">Stop for now</button></footer>':'');
  for(const element of main.querySelectorAll('.code'))element.textContent=person?.code??'';
  if($('#leave'))$('#leave').onclick=left;
- if($('#continue'))$('#continue').onclick=event=>person.ready?sending(event.currentTarget,()=>proceed()):soundCheck();
- if($('#another'))$('#another').onclick=()=>{forget();welcome()};
+ if($('#continue'))$('#continue').onclick=event=>sending(event.currentTarget,()=>person.ready?proceed():prepare());
+ if($('#another'))$('#another').onclick=event=>sending(event.currentTarget,welcome);
+ if($('#old'))$('#old').onsubmit=event=>{
+  event.preventDefault();
+  $('#olddone').textContent='';
+  sending($('#delete-old'),async()=>{
+   const reply=await post('withdraw',{code:$('#oldcode').value.trim()});
+   if(lost(reply))return false;
+   $('#olddone').textContent=reply.status===200?'Your answers are deleted.':'We do not know this code. Please check it.';
+  });
+ };
  const remove=$('#delete');
  // Asks once more inside the page. The second click of a double click does not count.
  if(remove)remove.onclick=event=>{
@@ -77,13 +92,21 @@ const choices=(name,list)=>list.map(([value,text])=>`<label><input type="radio" 
 const numbers=name=>'<div class="scale">'+Array.from({length:10},(_,i)=>
  `<label><input type="radio" name="${name}" value="${i+1}" required><span>${i+1}</span></label>`).join('')+'</div>';
 
+const old=`<details><summary>Already took part? Delete your answers</summary>
+<form id="old"><label for="oldcode">Your code</label>
+<div class="row"><input id="oldcode" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button id="delete-old">Delete my answers</button></div>
+<p id="olddone" role="status"></p></form></details>`;
+const words=['zero','one','two','three','four','five','six','seven','eight','nine','ten'];
+/** An estimate, not measured: one minute, and for each scene 25 seconds with its sound, or 10 without and 5 for each question. */
+const minutes=({total,sound,questions})=>Math.ceil(1+total*(sound?25:10+5*questions.length)/60);
+const verbs=({questions})=>[['inviting','feels'],['bright','looks']].filter(([q])=>questions.includes(q)).map(([,verb])=>verb).join(' and ');
 // DRAFT consent text. Not approved yet.
-const consent=`<h1>Rate some places</h1>
-<p>You will see 12 pictures of places and hear a sound with each. Then you say how the place feels and looks to you. It takes about six minutes. You need headphones.</p>
+const consent=study=>`<h1>Rate some places</h1>
+<p>You will see ${study.total} pictures of places${study.sound?' and hear a sound with each':''}. ${study.sound?'Then':'For each one'} you say how the place ${verbs(study)} to you. It takes about ${words[minutes(study)]??minutes(study)} minutes.${study.sound?' You need headphones.':''}</p>
 <h2>Before you agree</h2>
 <ul>
 <li>Taking part is your choice. You can stop at any time.</li>
-<li>We save a random code, your ratings, your answers to one short check and to a few last questions, how long each answer took, whether the sound played, and when you were last active.</li>
+<li>We save a random code, your ratings, your answers to one short check and to a few last questions, how long each answer took,${study.sound?' whether the sound played,':''} and when you were last active.</li>
 <li>We do not ask for your name or your email address.</li>
 <li>Some details are explained only after the study, because knowing them now could change your answers.</li>
 <li>If you stop early, the answers you gave stay saved. Press "Stop for now" to see your code. With the code you can delete them.</li>
@@ -96,12 +119,20 @@ const consent=`<h1>Rate some places</h1>
 <label class="check"><input type="checkbox" id="agree" required> I have read this and I agree to take part.</label>
 <button class="primary" id="begin">Begin</button>
 </form>
-<details><summary>Already took part? Delete your answers</summary>
-<form id="old"><label for="oldcode">Your code</label>
-<div class="row"><input id="oldcode" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button id="delete-old">Delete my answers</button></div>
-<p id="olddone" role="status"></p></form></details>`;
-function welcome(){
- view('welcome',consent,{leave:false});
+${old}`;
+/** Forgets who was here and shows the first page. Answers false if the connection failed. */
+async function welcome(){
+ const mine=turn;
+ if(!about){
+  const reply=await post('about',{study});
+  if(mine!==turn)return;
+  if(lost(reply))return false;
+  forget();
+  if(reply.status!==200)return over('unknown');
+  about=reply.data;
+ }
+ forget();
+ view('welcome',consent(about),{leave:false});
  $('#join').onsubmit=event=>{
   event.preventDefault();
   sending($('#begin'),async()=>{
@@ -109,20 +140,13 @@ function welcome(){
    if(lost(reply))return false;
    if(reply.status!==200)return over(reply.status===404?'unknown':reply.data.error==='Study full'?'full':'closed');
    total=reply.data.total;
-   remember({code:reply.data.code,ready:false,finished:false});
-   soundCheck();
-  });
- };
- $('#old').onsubmit=event=>{
-  event.preventDefault();
-  $('#olddone').textContent='';
-  sending($('#delete-old'),async()=>{
-   const reply=await post('withdraw',{code:$('#oldcode').value.trim()});
-   if(lost(reply))return false;
-   $('#olddone').textContent=reply.status===200?'Your answers are deleted.':'We do not know this code. Please check it.';
+   remember({...reply.data,ready:false,finished:false});
+   return prepare();
   });
  };
 }
+/** What comes before the first scene. */
+const prepare=()=>silent()?practice():soundCheck();
 
 function soundCheck(){
  let side=Math.random()<.5?0:1,wrong=0;
@@ -159,7 +183,7 @@ function soundCheck(){
 const questions={inviting:['How inviting does this place feel?','not at all inviting','extremely inviting'],
  bright:['How bright does this place look?','very dark','very bright']};
 /**
- * A picture, its sound once, then the questions.
+ * A picture, its sound once, then the questions. In a silent study the questions are open at once. The time counts from the picture.
  * @param {string} name @param {string} top
  * @param {{image:HTMLImageElement,buffer:AudioBuffer|false|null,order:string[]}} scene buffer: null for no sound, false for a sound that cannot play
  * @param {(body:{answers:any,audio_ok:boolean,ms:number})=>any} done
@@ -197,6 +221,7 @@ function trial(name,top,{image,buffer,order},done){
   halt=playing.stop;
  }else{
   t0=performance.now();
+  if(silent())return open('Look at the place. Then answer.');
   if(buffer===false)return failed();
   state.textContent='Look at the place. The questions open soon.';
   const timer=setTimeout(()=>open(),15010);
@@ -205,16 +230,16 @@ function trial(name,top,{image,buffer,order},done){
 }
 
 async function practice(){
- const mine=turn,image=await picture('practice.webp').catch(()=>null),running=await wake();
+ const mine=turn,image=await picture('practice.webp').catch(()=>null),running=!silent()&&await wake();
  if(mine!==turn)return;
  if(!image)return retry(practice);
  trial('practice','<h1>Practice</h1><p>This is practice. Nothing here is saved.</p>',
-  {image,buffer:running&&practiceSound(),order:['inviting','bright']},start);
+  {image,buffer:running&&practiceSound(),order:person.questions??['inviting','bright']},start);
 }
 
 function start(){
  view('start',`<h1>Ready?</h1><p>Now come ${total} scenes.</p>
-<ul><li>Each sound plays once.</li><li>There are no right or wrong answers.</li><li>There is one short check on the way.</li></ul>
+<ul>${silent()?'':'<li>Each sound plays once.</li>'}<li>There are no right or wrong answers.</li><li>There is one short check on the way.</li></ul>
 <button class="primary" id="go">Start</button>`);
  $('#go').onclick=event=>{
   remember({ready:true});
@@ -231,10 +256,8 @@ async function proceed(mine=turn){
 function follow(reply){
  if(lost(reply))return false;
  if(reply.status===200)return show(reply.data);
- if(reply.status===404){
-  forget();
-  welcome();
- }else if(reply.status===410)over('expired');
+ if(reply.status===404)return welcome();
+ if(reply.status===410)over('expired');
  else if(person.finished)thanks();
  else over('closed');
 }
@@ -258,7 +281,7 @@ function preload(next){
 async function scene({done,trial:{id,image:url,audio,questions:order},upcoming}){
  const mine=turn,[image,loaded]=await Promise.all([picture(url).catch(()=>null),
   audio?sound(audio).catch(()=>/** @type {false} */(false)):null]);
- const running=await wake();
+ const running=!silent()&&await wake();
  if(mine!==turn)return;
  if(!image)return retry();
  trial('scene',`<h1>Scene ${done+1} of ${total}</h1>`,{image,buffer:loaded&&!running?false:loaded,order},async body=>{
@@ -368,20 +391,26 @@ const endings={closed:['This study is closed','It does not take answers any more
  deleted:['Your answers are deleted','Nothing you answered is kept. You can close this page.']};
 function over(ending){
  const [title,text]=endings[ending];
- view('over',`<h1>${title}</h1><p>${text}</p>${person?'<p>Your code: <strong class="code"></strong></p><button type="button" id="delete">Delete my answers</button>':''}${another}`,{leave:false});
+ view('over',`<h1>${title}</h1><p>${text}</p>${person?'<p>Your code: <strong class="code"></strong></p><button type="button" id="delete">Delete my answers</button>':''}${ending==='unknown'&&!person?old:''}${another}`,{leave:false});
 }
 
 async function open(){
  if(!study)return view('over','<h1>This study is not open yet.</h1><p>Please use the link you were given.</p>',{leave:false});
- if(!person?.code)return welcome();
+ /** @param {any} shown */
+ const first=async shown=>{
+  if(await shown!==false)return;
+  view('retry','<h1>The page did not load</h1><p>Please check your connection.</p><button class="primary" id="retry">Try again</button>',{leave:false});
+  $('#retry').onclick=event=>sending(event.currentTarget,welcome);
+ };
+ if(!person?.code)return first(welcome());
  const reply=await post('next',{code:person.code});
  if(lost(reply))return resume();
  // A finished person goes straight on. Everyone else clicks first, so that sound may play.
- if(reply.status!==200||reply.data.done===reply.data.total)return follow(reply);
+ if(reply.status!==200||reply.data.done===reply.data.total)return first(follow(reply));
  total=reply.data.total;
  resume(reply.data.done);
 }
 addEventListener('hashchange',()=>location.reload());
 // Sound may only start after a click. Waking the output inside the click itself works in every browser.
-main.addEventListener('click',event=>{if(event.target.closest('button'))wake()});
+main.addEventListener('click',event=>{if(event.target.closest('button')&&!silent())wake()});
 open();

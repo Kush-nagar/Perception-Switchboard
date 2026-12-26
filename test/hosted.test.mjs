@@ -9,6 +9,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {pathToFileURL} from 'node:url';
 import {sha256} from '../contracts/index.mjs';
+import {withoutSound} from '../e2e/demo-study.mjs';
 import {pack} from '../deploy/build.mjs';
 import {main} from '../deploy/study.mjs';
 import {buildLightSound} from '../server/study/design.mjs';
@@ -86,7 +87,7 @@ test('keys: the site refuses a secret key and an open connection',()=>{
 });
 
 /** A frozen study on this computer, made of simulated material, and the operator tool pointed at the test database. */
-async function frozen(places){
+async function frozen(places,change=x=>x){
  const data=mkdtempSync(join(dir,'data-')),library=join(data,'library');
  for(const kind of ['scenes','tracks']){
   const items=[];
@@ -99,7 +100,7 @@ async function frozen(places){
   }
   writeFileSync(join(library,kind,'manifest.json'),JSON.stringify({version:1,items}));
  }
- const bundle=buildLightSound({library,places,seed:48729365}),id=bundle.study.id,db=new DatabaseSync(join(data,'sessions.db'));
+ const bundle=change(buildLightSound({library,places,seed:48729365})),id=bundle.study.id,db=new DatabaseSync(join(data,'sessions.db'));
  const engine=createStudyEngine(createSqliteStore(db),{library});
  await engine.create(bundle);
  await engine.importPredictions(bundle.stimuli.map(s=>({stimulus:s.id,viewer:'fake:made-up',question:'inviting',repeat:0,
@@ -152,17 +153,18 @@ test('the packed site has the participant pages and routes, and nothing of the o
   const status=await new Promise((done,fail)=>http.request(origin,{path,method,headers:{'Content-Type':'application/json'}},r=>{r.resume();done(r.statusCode)}).on('error',fail).end(/^P/.test(method)?'{}':undefined));
   assert.equal(status,404,method+' '+path);
  }
- for(const action of ['claim','next','answer','attention','recognize','withdraw'])assert.equal((await fetch(origin+'/api/study/'+action)).status,404);
+ for(const action of ['about','claim','next','answer','attention','recognize','withdraw'])assert.equal((await fetch(origin+'/api/study/'+action)).status,404);
  const page=await fetch(origin+'/study/?from=chat');
  assert.equal(page.status,200);
  assert.match(page.headers.get('content-security-policy'),/default-src 'self'/);
  assert.match(await page.text(),/id="study"/);
  // The invite: off, on, and never the study's own id.
- assert.equal((await post(origin,'claim',{study:token})).status,404);
+ for(const action of ['about','claim'])assert.equal((await post(origin,action,{study:token})).status,404);
  assert.match(await tool('invite',id,'on','--site','https://study.example'),/ON.*https:\/\/study\.example\/study\/#i/);
  assert.equal((await post(origin,'claim',{study:id})).status,409);
  assert.equal((await post(origin,'claim',{study:token},{Origin:'https://evil.example'})).status,403);
  const wire=[],ask=async(action,body)=>{const r=await post(origin,action,body);wire.push(JSON.stringify(r));assert.equal(r.status,200,JSON.stringify(r));return r.data};
+ assert.deepEqual(await ask('about',{study:token}),{total:12,sound:true,questions:['inviting','bright']});
  const {code}=await ask('claim',{study:token}),next=await ask('next',{code});
  for(const url of [next.trial.image,next.trial.audio]){
   const res=await fetch(origin+url);
@@ -194,6 +196,17 @@ test('the packed site has the participant pages and routes, and nothing of the o
  const busy=await post(origin,'claim',{study:fresh});
  assert.equal(busy.status,503);
  assert.match(busy.data.error,/Try again later/);
+});
+
+test('a silent study says so on the host too',async t=>{
+ const {id,tool}=await frozen(1,withoutSound),{origin}=await site(t),token=tokenOf(await tool('publish',id)),facts={total:10,sound:false,questions:['inviting']};
+ await tool('invite',id,'on');
+ assert.deepEqual((await post(origin,'about',{study:token})).data,facts);
+ const {code,...rest}=(await post(origin,'claim',{study:token})).data;
+ assert.deepEqual(rest,facts);
+ const {data}=await post(origin,'next',{code});
+ assert.equal(data.trial.audio,null);
+ assert.equal(data.upcoming.audio,null);
 });
 
 test('someone with the public key can only add valid answers to a place they hold',async()=>{
