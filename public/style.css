@@ -11,9 +11,9 @@ main{max-width:1540px;margin:auto;padding:30px 4.5% 70px}
 h1,h2,h3,p{margin:0}h1{font:normal clamp(36px,4.1vw,60px)/1.14 Georgia,serif;letter-spacing:-.045em;margin-top:5px}
 h2{font-size:22px;font-weight:550;letter-spacing:-.6px}h3{font-size:16px;font-weight:550}
 .top,.spread,.toolbar{justify-content:space-between}.top{margin-bottom:23px;flex-wrap:wrap}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) clamp(316px,27vw,395px);gap:2vw;align-items:start}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) clamp(316px,27vw,395px);gap:0 2vw;align-items:start;grid-template-rows:auto 1fr}.grid aside{grid-area:1/2/span 2}
 button,select,input{font:inherit}button,select{background:#222323;border:var(--line);color:var(--ink);border-radius:8px;padding:9px 15px;cursor:pointer;font-size:14px}
-button:hover:not(:disabled),select:hover{background:#303131;border-color:#767671}button:disabled,select:disabled{opacity:.45;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:hover:not(:disabled),select:hover{background:#303131;border-color:#767671}button:disabled,select:disabled{opacity:.45;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .screen{position:relative;border-radius:12px;overflow:hidden;background:black}
 canvas{display:block;width:100%;height:auto}#tag{position:absolute;top:16px;left:16px;background:#121414cf;border-radius:5px;padding:5px 10px;color:white}
 #wipe{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}#divider{pointer-events:none;position:absolute;top:0;bottom:0;border-left:2px solid white;left:50%}#divider:before{content:"‹  ›";position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#141515;width:36px;line-height:36px;text-align:center;border-radius:50%;font-size:18px}
@@ -38,6 +38,19 @@ dialog{width:min(540px,94vw);max-height:95vh;padding:30px}dialog::backdrop{backg
 #scale{gap:5px;margin:12px 0 4px}#scale button{flex:1;padding:10px 0}#warning{color:#ffc6ae}
 #toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;z-index:4;background:#f8dec9;color:#28241d;padding:12px 20px;border-radius:10px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;margin:13px 0}th,td{text-align:left;padding:10px 16px 10px 0;border-bottom:var(--line)}th{color:var(--dim);text-transform:uppercase}b{color:var(--ink)}details{padding:10px 0;border-bottom:var(--line)}summary{cursor:pointer}
-@media(max-width:960px){.grid{grid-template-columns:1fr}.status{display:none}aside{margin-top:10px}.strip button{max-width:200px}header{justify-content:space-between;gap:5px}.toolbar button{padding:8px}.top{gap:16px}}
-@media(max-width:630px){header{flex-wrap:wrap;height:auto;padding-top:14px}nav{height:48px}main{padding-top:20px}.strip{gap:6px}.strip button{flex:1;min-width:28%}.trace,.box,aside,dialog{padding:16px}button{font-size:13px}.toolbar .row span{display:none}h2{font-size:19px}#tag{top:8px;left:8px;font-size:10px}}
-#brief{background:#151616;color:white;border:var(--line);padding:10px;border-radius:6px;width:100%;font-size:13px}
+nav small{font-size:12px;margin-left:4px}
+.check{display:flex;align-items:center;gap:9px;min-height:32px;margin-bottom:0;cursor:pointer}.check input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+#engineNote,#callsNote{margin:8px 0 0}#refused{padding:6px 0 0;border:none}#refused ul{padding-left:18px;margin:6px 0;overflow-wrap:anywhere}
+fieldset{border:none;border-top:var(--line);margin:14px 0 0;padding:6px 0 0;min-width:0}legend{font-size:13px;font-weight:600;padding:0 8px 0 0}
+fieldset>div{display:grid;grid-template-columns:1fr 1fr;gap:12px}fieldset label{margin:2px 0 0;min-width:0}fieldset output{float:right}
+/* results.css sizes its own .spread rows; these are not the Studio's. */
+#lab .spread,dialog .spread{max-width:none;margin-top:0}
+/* The story of a run. Text of a viewer can be one long word. */
+.stories{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;margin-top:6px}.stories.duel{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.side{overflow-wrap:anywhere}.side p{margin:7px 0}.side ul{margin:4px 0;padding-left:20px}.side li,.said,.score,.side b{color:var(--ink);font-size:14px}
+.side .verdict{font-size:18px;color:var(--ink)}.problem,.refused,.note{border-left:3px solid var(--accent);padding-left:12px}.side .problem{color:var(--ink)}
+.pass{padding:8px 0}.pass[open]{padding-bottom:12px}.pass summary{color:var(--ink);padding:2px 0}.pass.best summary{font-weight:600;color:var(--accent)}
+.side canvas{display:inline-block;width:112px;vertical-align:middle;margin:0 10px;border-radius:4px}
+.pass summary>span{display:inline-block;vertical-align:middle;max-width:calc(100% - 160px)}.pass small{display:block;color:var(--dim);font-size:12px;font-weight:400}.source{padding:12px 0}.source canvas{margin-left:0}
+@media(max-width:960px){.grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}.grid aside{grid-area:auto}.status{display:none}aside{margin-top:10px}.strip button{max-width:200px}header{justify-content:space-between;gap:5px}.toolbar button{padding:8px}.top{gap:16px}}
+@media(max-width:630px){header{flex-wrap:wrap;height:auto;padding-top:14px}nav{height:48px}main{padding-top:20px}.strip{gap:6px}.strip button{flex:1;min-width:28%}.trace,.box,aside,dialog{padding:16px}button{font-size:13px}input[type=range]{height:30px}.side canvas{width:84px;margin:0 8px}.source canvas{margin-left:0}.toolbar .row span{display:none}h2{font-size:19px}#tag{top:8px;left:8px;font-size:10px}}

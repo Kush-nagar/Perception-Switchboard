@@ -3,7 +3,7 @@ import {$,all,el,fingerprint,saveFile,saveJSON,tell} from '../dom.mjs';
 import {axes} from '../core/recipe.mjs';
 import {audio,condition,cues,sceneList,state,tracks} from './state.mjs';
 import {board,display,show} from './stage.mjs';
-import {clearRun,reset,sync} from './controls.mjs';
+import {clearRun,edit,reset,sync} from './controls.mjs';
 import {loadScene} from './scenes.mjs';
 import {execute} from './director.mjs';
 import {ended,initBlindTest,playTrack} from './blind.mjs';
@@ -12,7 +12,7 @@ export function initStudio(){
   const l=el('label',['Exposure','Temperature','Saturation','Contrast'][i],$('sliders'));l.htmlFor=k;
   el('output','0',l).id=k+'Out';
   const s=el('input','',$('sliders'));Object.assign(s,{type:'range',min:-100,max:100,value:0,id:k});
-  s.oninput=()=>{state.grades[1][k]=+s.value;clearRun();show(state.view==='split'?'split':'B');sync()};
+  s.oninput=()=>edit({...state.recipes[1],global:{...state.recipes[1].global,[k]:+s.value}});
  }
  for(let i=0;i<2;i++){
   const l=el('label','Track '+(i?'B':'A'),$('slots')),f=el('input','',l);f.type='file';f.accept='audio/*';
@@ -35,7 +35,7 @@ export function initStudio(){
   const id=await fingerprint(file);
   if(!sceneList[id]){
    const title='Import '+(Object.keys(sceneList).length-1),url=URL.createObjectURL(file);
-   sceneList[id]={title,url};const b=el('button',title);b.dataset.scene=id;
+   sceneList[id]={title,url,imported:true};const b=el('button',title);b.dataset.scene=id;
    const img=new Image();img.src=url;img.alt='';b.prepend(img);$('upload').before(b);
   }
   await loadScene(id);
@@ -44,8 +44,7 @@ export function initStudio(){
  $('guide').onclick=()=>$('help').showModal();$('closeHelp').onclick=()=>$('help').close();
  $('reset').onclick=reset;$('condition').onchange=reset;
  $('engine').onchange=$('goal').onchange=()=>{clearRun();sync();display()};
- $('brief').oninput=()=>{clearRun();sync();display()};
- $('pin').onclick=()=>{state.grades[0]={...state.grades[1]};clearRun();show('B');sync()};
+ $('pin').onclick=()=>{state.recipes[0]=state.recipes[1];clearRun();show('B');sync()};
  for(const b of all('[data-mode]'))b.onclick=()=>{state.mode=b.dataset.mode;for(const v of all('[data-mode]'))v.classList.toggle('on',v===b);reset()};
  for(const b of all('[data-view]'))b.onclick=()=>show(b.dataset.view);
  $('wipe').oninput=display;$('run').onclick=execute;
