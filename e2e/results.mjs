@@ -23,6 +23,11 @@ export default async function results({page,origin}){
  const moved=q.failure.actual.toFixed(2);
  assert.ok((await page.locator('.part .lead').last().innerText()).includes(moved),'The miss shows the number of the report');
  assert.equal(await page.locator('.version').count(),4);
+ const drawn=await page.locator('.version .dist').evaluateAll(l=>l.map(d=>[...d.querySelectorAll('i')].map(b=>b.getBoundingClientRect().height)));
+ q.failure.stimuli.forEach((s,i)=>{
+  const said=s.answers[0].dist.map((_,k)=>s.answers.reduce((sum,a)=>sum+a.dist[k],0)),most=Math.max(...said),tallest=Math.max(...drawn[i]);
+  said.forEach((n,k)=>assert.ok(Math.abs(drawn[i][k]/tallest-n/most)<.02,`Version ${i+1}: the bar for rating ${k+1} does not match its number`));
+ });
  assert.doesNotMatch(await text(),/\bproves?\b|undefined|NaN|\bnull\b/i);
  console.log('PASS R1. Results page: scores, charts and the miss show the numbers of the report');
 

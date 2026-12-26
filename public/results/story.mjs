@@ -136,7 +136,7 @@ function miss(f,question,level,made){
  const sound=s=>`${s.sound} sound`,version=s=>`${upper(s.light)} light, ${sound(s)}`;
  const bars=dist=>{
   const most=Math.max(...dist);
-  return h('div',{class:'dist',role:'img','aria-label':'Predicted answers of 100 people, for ratings 1 to 10: '+dist.map(plainCount).join(', ')},dist.map((n,i)=>h('span',null,h('i',{style:`height:${most?100*n/most:0}%`}),h('small',null,String(i+1)))));
+  return h('div',{class:'dist',role:'img','aria-label':'Predicted answers of 100 people, for ratings 1 to 10: '+dist.map(plainCount).join(', ')},dist.map((n,i)=>h('span',null,h('i',{style:`height:${most?56*n/most:0}px`}),h('small',null,String(i+1)))));
  };
  const card=s=>{
   const all=s.answers,dist=all.length&&all[0].dist.map((_,i)=>average(all.map(a=>a.dist[i])));
