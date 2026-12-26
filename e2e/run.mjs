@@ -12,6 +12,7 @@ import { gunzipSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
 import { createApp, createStudyApp } from '../server.mjs';
 import participant from './participant.mjs';
+import pairs from './pairs.mjs';
 import results from './results.mjs';
 
 const GOAL_NAMES = /\b(welcoming|eerie|nostalgic|lonely|energetic)\b/i;
@@ -381,6 +382,7 @@ try {
 
   const env = { page, origin };
   await participant({ page, origin: studyOrigin });
+  await pairs({ page });
   await results(env);
 
   assert.equal(issues.length, 0, `Browser/network issues detected:\n${issues.join('\n')}`);
