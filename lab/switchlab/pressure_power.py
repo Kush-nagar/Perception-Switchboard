@@ -202,6 +202,7 @@ def markdown(t: pd.DataFrame, seed) -> str:
     null = steady[steady.effect == 0]
     middle = f"{100 * MIDDLE:.0f}"
     gain, narrower = ([sign * 100 * (get("B", p, s, column) - get("A", p, s, column)) for p, s in sizes] for column, sign in (("chance", 1), ("half_width", -1)))
+    pooled = [100 * (get("B", p, s, "chance") - get("A", p, s, "chance", line="panel")) for p, s in sizes]
     out = ["# Study 2: chance of finding the effect, for two designs", "",
            "> **SIMULATED DATA.** Made-up people and scenes with planted effects. This says how good a design is, not what people prefer.", "",
            f"Made with `python -m switchlab pressure_power --runs {runs} --seed {seed}`. {runs} made-up studies per cell. Every number is in `power.csv`.", "",
@@ -216,6 +217,8 @@ def markdown(t: pd.DataFrame, seed) -> str:
            "## In short", "",
            f"- For a true {middle}-point change, B's chance of finding it is {min(gain):+.0f} to {max(gain):+.0f} points compared with A's, depending on the size of the study, "
            f"and its uncertainty is {min(narrower):.0f} to {max(narrower):.0f} points smaller. B asks each person about each of its versions 2.25 times as often.",
+           "- That lead is for the question about the one viewer. If the question may be about AI viewers in general, and the panel is fooled as much as the viewer, "
+           f"A can take both together and is about as good: B minus A is then {min(pooled):+.0f} to {max(pooled):+.0f} points.",
            "- What the study loses with B: the budget of 8, so whether the change is steady or comes early, and the panel, so whether several viewers are harder to fool than one.",
            "- The tools take only all 9 versions so far (`server/study/pairs.mjs` and `lab/switchlab/pressure.py`). B needs a change there first.", "",
            f"## The {middle}-point effect", "", *compared(),
@@ -246,6 +249,7 @@ def markdown(t: pd.DataFrame, seed) -> str:
             "- No effect of order, tiredness or seeing a scene again.",
             "- The real lists never show a person the same scene twice with the same optimizer, because a small and a large budget often end in nearly the same edit. "
             "A keeps that rule here. B does not: with two optimizers it is impossible at 8 scenes, where some scenes come three times. "
+            "At 12 or 16 scenes B could keep it, but does not do so here. "
             "So in B a person can see both budgets of one scene, and any habit that comes from that is not in these numbers.",
             "- People and scenes differ, normally distributed on the log-odds scale. None of these values has been measured; a pilot would have to. Standard deviations, with the size near 50% in brackets:"]
     said = {"person": "how much a person likes edits at all", "person_version": "how much a person's taste differs by version",
