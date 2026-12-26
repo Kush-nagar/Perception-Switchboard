@@ -24,7 +24,7 @@ Updated 25 December 2026, about 19:40. Nothing has been pushed. No paid calls we
 | T13 Results page | `cf73ee6` |
 | Silent study text | `10402cc` |
 
-Try the participant flow with `node e2e/demo-study.mjs`. It uses demo material and deletes the answers when stopped with Ctrl+C.
+Try the participant flow with `node e2e/demo-study.mjs`, or `node e2e/demo-study.mjs pairs` for Study 2. It uses demo material and deletes the answers when stopped with Ctrl+C.
 
 ## In progress
 
@@ -42,7 +42,7 @@ Try the participant flow with `node e2e/demo-study.mjs`. It uses demo material a
 ## Still open
 
 **Before anyone takes part**
-- Approve the consent text. It is marked as a draft in `public/study/study.mjs` and names no contact.
+- Approve the consent text. It is marked as a draft in `public/study/study.mjs`, and in `public/study/pair.mjs` for the study of pairs, and names no contact.
 - Listen to the demo: volume, and left and right.
 
 **Gate G1**

@@ -9,7 +9,7 @@ phone or laptop  ->  site (Vercel)              ->  database (Supabase, Postgres
 your computer    ->  deploy/study.mjs, secret key ->  publish, invite, backup, export
 ```
 
-Conditions, predictions, scene names and track names stay on your computer. `export` adds them to the ratings there.
+Conditions, predictions, scene names and track names stay on your computer. `export` adds them to the ratings there. In a study of pairs the site also knows which picture is the edit, because it saves what was on the left. It never tells the browser, and it doesn't know the budget or what the edit was made for.
 
 ## Which host
 
