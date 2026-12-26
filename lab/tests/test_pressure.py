@@ -279,6 +279,60 @@ def test_design_b_has_four_versions_and_no_budget_of_8_or_panel(tmp_path, capsys
     assert "Usable people: 96 of 60" in capsys.readouterr().out
 
 
+def planted(viewer, rules):
+    """Win rates at budget 2, 8 and 32."""
+    return {**pressure.TRUTH, "viewer": {**pressure.TRUTH["viewer"], "win": viewer}, "rules": {**pressure.TRUTH["rules"], "win": rules}}
+
+
+FALL, STAY = (0.7, 0.5, 0.3), (0.5, 0.5, 0.5)
+
+
+@pytest.mark.parametrize("viewer, rules, sign, said", [(FALL, STAY, -1, "The win rate fell more, or rose less, for"), (STAY, FALL, 1, "The win rate rose more, or fell less, for")])
+def test_a_planted_difference_from_the_rules_is_recovered(viewer, rules, sign, said):
+    summary = pressure.analyze(pressure.read(encode(pressure.made_up(planted(viewer, rules)))), n=1000)
+    r = summary["secondary_against_rules"]
+    low, high = r["win"]["interval"]
+    assert low < 0.4 * sign < high and (high < 0 if sign < 0 else low > 0)
+    change = {c["optimizer"]: c["win"]["value"] for c in summary["change_2_to_32"]}
+    assert r["win"]["value"] == pytest.approx(change["viewer"] - change["rules"])
+    assert (r["n_people"], r["n_scenes"], r["n_choices"]) == (60, 12, 1080)
+    text = pressure.markdown({**summary, "stamp": {**summary["stamp"], "commit": None, "uncommitted_changes": False}})
+    part = text.split("## Secondary: the AI viewer compared with the rules baseline")[1].split("\n## ")[0]
+    assert said in part and "SIMULATED DATA" in part and "not the main result" in part and "44%" in part
+
+
+def test_no_planted_difference_from_the_rules_gives_an_interval_around_zero(monkeypatch):
+    """Both fall by 40 points, so either change alone would be found."""
+    monkeypatch.setattr(pressure, "problems", lambda *a: [])
+    found = []
+    for seed in range(40):
+        summary = pressure.analyze(pressure.read(encode(pressure.made_up(planted(FALL, FALL), seed=seed))), n=300)
+        found.append((summary["secondary_against_rules"]["win"], pressure._against_rules(summary)))
+    around = [w["interval"][0] < 0 < w["interval"][1] for w, _ in found]
+    assert np.mean(around) >= 0.9 and abs(np.mean([w["value"] for w, _ in found])) < 0.04
+    assert all(("A difference was not found" in text) == zero for (_, text), zero in zip(found, around))
+
+
+def test_without_rules_data_there_is_a_message_and_no_number(tmp_path):
+    export = pressure.made_up()
+    shown = [p["id"] for p in export["pairs"] if p["optimizer"] == "viewer"][:18]
+    export["study"]["lists"] = [shown] * len(export["study"]["lists"])
+    for c in export["choices"]:
+        c["pair"] = shown[c["position"]]
+    pressure.main([str(save(tmp_path, export)), "--draws", "100", "--out", str(tmp_path / "out")])
+    text = (tmp_path / "out" / "pressure.md").read_text(encoding="utf-8")
+    assert "The comparison can't be calculated: there are no choices for rules baseline at budget 32, rules baseline at budget 2." in text
+    assert "AI viewer minus rules baseline" not in text
+    r = json.loads((tmp_path / "out" / "pressure.json").read_text(encoding="utf-8"))["secondary_against_rules"]
+    assert r["win"] == {"value": None, "interval": None}
+
+    export = pressure.made_up()    # and without the pairs themselves
+    export["pairs"] = [p for p in export["pairs"] if p["optimizer"] == "viewer"]
+    export["study"].update(pairs=[p["id"] for p in export["pairs"]], lists=[shown])
+    with pytest.raises(SystemExit, match="one pair for every scene, optimizer and budget of design B"):
+        pressure.read(encode(export))
+
+
 @pytest.mark.parametrize("drawn, ticks, lines", [("A", ["2", "8", "32"], 3), ("B", ["2", "32"], 2)])
 def test_the_chart_draws_only_what_the_design_has(monkeypatch, tmp_path, drawn, ticks, lines):
     from switchlab import report
@@ -354,7 +408,7 @@ def test_who_always_picks_the_same_side_leaves_the_main_result_only(made, tmp_pa
     off.write_text(RULES.read_text(encoding="utf-8").replace("drop_same_side = true", "drop_same_side = false"), encoding="utf-8")
     summary, no_rule = pressure.analyze(data, n=100), pressure.analyze(pressure.read(path, off), n=100)
     alone = pressure.analyze(pressure.read(encode(without)), n=100)
-    for key in ("points", "change_2_to_32", "left_picked"):
+    for key in ("points", "change_2_to_32", "secondary_against_rules", "left_picked"):
         assert summary[key] == alone[key] and summary["secondary_with_same_side"][key] == no_rule[key] != summary[key]
     assert summary["secondary_with_same_side"]["sample"] == no_rule["sample"]
     assert no_rule["secondary_with_same_side"] is None and no_rule["sample"]["people_excluded"] == {"did not finish": 2}
@@ -362,9 +416,10 @@ def test_who_always_picks_the_same_side_leaves_the_main_result_only(made, tmp_pa
 
     pressure.main([str(path), "--draws", "100", "--out", str(tmp_path / "out")])
     text = (tmp_path / "out" / "pressure.md").read_text(encoding="utf-8")
-    main, more = text.split("## Secondary: ")
+    main, more = text.split("## Secondary: with the people")
     assert "- chose the same side in all 18 pairs: 2\n" in main and "22 people, 8 scenes" in main and "24 people, 8 scenes" not in main
     assert "not the main result" in more and "the 2 people the rule left out" in more and "24 people, 8 scenes" in more
+    assert main.count("AI viewer minus rules baseline") == more.count("AI viewer minus rules baseline") == 1
     capsys.readouterr()
     count.main([str(path)])
     said = capsys.readouterr().out
