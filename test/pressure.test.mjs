@@ -82,7 +82,7 @@ test(`design ${design} from the first call to the report of the lab`,{skip:spawn
  assert.equal(w.asked.length,calls);
  assert.equal(readFileSync(join(w.out,'pairs.json'),'utf8'),before);
  await assert.rejects(w.run('--design',design==='A'?'B':'A','--live'),/already holds other edits/);
- if(design==='B')await assert.rejects(w.run(...flags,'--viewer','gemini','--live'),/already holds other edits/);
+ await assert.rejects(w.run(...flags,'--viewer','gemini','--live'),/already holds other edits/);
  assert.equal(w.asked.length,calls,'refused before the first call');
 
  const {pairs,media,...head}=w.read('pairs.json'),runs=w.read('runs.json'),predictions=w.read('predictions.json');

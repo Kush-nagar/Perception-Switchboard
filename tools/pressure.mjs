@@ -101,9 +101,10 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
  const out=resolve(o.out),at=name=>join(out,name),other=()=>Error(at('pairs.json')+' already holds other edits. Name another folder with --out.');
  // Said now, not after days of calls. The same question is asked again of the finished edits.
  if(existsSync(at('pairs.json'))){
-  const old=JSON.parse(readFileSync(at('pairs.json'),'utf8')),ids=askedBy('viewer').concat(names).map(n=>viewers[n].id);
-  const sorted=list=>[...new Set(list)].sort().join();
-  if(old.design!==o.design||sorted(old.pairs.map(p=>p.source.scene))!==sorted(scenes.map(s=>s.id))||sorted(old.pairs.flatMap(p=>p.viewers))!==sorted(['rules:baseline',...ids]))throw other();
+  const old=JSON.parse(readFileSync(at('pairs.json'),'utf8')),sorted=list=>[...new Set(list)].sort().join();
+  const against=optimizer=>sorted(old.pairs.filter(p=>p.optimizer===optimizer).flatMap(p=>p.viewers));
+  if(old.design!==o.design||sorted(old.pairs.map(p=>p.source.scene))!==sorted(scenes.map(s=>s.id))||
+   optimizers.some(x=>x!=='rules'&&against(x)!==sorted(askedBy(x).map(n=>viewers[n].id))))throw other();
  }
 
  const search=(scene,optimizer,/** @type {any} */allowance=null)=>direct({...scene.small,goal,budget:most,
