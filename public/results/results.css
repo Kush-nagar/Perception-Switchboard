@@ -1,4 +1,6 @@
 /* Styles of the results story. Task T13. */
+/* So that the banner never covers what the keyboard moves to. */
+html:has(.story){scroll-padding:90px 0 20px}
 .story{max-width:1120px;margin:0 auto;font-size:16px}
 .story p{font-size:16px;max-width:68ch}
 .story b{font-weight:600}
@@ -22,7 +24,10 @@
 .story .viewer>:first-child,.story details h3,.story details h4,.story .part>:is(h3,h4):not(:first-child){font:600 16px/1.4 "Segoe UI",Arial,sans-serif;letter-spacing:0;margin:22px 0 6px}
 /* tables */
 .story table{white-space:normal;margin:8px 0;font-size:15px;font-variant-numeric:tabular-nums}
-.story .scroll{border-radius:4px}
+.story .scroll{border-radius:4px;
+ /* A shadow at an edge that hides more columns. */
+ background:linear-gradient(90deg,var(--bg) 30%,transparent) left/40px 100% no-repeat local,linear-gradient(-90deg,var(--bg) 30%,transparent) right/40px 100% no-repeat local,
+  linear-gradient(90deg,#6a6b67,transparent) left/14px 100% no-repeat scroll,linear-gradient(-90deg,#6a6b67,transparent) right/14px 100% no-repeat scroll}
 .story th{font:13px/1.4 "Segoe UI",Arial,sans-serif;letter-spacing:0;text-transform:none;vertical-align:bottom}
 .story tbody th{font-size:15px;color:var(--ink);vertical-align:top}
 .story td{vertical-align:top}

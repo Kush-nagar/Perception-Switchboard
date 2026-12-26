@@ -46,6 +46,17 @@ export default async function results({page,origin}){
    assert.equal(at.covered,false,'The banner does not cover the focus');
    if(at.summary)await page.keyboard.press('Enter');
   }
+  // And back up again, where the banner is in the way.
+  await page.evaluate(()=>/** @type {any} */([...document.querySelectorAll('.story summary')].at(-1)).focus());
+  for(let i=0;i<120;i++){
+   await page.keyboard.press('Shift+Tab');
+   const at=await page.evaluate(()=>{
+    const a=document.activeElement;
+    return {inside:!!a.closest('.story'),gap:a.getBoundingClientRect().top-document.querySelector('.simulated').getBoundingClientRect().bottom,tall:a.getBoundingClientRect().height>400};
+   });
+   if(!at.inside)break;
+   assert.ok(at.tall||at.gap>=0,'The banner covers the focus on the way back');
+  }
   assert.equal(await page.locator('.story details[open]').count(),parts,'All parts opened by keyboard');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),`No sideways scroll at ${width} px`);
  }

@@ -11,7 +11,8 @@ function h(kind,props,...children){
  return n;
 }
 const known=x=>typeof x==='number'&&Number.isFinite(x);
-const plain=(x,digits=2)=>known(x)?x.toFixed(digits).replace(/^-(0\.?0*)$/,'$1').replace('-','−'):'unknown';
+/** A value that is only nearly zero gets a third decimal, so that an interval across zero shows it. */
+const plain=(x,digits=2)=>known(x)?x.toFixed(digits===2&&x&&Math.abs(x)<.005?3:digits).replace(/^-(0\.?0*)$/,'$1').replace('-','−'):'unknown';
 /** A change, with its sign. */
 const change=x=>{const t=plain(x);return known(x)&&x>0&&!/^0\.?0*$/.test(t)?'+'+t:t};
 /** A score without empty decimals: 10, 5.55. */
@@ -47,20 +48,20 @@ function opening(data,photo,level){
  };
  const rows=data.viewers.map(({id,role,card})=>{
   const who=[nameOf(id),h('small',null,role==='rules'?'average color, no AI':role==='held-out'?'AI, kept aside as a check':'AI',card?.simulated?', simulated answers':'')];
-  if(!card)return [who,h('td',{colspan:3,class:'none'},role==='held-out'?'Scores kept back, so the AI director can’t learn from them':'Not run yet')];
+  if(!card)return [who,h('td',{colspan:3,class:'none'},role==='held-out'?'Not shown here, so that the AI that edits the light can’t learn from it':'Not run yet')];
   return [who,...['blank','photo'].map(p=>{const x=rated(card,p);return x===null?'No usable score':score(x)}),said(card)];
  });
  return [
   h('div',{class:'hero'},
    h('h'+level,{class:'claim'},`My first automatic critic gave a blank beige rectangle ${score(empty)} out of 10 for how inviting it looks.`),
-   h('p',{class:'lead'},`It gave this shop ${score(store)}. It only measured average color and never saw a place. So I built a test that every AI viewer has to take first, and a study to compare their predictions with the ratings of real people.`),
+   h('p',{class:'lead'},`It gave this shop ${score(store)}. It only measured average color and never saw a place. So I built a test that every AI viewer has to take first, and a study that ${data.report.made_up.people?'will compare':'compares'} their predictions with the ratings of real people.`),
    h('div',{class:'pair'},
     picture(data.blank,'A plain beige rectangle with nothing in it',empty,'Blank rectangle'),
     picture(photo,'A corner shop on a rainy evening, its windows lit',store,'Photo of a shop')),
    h('p',{class:'note'},`Both scores are a real run of the rules baseline on ${day(rules.started)}, ${rules.blank.ratings.length} answers per picture.`)),
   h('div',{class:'part'},
    h('h'+(level+1),null,'Does the viewer notice that nothing is there?'),
-   h('p',null,'Each viewer rates the same two pictures. One that sees a place in the rectangle does not join the panel.'),
+   h('p',null,'Each viewer rates the same two pictures. One that sees a place in the rectangle is not allowed to predict people.'),
    grid('Score of each viewer for the two pictures',['Viewer','Rectangle','Shop','Noticed it is blank'],rows))
  ];
 }
@@ -187,7 +188,7 @@ function story(data,photo,level){
  out.push(part('The small print',
   h('p',null,`Study ${r.study.id}${r.study.frozen_at?`. Predictions were frozen on ${day(r.study.frozen_at)}${made?', a made-up date':', before anyone took part'}`:''}. ${r.sample.people} of ${r.sample.people_joined} ${people} who joined count. This describes one sample, not everyone.`),
   r.notes.map(n=>h('p',null,n)),
-  more('Effects of light and sound, tested',grid('Effects of light and sound',['Question','Effect','Points','95% interval','Result','Sample'],r.effects.map(e=>[e.question,`${e.effect}: ${e.meaning}${e.primary?' (the primary test)':''}`,change(e.estimate),range(e.interval,change),e.verdict,size(e)]),'broad')),
+  more('Effects of light and sound, tested',h('p',null,'“Found” means that the change held across people, across scenes, and in the test that adds up both. The intervals are wider than these tests need, so one can touch zero although the effect counts as found.'),grid('Effects of light and sound',['Question','Effect','Points','95% interval','Result','Sample'],r.effects.map(e=>[e.question,`${e.effect}: ${e.meaning}${e.primary?' (the primary test)':''}`,change(e.estimate),range(e.interval,change),e.verdict,size(e)]),'broad')),
   others.map(k=>more(`The same charts for “${k}”`,viewersOf(r.questions[k]).length?[...shifts(r.questions[k],k,level+2),h('h'+(level+2),null,'Predicted spread'),...spreads(r.questions[k],k)]:h('p',null,'No viewer predicted this question.'))),
   more('Who was left out',grid('Who was left out',['Reason','Number'],left)),
   more('Where the numbers come from',h('p',{class:'hash'},`Every number is read from the report file of the lab. Data SHA-256 ${r.stamp.data_sha256}. Code commit ${r.stamp.commit??'unknown'}${r.stamp.uncommitted_changes?', with uncommitted changes':''}.`))));
