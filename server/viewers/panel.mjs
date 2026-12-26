@@ -7,7 +7,7 @@ import {spread} from '../../contracts/index.mjs';
 import {noPlace} from '../../public/core/search.mjs';
 import {ViewerError} from './index.mjs';
 import {promptVersion} from './prompt.mjs';
-import {beyondNoise,readCards,suiteVersion} from './probes/index.mjs';
+import {beyondNoise,readCards,sameReasoning,suiteVersion} from './probes/index.mjs';
 
 /** The viewer that checks the Director from outside. Its name in config.json. */
 export const heldOutViewer='openrouter';
@@ -15,7 +15,7 @@ export const heldOutViewer='openrouter';
 /** Who made the model behind an id. Two viewers from one maker do not count as two opinions. */
 export function maker(id){
  const model=id.slice(id.indexOf(':')+1).toLowerCase();
- return /gemini|gemma/.test(model)?'google':/qwen/.test(model)?'qwen':/llama/.test(model)?'meta':/mistral|pixtral/.test(model)?'mistral':model;
+ return /nvidia|nemotron/.test(model)?'nvidia':/gemini|gemma/.test(model)?'google':/qwen/.test(model)?'qwen':/llama/.test(model)?'meta':/mistral|pixtral/.test(model)?'mistral':model;
 }
 const average=lists=>lists[0].map((_,i)=>lists.reduce((s,l)=>s+l[i],0)/lists.length);
 const round=x=>Math.round(x*100)/100;
@@ -33,6 +33,8 @@ export function distance(a,b){
 
 /**
  * The held-out viewer is also taken out of `viewers` itself: the server hands that same record to its routes, which serve the Director.
+ * So is every other viewer of its maker ("omni"). It is no member either: an edit made for one of them could fool the other in the same way, and the
+ * held-out viewer would no longer check from outside. scores() still has it, because it is compared with people like the others.
  * Tools that need the held-out viewer load it on their own.
  * @param {Record<string,any>} viewers
  * @param {{heldOut?:string|null, cards?:()=>any[]}} [options] cards are read again every time, so a new scorecard counts at once
@@ -41,17 +43,17 @@ export function createPanel(viewers,{heldOut=heldOutViewer,cards=()=>readCards()
  if(heldOut!==null&&!Object.hasOwn(viewers,heldOut))throw Error('The held-out viewer '+heldOut+' is not in config.json');
  const out=heldOut===null?null:viewers[heldOut].id;
  // By id: a second entry for the same model would be a way around.
- for(const name of Object.keys(viewers))if(viewers[name].id===out)delete viewers[name];
- const candidates=Object.values(viewers);
+ const candidates=Object.values(viewers).filter(v=>v.id!==out),apart=candidates.filter(v=>out&&maker(v.id)===maker(out));
+ for(const name of Object.keys(viewers))if(viewers[name].id===out||apart.includes(viewers[name]))delete viewers[name];
 
  /** The runs of one viewer. `current` are those with today's questions, `card` is the last finished one of them. */
  function runsOf(v,all){
-  const mine=all.filter(c=>c.viewer===v.id),current=mine.filter(c=>c.prompt_version===promptVersion&&c.suite===suiteVersion&&c.hears===v.hears);
+  const mine=all.filter(c=>c.viewer===v.id),current=mine.filter(c=>c.prompt_version===promptVersion&&c.suite===suiteVersion&&c.hears===v.hears&&sameReasoning(c,v));
   return {mine,current,card:current.findLast(c=>c.status!=='open')};
  }
  function look(){
   const all=cards(),members=[],refused=[];
-  for(const v of candidates){
+  for(const v of candidates.filter(v=>!apart.includes(v))){
    const {mine,current,card}=runsOf(v,all);
    // Every run stays visible, so nobody can repeat a probe until it passes and keep quiet about it.
    const entry={name:v.name,id:v.id,maker:maker(v.id),runs:mine.map(c=>({started:c.started,prompt_version:c.prompt_version,suite:c.suite,status:c.status}))};
@@ -66,20 +68,23 @@ export function createPanel(viewers,{heldOut=heldOutViewer,cards=()=>readCards()
  return {
   /** Its name only. */
   heldOut:out,
+  /** The names of all others, those that only get scores included. */
+  others:candidates.map(v=>v.id),
   status(){
-   const {members,refused}=look(),same=members.filter(m=>out&&m.maker===maker(out)).map(m=>m.id);
+   const {members,refused}=look();
    return {members:members.map(({viewer,...m})=>m),refused,ready:makersOf(members)>1,
-    held_out:out&&{id:out,maker:maker(out),note:same.length?'From the same maker as '+same.join(', ')+', so not fully independent.':null}};
+    held_out:out&&{id:out,maker:maker(out),apart:apart.map(v=>v.name),
+     note:apart.length?apart.map(v=>v.id).join(', ')+' is from the same maker, so it is in neither the Director nor the panel.':null}};
   },
   /**
    * For the Results page. Goes over the candidates only, so nothing of the held-out viewer is in it. card is null when the suite was not run with today's questions,
-   * outdated says that there is an older run. today: the real runs with today's questions, finished or not.
+   * outdated says that there is an older run. apart: never in the Director or the panel. today: the real runs with today's questions, finished or not.
    */
   scores(){
    const all=cards();
    return candidates.map(v=>{const {mine,current,card}=runsOf(v,all),shown=card??current.at(-1);
     return {id:v.id,card:shown?pictureScores(shown):null,outdated:!shown&&mine.length>0,
-     today:current.filter(c=>c.simulated===false).map(c=>({started:c.started,finished:Boolean(c.finished)}))};
+     today:current.filter(c=>c.simulated===false).map(c=>({started:c.started,finished:Boolean(c.finished)})),...(apart.includes(v)?{apart:true}:{})};
    });
   },
   /**

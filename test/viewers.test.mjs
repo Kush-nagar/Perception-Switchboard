@@ -41,19 +41,19 @@ const make=(image,audio,scene='secret-scene',track='tense-drone')=>{
 };
 const good=JSON.stringify({place_visible:true,reason:'Made-up answer.',dist:[0,0,5,10,20,30,20,10,5,0]});
 const keys={PS_GEMINI_API_KEY:'key-gem-123',PS_GROQ_API_KEY:'key-groq-123',PS_OPENROUTER_API_KEY:'key-or-123'};
-const real=['gemini','groq','openrouter','ollama'];
+const real=['gemini','groq','openrouter','omni','ollama'],hearing=['gemini','omni','fake'];
 const file=JSON.parse(readFileSync(new URL('../server/viewers/config.json',import.meta.url),'utf8')).viewers;
 /** The reply each provider documents, around a given text. */
-const wrap=(url,text)=>url.includes('googleapis')?{candidates:[{content:{parts:[{text:'thinking',thought:true},{text}]}}],modelVersion:file.gemini.model}
+const wrap=(url,text,model=file.openrouter.model)=>url.includes('googleapis')?{candidates:[{content:{parts:[{text:'thinking',thought:true},{text}]}}],modelVersion:file.gemini.model}
  :url.includes('11434')?{model:file.ollama.model,message:{content:text}}
- :{model:url.includes('groq')?file.groq.model:file.openrouter.model,choices:[{message:{content:text}}],usage:{cost:0}};
+ :{model:url.includes('groq')?file.groq.model:model,choices:[{message:{content:text}}],usage:{cost:0}};
 /** Viewers over a scripted provider. Each step is a text, or a function that returns a Response or throws. The last one repeats. */
 function setup(/** @type {any[]} */steps=[good],options={}){
  const calls=[],naps=[],clock={now:Date.UTC(2026,11,25,12)};
  const request=async(url,init)=>{
   calls.push({url,init});
   const step=steps[Math.min(calls.length,steps.length)-1];
-  return typeof step==='function'?step(url):Response.json(wrap(url,step));
+  return typeof step==='function'?step(url):Response.json(wrap(url,step,JSON.parse(init.body).model));
  };
  const store=options.store??openStore(':memory:');
  const viewers=loadViewers({env:keys,request:/** @type {any} */(request),store,now:()=>clock.now,sleep:async ms=>{naps.push(ms);clock.now+=ms},...options});
@@ -67,7 +67,7 @@ test('every adapter returns a ViewerResult that keeps the contract',async()=>{
   const r=await viewers[name].ask(call);
   assert.deepEqual(problems('viewer-result',r),[],name);
   assert.equal(r.viewer,file[name].adapter+':'+file[name].model);
-  assert.equal(r.heard_audio,name==='gemini'||name==='fake');assert.equal(r.cached,false);
+  assert.equal(r.heard_audio,hearing.includes(name));assert.equal(r.cached,false);
   if(name!=='fake')assert.deepEqual([r.mean,r.sd,r.reason],[6,1.45,'Made-up answer.']);
  }
 });
@@ -77,7 +77,7 @@ test('no request holds a goal, a file name, a track label, a recipe or another s
   // An earlier answer exists by now, and extra fields are offered. None may travel.
   await viewers[name].ask(/** @type {any} */({...call,stimulus:s,question,goal:'welcoming',file:'secret-scene.png',scores:[8.48]}));
  }
- assert.equal(calls.length,real.length*2*2-3*2,'only the viewer that hears asks again for the silent version');
+ assert.equal(calls.length,real.length*2*2-3*2,'only the viewers that hear ask again for the silent version');
  const banned=[...Object.keys(goals),'secret-scene','tense','calm','drone','.png','.wav','.webp','recipe','goal','target','8.48','1.45','made-up answer','mean','score',
   '73',stimulus.id,stimulus.render_sha,stimulus.track_sha,stimulus.source_sha];
  for(const {url,init} of calls){
@@ -90,11 +90,11 @@ test('no request holds a goal, a file name, a track label, a recipe or another s
   const {Authorization:_,'x-goog-api-key':__,...headers}=init.headers;
   for(const part of [url,JSON.stringify(headers),text,...media])for(const word of banned)
    assert.ok(!part.toLowerCase().includes(word.toLowerCase()),`${new URL(url).host} was sent "${word}"`);
-  assert.equal(media.length,url.includes('googleapis')&&text.includes('sound')?2:1);
+  assert.equal(media.length,(url.includes('googleapis')||body.model===file.omni.model)&&text.includes('sound')?2:1);
   assert.ok(!url.includes('key-'),'a key never belongs in an address');
  }
- const heard=calls.filter(c=>c.init.body.includes('audio/wav'));
- assert.ok(heard.length===2&&heard.every(c=>c.url.includes('googleapis')),'sound goes only to the viewer that hears');
+ const heard=calls.filter(c=>/audio\/wav|input_audio/.test(c.init.body));
+ assert.deepEqual(heard.map(c=>JSON.parse(c.init.body).model??'gemini'),['gemini','gemini',file.omni.model,file.omni.model],'sound goes only to the viewers that hear');
 });
 test('the requests of gemini and groq are pinned: their scorecards and open runs depend on them',async()=>{
  const {viewers,calls}=setup();
@@ -215,9 +215,66 @@ test('tools/score.mjs switches the waiting after a 503 on',async t=>{
  assert.equal(await scoreMain(['--set',set,'--viewers','groq','--repeats','1'],{load,log:x=>lines.push(x)}),true);
  assert.deepEqual(s.naps,[60000]);assert.ok(lines.includes('groq: HTTP 503. Try 2 of 5 in 1 minute.'));
 });
+test('openrouter: what the two viewers send, and that only omni gets the sound',async()=>{
+ const {viewers,calls}=setup();
+ await viewers.openrouter.ask(call);await viewers.omni.ask(call);
+ const [held,omni]=calls.map(c=>JSON.parse(c.init.body)),kinds=b=>b.messages[0].content.map(p=>p.type);
+ assert.deepEqual([held.model,omni.model],['nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free']);
+ assert.deepEqual([kinds(held),kinds(omni)],[['text','image_url'],['text','image_url','input_audio']]);
+ assert.deepEqual(omni.messages[0].content[2].input_audio,{data:cleanAudio(audio).data.toString('base64'),format:'wav'},'plain base64, not a data address');
+ const mp3=Buffer.from([0xff,0xfb,0x90,0,1,2,3]);
+ await viewers.omni.ask({stimulus:make(image,mp3),image,audio:mp3});
+ assert.equal(JSON.parse(calls[2].init.body).messages[0].content[2].input_audio.format,'mp3');
+ // Omni can't be held to a schema. The other one can, and is checked by us all the same.
+ assert.equal(held.response_format.type,'json_schema');assert.ok(!('response_format' in omni));
+ for(const b of [held,omni])assert.deepEqual([b.reasoning,b.max_tokens,b.provider],[{enabled:false},2000,{max_price:{prompt:0,completion:0},require_parameters:true}]);
+ const odd=setup([JSON.stringify({place_visible:true,reason:'x',dist:[1,2]})]);
+ for(const name of ['openrouter','omni'])await assert.rejects(odd.viewers[name].ask(call),{kind:'failed',message:/10 counts/});
+});
+test('openrouter: one daily cap and one limit per minute for both viewers, also after a restart',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'ps-shared-')),stores=[],config={openrouter:{...file.openrouter,per_day:5,per_minute:3},omni:{...file.omni,per_day:5,per_minute:3}};
+ const open=(/** @type {any[]} */steps=[good],more={})=>{const store=openStore(join(dir,'v.db'));stores.push(store);return setup(steps,{config,store,...more})};
+ try{
+  assert.deepEqual([file.openrouter,file.omni].map(v=>[v.per_day,v.per_minute,v.day_zone]),[[200,10,'UTC'],[200,10,'UTC']]);
+  const one=open();
+  await one.viewers.openrouter.ask(call);await one.viewers.omni.ask(call);await one.viewers.openrouter.ask({...call,repeat:1});
+  assert.deepEqual([one.viewers.openrouter.left(),one.viewers.omni.left(),one.naps],[2,2,[]]);
+  await one.viewers.omni.ask({...call,repeat:1});assert.deepEqual(one.naps,[60000],'the fourth call of a minute waits');
+  // A new start, a 503 on the last call of the day, and both are done.
+  const two=open([()=>new Response('{}',{status:503}),good],{patient(){}});
+  await assert.rejects(two.viewers.openrouter.ask({...call,repeat:2}),{kind:'budget',message:/daily cap of 5/});
+  await assert.rejects(two.viewers.omni.ask({...call,repeat:2}),{kind:'budget'});assert.equal(two.calls.length,1);
+  two.clock.now+=86400000;
+  await two.viewers.omni.ask({...call,repeat:2});assert.equal(two.viewers.openrouter.left(),4);
+  // A pause told to one holds for the other. Groq has its own budget.
+  const limited=setup([()=>Response.json({},{status:429,headers:{'retry-after':'3600'}}),good]);
+  await assert.rejects(limited.viewers.omni.ask(call),{kind:'budget'});await assert.rejects(limited.viewers.openrouter.ask(call),{kind:'budget'});
+  assert.equal(limited.calls.length,1);await limited.viewers.groq.ask(call);
+ }finally{for(const s of stores)s.close();rmSync(dir,{recursive:true})}
+ assert.throws(()=>setup([good],{config:{openrouter:file.openrouter,omni:{...file.omni,per_day:100}}}),/share one budget/);
+});
+test('the reasoning setting is stored with every answer, and another setting is another question',async()=>{
+ const {viewers,store,calls}=setup(),at=viewers.omni.key({stimulus,question:'inviting',repeat:0});
+ const r=await viewers.omni.ask(call);
+ assert.deepEqual(store.get(at).reasoning,{enabled:false});assert.deepEqual(problems('viewer-result',r),[]);assert.ok(!('reasoning' in r));
+ assert.equal((await viewers.omni.ask(call)).cached,true);assert.equal(calls.length,1);
+ const short=setup([good],{store,config:{omni:{...file.omni,reasoning:{max_tokens:200}}}});
+ assert.equal((await short.viewers.omni.ask(call)).cached,false);assert.deepEqual(JSON.parse(short.calls[0].init.body).reasoning,{max_tokens:200});
+ await viewers.groq.ask(call);assert.ok(!('reasoning' in store.get(viewers.groq.key({stimulus,question:'inviting',repeat:0}))));
+ assert.throws(()=>setup([good],{config:{groq:{...file.groq,reasoning:{enabled:true}}}}),/only openrouter/);
+});
+test('an answer that the token limit cut off is an error, also when it can be read',async()=>{
+ const cut={gemini:()=>({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:good}]}}]}),ollama:()=>({message:{content:good},done_reason:'length'})};
+ for(const name of real){
+  const s=setup([()=>Response.json(cut[name]?.()??{choices:[{finish_reason:'length',message:{content:good}}]})]);
+  await assert.rejects(s.viewers[name].ask(call),{kind:'failed',message:/token limit/});assert.equal(s.calls.length,2,name);
+  assert.equal(s.viewers[name].state({...call,question:'inviting',repeat:0}),'failed');
+ }
+});
 test('never a paid or a different model',async()=>{
  const load=(name,more)=>()=>setup([good],{config:{[name]:{...file[name],...more}}});
- assert.throws(load('openrouter',{model:'google/gemma-4-31b-it'}),/paid model/);
+ for(const [name,model] of [['openrouter','nvidia/nemotron-3.5-super-vl'],['openrouter','nvidia/nemotron-3.5-super-vl:nitro'],['omni','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning']])assert.throws(load(name,{model}),/paid model/);
+ assert.throws(load('openrouter',{audio:true}),/does not hear/);
  assert.throws(load('gemini',{model:'gemini-flash-latest'}),/latest/);
  assert.throws(load('groq',{audio:true}),/audio must be false/);
  assert.throws(load('ollama',{model:'qwen3-vl:235b-cloud'}),/leave this computer/);
@@ -226,7 +283,7 @@ test('never a paid or a different model',async()=>{
  await assert.rejects(setup([reply({usage:{cost:.01}})]).viewers.openrouter.ask(call),/price/);
  await assert.rejects(setup([reply({model:'other/model'})]).viewers.openrouter.ask(call),/another model/);
  await assert.rejects(setup([()=>Response.json({...wrap('groq',good),model:file.groq.model+'-other'})]).viewers.groq.ask(call),/another model/);
- for(const model of ['google/gemma-4-31b-it','google/gemma-4-31b-it-20260402:free'])await setup([reply({model})]).viewers.openrouter.ask(call);
+ for(const model of ['nvidia/nemotron-3.5-super-vl','nvidia/nemotron-3.5-super-vl-20261015','nvidia/nemotron-3.5-super-vl-20261015:free'])await setup([reply({model})]).viewers.openrouter.ask(call);
  const {viewers,calls}=setup();await viewers.openrouter.ask(call);
  const body=JSON.parse(calls[0].init.body);
  assert.equal(body.model,file.openrouter.model);assert.ok(!('models' in body)&&!('route' in body));assert.deepEqual(body.provider.max_price,{prompt:0,completion:0});
@@ -385,10 +442,28 @@ test('tools: dry run counts, a stopped batch continues, finished calls are never
   await assert.rejects(scoreMain(['--set',set,'--viewers','nobody'],{viewers:third.viewers,log}),/Unknown viewer/);
  }finally{for(const s of stores)s.close();rmSync(dir,{recursive:true})}
 });
+test('tools/score.mjs says how long two viewers with one budget take together',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'score-both-')),set=join(dir,'set.json'),lines=[],stimuli=[],media={};
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ // As large as Study 1: 24 pictures with 2 sounds each.
+ for(let i=0;i<24;i++)for(const [n,sound] of [audio,beep(8000,1)].entries()){
+  const picture=png(i),s=make(picture,sound);stimuli.push(s);media[s.render_sha]=i+'.png';media[s.track_sha]=n+'.wav';
+ }
+ writeFileSync(set,JSON.stringify({stimuli,media}));
+ const {viewers,calls}=setup();
+ await scoreMain(['--set',set,'--viewers','openrouter,omni,groq','--dry-run'],{viewers,log:x=>lines.push(x)});
+ assert.match(lines[0],/^openrouter .*: 72 calls/);assert.match(lines[1],/^omni .*: 144 calls/);
+ assert.deepEqual([lines[3],lines.length,calls.length],['openrouter and omni share these 200 calls a day: 216 calls together, 2 days.',4,0]);
+});
 test('live check sends one request per model, also when limited',async()=>{
  const lines=[],{viewers,calls}=setup([good],{maxWait:0});
  assert.equal(await liveCheck([],{viewers,log:x=>lines.push(x)}),true);
- assert.equal(calls.length,4);assert.ok(lines.every(l=>l.startsWith('OK')));
+ assert.equal(calls.length,5);assert.ok(lines.every(l=>l.startsWith('OK')));
+ // NVIDIA takes no WebP. The line says whether the reasoning setting worked.
+ for(const {url,init} of calls)assert.equal(init.body.includes('image/webp'),!url.includes('openrouter')&&!url.includes('11434'),url);
+ assert.equal(lines.filter(l=>/Reasoning \{"enabled":false\}, tokens spent on it: not reported/.test(l)).length,2);
+ const thinks=setup([()=>Response.json({...wrap('openrouter',good,file.omni.model),usage:{cost:0,completion_tokens_details:{reasoning_tokens:12}}})],{maxWait:0}),said=[];
+ await liveCheck(['omni'],{viewers:thinks.viewers,log:x=>said.push(x)});assert.match(said[0],/spent on it: 12\./);
  const limited=setup([()=>Response.json({},{status:429,headers:{'retry-after':'0'}})],{maxWait:0});
  assert.equal(await liveCheck(['groq'],{viewers:limited.viewers,log(){}}),false);assert.equal(limited.calls.length,1);
  const down=setup([()=>new Response('{}',{status:503})],{maxWait:0});

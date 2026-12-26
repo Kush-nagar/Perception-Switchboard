@@ -37,7 +37,9 @@ Try the participant flow with `node e2e/demo-study.mjs`, or `node e2e/demo-study
 
 T15 Report, README and demo. The final report needs real study data.
 
-Groq passed the blindness suite on 26 December and the rules baseline failed it, as it should: `results/blindness/`. Gemini's run is not finished (HTTP 503). No scene is approved, and every human rating shown is simulated.
+Groq passed the blindness suite on 26 December and the rules baseline failed it, as it should: `results/blindness/`. Gemini's run is not finished (HTTP 503). The two OpenRouter viewers have not been run. No scene is approved, and every human rating shown is simulated.
+
+Changed on 26 December 2026: the held-out viewer is now `nvidia/nemotron-3.5-super-vl:free`. New is `omni` (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`), which also hears. It is scored in Study 1 and stays out of the Director and the panel, because both are from NVIDIA. They share one OpenRouter cap of 200 calls a day. Reasoning is off for both. What their documentation says is in section 9 of `docs/PLAN.md`.
 
 Decided on 26 December 2026: the code is under the MIT license, with the name Kushagra. Photos, music and game screenshots are not covered and keep their own licenses, see `LICENSE-MEDIA.md`.
 
@@ -48,8 +50,11 @@ Decided on 26 December 2026: the code is under the MIT license, with the name Ku
 - Listen to the demo: volume, and left and right.
 
 **Gate G1**
-- Groq passed the live check. Retry Gemini (HTTP 503) and OpenRouter (provider rate limit) with `node tools/live-check.mjs gemini,openrouter`, after setting the keys in that window.
-- Then run the blindness suite: `node tools/blindness.mjs --viewers rules,gemini,groq`. Groq needs 9 calls, Gemini 27 (two days).
+- Groq passed the live check and the blindness suite. Finish Gemini's run with `node tools/blindness.mjs --viewers gemini`: 27 calls in all, two days.
+- The two OpenRouter viewers, with `PS_OPENROUTER_API_KEY` set in that window. The account's privacy settings must allow free models that train on inputs.
+  1. `node tools/live-check.mjs openrouter,omni`: 2 calls. "Heard sound" must be true for omni, and the reasoning tokens should be 0.
+  2. `node tools/blindness.mjs --viewers openrouter,omni`: 36 calls, 9 for the held-out viewer and 27 for omni.
+- See whether the OpenRouter account has ever bought 10 credits. If not, it gets 50 free calls a day instead of 1,000: enough for both steps on one day, but Study 1 then takes 5 days for these two instead of 2.
 - Confirm the Gemini model. No Study 1 Gemini scoring before that.
 
 **Gate G2**

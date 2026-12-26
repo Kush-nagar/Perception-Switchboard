@@ -79,7 +79,7 @@ test('the committed scorecards: shown on a fresh clone, real and finished, and a
  const real=readCards(committed),dir=place(t),scores=join(dir,'scorecards'),groq=real.findLast(c=>c.viewer.startsWith('groq:'));
  for(const c of real){assert.equal(c.simulated,false);assert.ok(c.finished);
   // After a change of the questions or the probes: run the suite again and replace the file, so that no old result looks current.
-  assert.equal(c.suite,suiteVersion);assert.equal(c.prompt_version,c.viewer==='rules:baseline'?'none':promptVersion);assert.notEqual(c.viewer.split(':')[0],heldOutViewer)}
+  assert.equal(c.suite,suiteVersion);assert.equal(c.prompt_version,c.viewer==='rules:baseline'?'none':promptVersion);assert.ok(!c.viewer.startsWith(heldOutViewer+':')||/omni/.test(c.viewer),'none of the held-out viewer')}
  const panel={heldOut:'openrouter:h',scores:()=>[groq.viewer,begun[0]].map(id=>({id,card:null,outdated:false}))};
  const row=(id=groq.viewer)=>readResults(panel,dir).body.viewers.find(v=>v.id===id);
  assert.deepEqual(row().card,showCard(groq));assert.equal(row().card.answers,groq.answers.length);
@@ -136,6 +136,21 @@ test('nothing of the held-out viewer but its name reaches the browser',async t=>
  const broken=createPanel(Object.fromEntries(Object.entries(ids).map(([name,id])=>[name,{name,id,hears:false}])),{cards:()=>{throw Error('planted-file 7.654')}});
  const after=await ask(broken);
  assert.match(after.problems.join(),/scorecard could not be read/);assert.doesNotMatch(JSON.stringify(after),/planted|7\.654/);
+});
+test('omni comes from the provider of the held-out viewer, and is shown all the same',t=>{
+ const dir=place(t),omni='openrouter:nvidia/omni',out='openrouter:nvidia/held',old='openrouter:nvidia/omni-older';
+ const cards=[finished(omni,'1',3.33),finished(out,'1',7.654)];save(join(dir,'scorecards'),...cards);
+ const s=summary();
+ for(const q of /** @type {any[]} */(Object.values(s.questions)))for(const [id,n] of /** @type {[string,number][]} */([[omni,4.44],[out,8.765],[old,8.765]])){
+  q.scores[id]=structuredClone(q.scores['gemini:g']);q.scores[id].shift.light.predicted=n;q.ceiling.error_on_half[id]={level:n,light:n,sound:n};
+ }
+ put(dir,s);
+ const panel=createPanel(Object.fromEntries([['openrouter',out],['omni',omni]].map(([name,id])=>[name,{name,id,hears:false}])),{cards:()=>cards});
+ const {body}=readResults(panel,dir,place(t));
+ assert.deepEqual(body.viewers.slice(1).map(v=>[v.id,v.role,v.card?.probes[0].ratings[0]]),[[omni,'apart',3.33],[out,'held-out',undefined]]);
+ const q=body.report.questions.inviting;
+ assert.equal(q.scores[omni].shift.light.predicted,4.44);assert.equal(q.ceiling.error_on_half[omni].level,4.44);
+ assert.doesNotMatch(JSON.stringify(body),/7\.654|8\.765|omni-older/);
 });
 test('of several viewers that may be shown, the largest miss is picked and all their misses are counted',()=>{
  const s=summary(),q=s.questions.inviting,big=q.failures[0];

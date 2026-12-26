@@ -35,11 +35,13 @@ export const blindScores=(pairs,predictions)=>{
  const no=predictions.filter(p=>!p.place_visible);
  return pairs.flatMap(p=>[...new Set(no.filter(x=>[p.source.id,p.edit.id].includes(x.stimulus)).map(x=>`${p.source.scene}, ${p.optimizer}, budget ${p.budget}: the viewer ${x.viewer} can't see a place in the ${x.stimulus===p.edit.id?'edit':'original'}`))]);
 };
+/** Shares its maker with the held-out viewer, so nothing uses it as the check from outside. */
+const onlyScored=/nemotron.*omni/;
 /** What the scores need besides being complete: those the edits were made for, one viewer that no edit was made for, and a place seen in every picture. */
 export function scoreErrors(pairs,predictions){
  const used=new Set(pairs.flatMap(p=>p.viewers)),have=new Set(predictions.map(p=>p.viewer));
  return [...[...used].filter(v=>!have.has(v)).sort().map(v=>'Missing predictions of '+v+', which edits were made for'),
-  ...[...have].some(v=>!used.has(v))?[]:['Missing predictions of the held-out viewer: one that no edit was made for'],
+  ...[...have].some(v=>!used.has(v)&&!onlyScored.test(v))?[]:['Missing predictions of the held-out viewer: one that no edit was made for'],
   ...blindScores(pairs,predictions)];
 }
 /**

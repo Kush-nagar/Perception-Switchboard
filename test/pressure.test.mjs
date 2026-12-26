@@ -252,6 +252,10 @@ test('what it refuses, before anything is sent',async t=>{
  await assert.rejects(main([],{...w.options,library:undefined}),/8 approved scenes or more\. The library has 0\. Nothing was made or sent/,'the real library has no approved scene');
  await assert.rejects(w.run('--design','C'),/Unknown design C/);
  await assert.rejects(w.run('--viewer','openrouter'),/held-out viewer/);
+ // With the real names, and a passing scorecard for each.
+ const file=JSON.parse(readFileSync(new URL('../server/viewers/config.json',import.meta.url),'utf8')).viewers,ids=['gemini','groq','openrouter','omni'].map(n=>file[n].adapter+':'+file[n].model);
+ const cards=()=>ids.map(viewer=>({...w.options.cards()[0],viewer,hears:/gemini|omni/.test(viewer),...(/^openrouter/.test(viewer)?{reasoning:{enabled:false}}:{})}));
+ for(const flags of [[],['--design','A']])await assert.rejects(main([...flags,'--viewer','omni'],{...w.options,cards,load:()=>loadViewers({env:{},store:w.store})}),/omni is from the maker of the held-out viewer/);
  await assert.rejects(w.run('--viewer','nobody'),/no passing scorecard/);
  await assert.rejects(w.run('--repeats','0'),/--repeats/);
  await assert.rejects(w.run('--scenes','made-up-1,made-up-2'),/You named 2/);

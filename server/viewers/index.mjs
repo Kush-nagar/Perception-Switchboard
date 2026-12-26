@@ -34,6 +34,7 @@ function check(name,v){
  if(typeof v.model!=='string'||!/^[^ ]+$/.test(v.model))bad('model name missing');
  if(/(^|[-/])latest$/.test(v.model))bad('"latest" does not say which model answers');
  for(const k of ['per_day','per_minute'])if(!Number.isInteger(v[k])||v[k]<1)bad(k+' must be a whole number above 0');
+ if((v.reasoning||v.structured)&&v.adapter!=='openrouter')bad('only openrouter viewers take reasoning and structured from here');
  adapters[v.adapter].check?.(v,bad);
  new Intl.DateTimeFormat('en',{timeZone:v.day_zone??bad('day_zone missing')});
 }
@@ -49,6 +50,9 @@ function check(name,v){
 export function loadViewers({config=readConfig(),env=process.env,request=fetch,store,path,sleep=pause,now=Date.now,maxWait=300000,patient=null}={}){
  const db=()=>store??=openStore(path);
  for(const name in config)check(name,config[name]);
+ // One account behind them, so one budget. Different caps would leave open which one counts.
+ for(const [name,v] of Object.entries(config))for(const [other,w] of Object.entries(config))
+  if(adapters[v.adapter].shared&&v.adapter===w.adapter&&['per_day','per_minute','day_zone'].some(k=>v[k]!==w[k]))throw Error(`Viewers ${name} and ${other} in config.json share one budget, so their caps must be the same`);
  return Object.fromEntries(Object.entries(config).map(([name,v])=>[name,createViewer(name,v,{env,request,db,sleep,now,maxWait,patient})]));
 }
 
@@ -65,7 +69,10 @@ function redact(text,secret){
 /** @typedef {ReturnType<typeof createViewer>} Viewer */
 function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
  const adapter=adapters[config.adapter],id=config.adapter+':'+config.model;
- const limits={id,per_day:config.per_day,per_minute:config.per_minute,day_zone:config.day_zone};
+ // Calls and pauses are counted under this name.
+ const budget=adapter.shared?config.adapter:id,reasoning=config.reasoning??null;
+ let reasoned=/** @type {number|null} */(null);
+ const limits={id:budget,per_day:config.per_day,per_minute:config.per_minute,day_zone:config.day_zone};
  const hears=!!config.audio;
  /** Everything a provider said goes through this before it is cut to length, stored or shown. JSON is parsed first: unescaping could break it. */
  const clean=text=>redact(text,adapter.key&&env[adapter.key]);
@@ -73,7 +80,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
 
  /** What makes two calls the same call. A viewer that is not sent the track has one answer for all tracks. */
  const key=({stimulus,question,repeat})=>sha256(canonical({render:stimulus.render_sha,track:heard(stimulus)?stimulus.track_sha:null,
-  viewer:id,prompt:promptVersion,question,repeat}));
+  viewer:id,prompt:promptVersion,question,repeat,...(reasoning?{reasoning}:{})}));
 
  async function send(input,allowance){
   const spend=()=>{if(allowance&&allowance.left<1)throw new ViewerError('budget',allowance.why??'this run has used all its calls')};
@@ -93,7 +100,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
    const start=performance.now();
    let status=0,headers=new Headers(),body;
    try{
-    if(adapter.answer)return {text:adapter.answer(input),ms:0};
+    if(adapter.answer)return {text:adapter.answer(input),ms:0,cut:false};
     const {url,headers:extra,body:payload}=adapter.request(config,input,secret);
     const response=await request(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(config.timeout_ms??120000),
      headers:{'Content-Type':'application/json',...extra},body:JSON.stringify(payload)});
@@ -108,7 +115,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
    // OpenRouter can report an error inside a 200 answer.
    const inside=body?.error??body?.choices?.[0]?.error;
    const code=status===200&&inside?Number(inside.code)||500:status;
-   if(code===200)return {text:readText(body),ms};
+   if(code===200)return {...readText(body),ms};
    const said=hide(inside?.message??(typeof inside==='string'?inside:''));
    if(code===503&&patient){
     const tries=waits503.length+1,minutes=waits503[busy++];
@@ -130,15 +137,19 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
  }
  /** The model's text as it came, key included, once it is certain that the model we asked for gave it for free. */
  function readText(body){
-  const {text,model,cost}=adapter.read(body);
+  const {text,model,cost,cut=false,thought=null}=adapter.read(body);
   if(cost)throw new ViewerError('trouble','the provider reports a price. Stop and check the account');
   if(model&&!adapter.same(model,config.model))throw new ViewerError('trouble','another model answered: '+clean(model).slice(0,100));
-  return text;
+  reasoned=thought;
+  return {text,cut};
  }
 
  return {
-  name,id,hears,per_day:config.per_day,key,
-  /** Calls left today. */
+  /** `budget`: viewers with the same one share their caps. `reasoning`: the setting sent with every request, null where the adapter fixes it. */
+  name,id,hears,budget,reasoning,per_day:config.per_day,key,
+  /** Reasoning tokens of the last answer, null if the provider did not say. Shows whether the setting works. */
+  reasoned:()=>reasoned,
+  /** Calls left today. For all viewers of its budget. */
   left:()=>db().left(limits,now()),
   /** 'done', 'failed' or null for a question that was not finished yet. */
   state(call){const row=db().get(key(call));return row?(row.failed?'failed':'done'):null},
@@ -153,7 +164,8 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
    if(!Number.isInteger(repeat)||repeat<0)throw Error('repeat must be 0 or more');
    const at=key({stimulus,question,repeat}),sound=heard(stimulus);
    const result=(answer,cached)=>{
-    const {failed,...fields}=answer;
+    // The contract has no field for the reasoning setting. It stays in the cache, and in the scorecard.
+    const {failed,reasoning:_,...fields}=answer;
     if(failed)throw new ViewerError('failed',failed);
     const r={stimulus:stimulus.id,viewer:id,heard_audio:sound,prompt_version:promptVersion,repeat,question,...fields,cached};
     const wrong=problems('viewer-result',r);
@@ -168,11 +180,14 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
    const input={text:promptText(question,sound),image:cleanImage(image),audio:sound?cleanAudio(audio):null};
    let answer;
    for(let n=1;n<=tries;n++){
-    const {text,ms}=await send(input,allowance);
-    try{answer={...readAnswer(text,clean),ms};break}
-    catch(e){answer={failed:e.message,text:clean(text??'').slice(0,2000)}}
+    const {text,ms,cut}=await send(input,allowance);
+    try{
+     // Also when it can be read: the model was not finished.
+     if(cut)throw Error('the token limit cut the answer off');
+     answer={...readAnswer(text,clean),ms};break;
+    }catch(e){answer={failed:e.message,text:clean(text??'').slice(0,2000)}}
    }
-   if(!fresh)db().put(at,answer);
+   if(!fresh)db().put(at,reasoning?{...answer,reasoning}:answer);
    return result(answer,false);
   }
  };

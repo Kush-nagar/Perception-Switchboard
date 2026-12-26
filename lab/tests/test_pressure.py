@@ -196,6 +196,18 @@ def test_the_held_out_viewer_is_one_no_director_saw(made):
     assert any("chosen by hand" in note and pressure.HELD_OUT in note for note in pressure.analyze(data, "fake:sim-another", n=100)["notes"])
 
 
+def test_omni_is_never_the_independent_check(made):
+    omni = "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    export = copy.deepcopy(made)
+    for s in export["stimuli"]:
+        s["predictions"].append({**s["predictions"][0], "viewer": omni})
+    new_sha(export)
+    data = pressure.read(encode(export))
+    assert pressure.held_out_viewer(data) == pressure.HELD_OUT
+    with pytest.raises(SystemExit, match="only scored"):
+        pressure.held_out_viewer(data, omni)
+
+
 def test_what_is_simulated_is_said(made):
     export = copy.deepcopy(made)
     del export["simulated"]

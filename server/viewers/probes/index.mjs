@@ -158,13 +158,15 @@ export function saveCard(card,folder=cardFolder){
  return file;
 }
 
+/** Another reasoning setting is another run. Viewers whose adapter fixes it have none, and neither have their scorecards. @param {any} a @param {any} b */
+export const sameReasoning=(a,b)=>JSON.stringify(a.reasoning??null)===JSON.stringify(b.reasoning??null);
 /** The unfinished run to go on with, or a new one. */
 export function openCard(viewer,cards,now=new Date()){
  const all=steps(viewer.hears),version=viewer.id==='rules:baseline'?'none':promptVersion;
  const material=sha256(canonical(all.map(s=>s.call.stimulus.id)));
- const last=cards.findLast(c=>c.viewer===viewer.id&&c.prompt_version===version);
+ const last=cards.findLast(c=>c.viewer===viewer.id&&c.prompt_version===version&&sameReasoning(c,viewer));
  if(last&&!last.finished&&last.suite===suiteVersion&&last.material===material)return {card:last,todo:all.slice(last.answers.length)};
- return {todo:all,card:{suite:suiteVersion,viewer:viewer.id,prompt_version:version,hears:viewer.hears,simulated:viewer.id.startsWith('fake:'),material,
+ return {todo:all,card:{suite:suiteVersion,viewer:viewer.id,prompt_version:version,...(viewer.reasoning?{reasoning:viewer.reasoning}:{}),hears:viewer.hears,simulated:viewer.id.startsWith('fake:'),material,
   started:now.toISOString(),finished:null,status:'open',noise_sd:null,probes:[],answers:[]}};
 }
 /**

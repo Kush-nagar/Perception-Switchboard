@@ -54,6 +54,8 @@ AI viewers appear in the engine menu only after they pass the blindness suite, w
 node tools/blindness.mjs --viewers gemini,groq
 ```
 
+Two more viewers, `openrouter` and `omni`, run on free OpenRouter models with one key and share one cap of 200 calls a day. They never appear in the engine menu: `openrouter` is the held-out viewer, which checks the others from outside, and `omni` is from the same company. Test them with `--viewers openrouter,omni`. Their provider logs what it gets and may train on it, so send it no scene with a recognizable person and no track with a voice.
+
 Add `--dry-run` to see the number of calls without sending any. A run that stops at a daily cap goes on when you start it again. Each run writes a scorecard to `data/scorecards/`, which stays out of the repository.
 
 The AI viewers judge the silent picture of a library scene, never an imported one, with at most 12 calls a run. The Director never sees human ratings.

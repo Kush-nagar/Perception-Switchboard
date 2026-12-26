@@ -96,9 +96,10 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
  const repeats=Number(o.repeats),retry=!!o['retry-failed'],{budgets,optimizers}=designs[o.design],most=Math.max(...budgets);
  if(!Number.isInteger(repeats)||repeats<1)throw Error('--repeats must be a whole number above 0');
  const scenes=chosenScenes(library,o.scenes).map(id=>openScene(id,{library}));
- // createPanel takes the held-out viewer out of `viewers`, so no search can reach it.
+ // createPanel takes the held-out viewer and all others of its maker out of `viewers`, so no search can reach it.
  const viewers=Object.fromEntries(Object.entries(load()).map(([name,v])=>[name,careful(v,retry)])),panel=createPanel(viewers,cards?{cards}:{});
  if(o.viewer===heldOutViewer)throw Error(o.viewer+' is the held-out viewer. No edit may be made for it.');
+ if(panel.status().held_out?.apart.includes(o.viewer))throw Error(o.viewer+' is from the maker of the held-out viewer. No edit may be made for it.');
  if(!panel.status().members.some(m=>m.name===o.viewer))throw Error(o.viewer+' has no passing scorecard. Run node tools/blindness.mjs --viewers '+o.viewer);
  const names=optimizers.includes('panel')?panel.status().members.map(m=>m.name):[o.viewer];
  const askedBy=optimizer=>optimizer==='rules'?[]:optimizer==='viewer'?[o.viewer]:names;

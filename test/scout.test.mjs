@@ -78,7 +78,7 @@ test('a viewer that did not hear a track has no vote on it, and one maker is one
  assert.equal(at(both,sound.id).disagreement,4);
  // Two models of one maker that contradict each other are one opinion: 7 and 3 make 5.
  const s=w.stimuli.find(x=>w.kind.get(x.id)==='differ');
- const family=w.predictions.map(p=>({...p,viewer:p.viewer==='fake:a'?'fake:gemini-x':'fake:gemma-y'})),third=w.stimuli.map(x=>says('fake:c',x,w.kind.get(x.id)==='agree'?7:5));
+ const family=w.predictions.map(p=>({...p,viewer:p.viewer==='fake:a'?'fake:nvidia/nemotron-x':'fake:nvidia/omni-y'})),third=w.stimuli.map(x=>says('fake:c',x,w.kind.get(x.id)==='agree'?7:5));
  assert.equal(pick({stimuli:w.stimuli,predictions:[...family,...third],n:3,seed:1}).pool.find(c=>c.stimulus===s.id).disagreement,0);
  assert.throws(()=>pick({stimuli:w.stimuli,predictions:family,n:3}),/at least two makers/);
 });
@@ -128,11 +128,11 @@ test('the command: panel members only, no second draw into the same file, simula
  assert.deepEqual(JSON.parse(readFileSync(out,'utf8')).picks,made.picks);
  await run(['--pick','9']);
  await assert.rejects(run(['--pick','9','--seed','8']),/already holds other picks/);
- const real=w.predictions.map(p=>({...p,viewer:p.viewer==='fake:a'?'groq:qwen/x':'gemini:gemini-x'})),outside=real.filter(p=>p.viewer[0]==='g').map(p=>({...p,viewer:'openrouter:google/gemma-x'}));
+ const real=w.predictions.map(p=>({...p,viewer:p.viewer==='fake:a'?'groq:qwen/x':'gemini:gemini-x'})),outside=real.filter(p=>p.viewer[0]==='g').map(p=>({...p,viewer:'openrouter:nvidia/nemotron-x'}));
  write([...real,...outside.slice(0,63)].filter((p,i,all)=>all.findIndex(q=>q.viewer===p.viewer&&q.stimulus===p.stimulus)===i));
  const next=await run(['--pick','9','--out',join(data,'real.json')],['groq:qwen/x','gemini:gemini-x']);
  assert.deepEqual([next.viewers,next.simulated],[['gemini:gemini-x','groq:qwen/x'],false]);
- assert.ok(lines.some(l=>l==='Left out, not a member of the panel: openrouter:google/gemma-x'));
+ assert.ok(lines.some(l=>l==='Left out, not a member of the panel: openrouter:nvidia/nemotron-x'));
  await assert.rejects(run(['--pick','9','--out',join(data,'none.json')]),/at least two makers/);
  write([...real,...w.predictions]);
  await assert.rejects(run(['--pick','9'],['groq:qwen/x']),/mixed/);
