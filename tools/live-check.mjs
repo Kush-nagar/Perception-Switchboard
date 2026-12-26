@@ -2,6 +2,7 @@
 //
 //   node tools/live-check.mjs [names, for example gemini,groq]
 //
+// The names are those in server/viewers/config.json: openrouter is the held-out viewer, omni the second one on OpenRouter.
 // It shows the store photo, plus a generated beep to viewers that hear. Nothing is cached; each request counts toward the daily cap.
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -10,6 +11,7 @@ import {sha256,stimulusId} from '../contracts/index.mjs';
 import {neutral,toRecipe} from '../public/core/recipe.mjs';
 import {rendererVersion} from '../public/core/render.mjs';
 import {loadViewers} from '../server/viewers/index.mjs';
+import {pictures} from '../server/viewers/probes/pictures.mjs';
 
 /** Two seconds of a quiet 440 Hz tone as WAV. */
 export function beep(rate=16000,seconds=2){
@@ -25,19 +27,21 @@ export async function main(argv,{viewers=undefined,log=console.log}={}){
  viewers??=loadViewers({maxWait:0});
  const names=argv.length?argv.join(',').split(','):Object.keys(viewers).filter(n=>n!=='fake');
  for(const n of names)if(!Object.hasOwn(viewers,n))throw Error('Unknown viewer '+n+'. Configured: '+Object.keys(viewers).join(', '));
- const image=readFileSync(new URL('../public/media/store.webp',import.meta.url)),audio=beep();
- const fields={scene:'store',source_sha:sha256(image),recipe:toRecipe(neutral),track:'beep',track_sha:sha256(audio),render_sha:sha256(image),renderer:rendererVersion};
- const stimulus={id:stimulusId(/** @type {any} */(fields)),...fields};
+ const webp=readFileSync(new URL('../public/media/store.webp',import.meta.url)),audio=beep();
  let ok=0,bad=0;
+ const thinking=v=>v.reasoning?` Reasoning ${JSON.stringify(v.reasoning)}, tokens spent on it: ${v.reasoned()??'not reported'}.`:'';
  for(const n of names){
-  const v=viewers[n];
+  // NVIDIA lists PNG and JPEG only.
+  const v=viewers[n],image=v.budget==='openrouter'?pictures().photo:webp;
+  const fields={scene:'store',source_sha:sha256(image),recipe:toRecipe(neutral),track:'beep',track_sha:sha256(audio),render_sha:sha256(image),renderer:rendererVersion};
+  const stimulus={id:stimulusId(/** @type {any} */(fields)),...fields};
   try{
    const r=await v.ask({stimulus,image,audio,fresh:true,tries:1});ok++;
-   log(`OK    ${n} (${v.id}) in ${r.ms} ms. Place visible: ${r.place_visible}. Heard sound: ${r.heard_audio}. Mean ${r.mean}, spread ${r.sd}. "${r.reason}"`);
+   log(`OK    ${n} (${v.id}) in ${r.ms} ms. Place visible: ${r.place_visible}. Heard sound: ${r.heard_audio}. Mean ${r.mean}, spread ${r.sd}. "${r.reason}"`+thinking(v));
   }catch(e){
    if(!e.kind)throw e;
    if(e.kind==='setup')log(`SKIP  ${n} (${v.id}): ${e.message}`);
-   else{bad++;log(`FAIL  ${n} (${v.id}): ${e.message}`)}
+   else{bad++;log(`FAIL  ${n} (${v.id}): ${e.message}${e.kind==='failed'?'.'+thinking(v):''}`)}
   }
  }
  return ok>0&&!bad;

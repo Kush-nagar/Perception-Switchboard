@@ -26,8 +26,8 @@ function provider(reply,more={}){
  const request=async(url,init)=>{
   const gemini=url.includes('googleapis'),body=JSON.parse(init.body);
   const parts=gemini?body.contents[0].parts.filter(p=>p.inlineData).map(p=>Buffer.from(p.inlineData.data,'base64'))
-   :[Buffer.from(body.messages[0].images?.[0]??body.messages[0].content[1].image_url.url.split(',')[1],'base64')];
-  const name=gemini?'gemini':url.includes('groq')?'groq':url.includes('11434')?'ollama':'openrouter';
+   :[body.messages[0].images?.[0]??body.messages[0].content[1].image_url.url.split(',')[1],...body.messages[0].content[2]?.input_audio?[body.messages[0].content[2].input_audio.data]:[]].map(x=>Buffer.from(x,'base64'));
+  const name=gemini?'gemini':url.includes('groq')?'groq':url.includes('11434')?'ollama':body.model===config.omni.model?'omni':'openrouter';
   calls.push(name);
   const text=reply({name,image:parts[0],audio:parts[1]??null,n:calls.length});
   return Response.json(gemini?{candidates:[{content:{parts:[{text}]}}],modelVersion:config.gemini.model}
@@ -42,7 +42,7 @@ const looks=(rating=6)=>({image})=>answer(image.equals(pictures().photo),image.e
 const folder=t=>{const dir=mkdtempSync(join(tmpdir(),'cards-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));return dir};
 const status=(card,id)=>card.probes.find(p=>p.id===id).status;
 /** A finished scorecard for the panel. */
-const card=(id,more={})=>({suite:suiteVersion,viewer:id,prompt_version:promptVersion,hears:id.startsWith('gemini')||id.startsWith('fake'),started:'2026-01-01',status:'passed',noise_sd:.1,probes:[],...more});
+const card=(id,more={})=>({suite:suiteVersion,viewer:id,prompt_version:promptVersion,hears:/^gemini|^fake|omni/.test(id),...(id.startsWith('openrouter')?{reasoning:{enabled:false}}:{}),started:'2026-01-01',status:'passed',noise_sd:.1,probes:[],...more});
 const id=name=>config[name].adapter+':'+config[name].model;
 const image=pictures().photo;
 const fields={scene:'store',source_sha:sha256(image),recipe:toRecipe(neutral),track:null,track_sha:null,render_sha:sha256(image),renderer:'2.0.0'};
@@ -113,9 +113,9 @@ test('sound: a shift is only called real when it is larger than the viewer\'s ow
 });
 test('request inspection: every real adapter is clean, and a leak is caught',async()=>{
  const {load,calls}=provider(looks());
- for(const name of ['gemini','groq','openrouter','ollama']){
+ for(const name of ['gemini','groq','openrouter','omni','ollama']){
   const r=await inspect(name,load);
-  assert.deepEqual([r.requests,r.found],[3,[]],name);assert.equal(r.same_for_all_tracks,name!=='gemini',name);
+  assert.deepEqual([r.requests,r.found],[3,[]],name);assert.equal(r.same_for_all_tracks,name!=='gemini'&&name!=='omni',name);
  }
  assert.equal(calls.length,0,'nothing is sent');
  const started=Date.now();
@@ -218,6 +218,32 @@ test('panel: a missing member or a single maker gives no combined number',async(
  assert.equal(one.combined,null);assert.match(one.note,/one maker/);
  await assert.rejects(createPanel(load(),{cards:()=>[]}).ask(call),{kind:'setup'});
 });
+test('omni: scored, but never in the panel, the Director or the record of the routes, whatever its scorecard says',async()=>{
+ const {load,calls}=provider(looks()),viewers=load(),omni=id('omni');
+ assert.equal(maker(omni),maker(id(heldOutViewer)));
+ const panel=createPanel(viewers,{cards:()=>Object.keys(config).map(n=>card(id(n)))}),s=panel.status();
+ assert.ok(!JSON.stringify([s.members,s.refused]).includes('omni'));assert.deepEqual(s.held_out.apart,['omni']);
+ assert.ok(Object.values(viewers).every(v=>v.id!==omni));
+ const {viewers:asked}=await panel.ask(call);
+ assert.ok(asked.every(v=>v.viewer!==omni)&&!calls.includes('omni'));
+ await assert.rejects(panel.ask(call,{only:'omni'}),{kind:'setup'});
+ // The Results page may show its scorecard.
+ const row=panel.scores().find(v=>v.id===omni);
+ assert.deepEqual([row.card.status,row.apart],['passed',true]);assert.ok(panel.others.includes(omni)&&!panel.others.includes(id(heldOutViewer)));
+});
+test('omni and the held-out viewer: 27 and 9 calls, and the reasoning setting is in the scorecard',async t=>{
+ const {load,calls}=provider(looks()),dir=folder(t);
+ for(const [name,count] of /** @type {const} */([['omni',27],['openrouter',9]])){
+  const before=calls.length,{card:c}=await run(load()[name],{load,folder:dir});
+  assert.equal(calls.length-before,count);assert.equal(c.status,'passed');assert.deepEqual(c.reasoning,{enabled:false});
+ }
+ assert.ok(!('reasoning' in (await run(load().groq,{load,folder:dir})).card));
+ // A card made with another setting is neither continued nor counted.
+ const open={...readCards(dir).find(c=>c.viewer===id('omni')),finished:null,answers:[]};
+ assert.equal(openCard(load().omni,[{...open,answers:[1,2]}]).todo.length,25);
+ assert.equal(openCard(load().omni,[{...open,answers:[1,2],reasoning:{enabled:true}}]).todo.length,27);
+ assert.equal(createPanel(load(),{cards:()=>[{...open,reasoning:{enabled:true}}]}).scores().find(v=>v.id===id('omni')).outdated,true);
+});
 test('the Director cannot get scores of the held-out viewer',async()=>{
  const {load,calls}=provider(looks()),viewers=load(),out=viewers[heldOutViewer].id;
  viewers.twin={...viewers[heldOutViewer],name:'twin'};
@@ -227,7 +253,7 @@ test('the Director cannot get scores of the held-out viewer',async()=>{
  assert.ok(Object.values(viewers).every(v=>v.id!==out));
  const s=panel.status();
  assert.ok([...s.members,...s.refused].every(m=>m.id!==out));
- assert.equal(s.held_out.id,out);assert.match(s.held_out.note,/same maker/);assert.equal(maker(out),'google');
+ assert.equal(s.held_out.id,out);assert.match(s.held_out.note,/omni.*same maker/);assert.equal(maker(out),'nvidia');
  const {viewers:asked}=await panel.ask(call);
  assert.ok(asked.length>1&&asked.every(v=>v.viewer!==out));assert.ok(!calls.includes('openrouter'));
  assert.throws(()=>createPanel(viewers),/held-out/,'a wrong name is an error, not an open door');

@@ -76,6 +76,11 @@ export async function main(argv,{load:loader=loadViewers,viewers=undefined,log=c
   const f=forecast(viewers[n],calls,retryFailed);
   log(`${n} (${viewers[n].id}): ${f.calls} calls to send, ${f.done} already stored, for ${f.results} results. ${f.days} ${f.days===1?'day':'days'} at ${viewers[n].per_day} a day, ${f.today} left today.`);
  }
+ for(const own of Object.values(Object.groupBy(names,n=>viewers[n].budget))){
+  if(own.length<2)continue;
+  const v=viewers[own[0]],open=own.reduce((sum,n)=>sum+forecast(viewers[n],calls,retryFailed).calls,0),time=days(v,open);
+  log(`${own.join(' and ')} share these ${v.per_day} calls a day: ${open} calls together, ${time} ${time===1?'day':'days'}.`);
+ }
  if(o['dry-run'])return true;
  const done=await Promise.all(names.map(n=>score(viewers[n],calls,load,{retryFailed})));
  const out=o.out??o.set.replace(/\.json$/i,'')+'.predictions.json';

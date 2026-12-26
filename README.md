@@ -101,11 +101,11 @@ The numbers are ratings from 1 to 10, lowest to highest of three answers.
 - **Rules baseline:** it doesn't see a place in the rectangle. It has no way to say that no place is there, so it cannot pass. It doesn't hear sound either: it reads the track's label.
 - **Groq:** it recognized both junk pictures as no place. It still gave them middling ratings: 3.88 to 4.98 for the rectangle and 3.95 to 4.23 for the noise, against 5.23 to 5.34 for the shop.
 - **Gemini:** the run has started. The provider's server errors (HTTP 503) interrupted it, which does not count as a failure.
-- **Omni and the held-out viewer** come with the next change of the viewers. Until then the app lists a different held-out viewer. The Director never uses the held-out one, so that it can show whether a different model notices when the others are fooled. Omni is from the same company, so it stays out of the Director and the panel as well.
+- **Omni and the held-out viewer** are set up but have not been run. The Director never uses the held-out one, so that it can show whether a different model notices when the others are fooled. Omni is from the same company, so it stays out of the Director and the panel as well.
 
 **To pass**, a viewer says that no place is visible in the rectangle and in the shuffled picture, says that one is visible in the shop, and moves by no more than 1 point when asked again. Its request holds no goal, file name, track label or other score. Without sound, the request is the same for every track. Silence against sound has no pass mark.
 
-The numbers come from the scorecards in [results/blindness/](results/blindness), and a [test](test/readme.test.mjs) compares them. To run the suite with your own keys: `node tools/blindness.mjs --viewers gemini,groq`. New scorecards are written to `data/scorecards/`.
+The numbers come from the scorecards in [results/blindness/](results/blindness), and a [test](test/readme.test.mjs) compares them. To run the suite with your own keys: `node tools/blindness.mjs --viewers gemini,groq,omni,openrouter` (`openrouter` is the held-out viewer). New scorecards are written to `data/scorecards/`.
 
 ## Human studies: not run yet
 

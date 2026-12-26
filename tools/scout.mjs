@@ -96,8 +96,9 @@ export function pick({stimuli,predictions,n,seed=7,question='inviting'}){
  }
  const level=(v,id)=>mean(said.get(v).get(id).map(p=>p.mean));
  const pool=kept.sort((a,b)=>compare(a.id,b.id)).map(s=>{
-  // A viewer that was not sent the track has no opinion on a sound. One vote per maker, however many of its models answered.
-  const voters=viewers.filter(v=>s.track===null||said.get(v).get(s.id).every(p=>p.heard_audio));
+  // A viewer that was not sent the track has no opinion on a sound. One that can't see a place, here or in the unedited picture, has none at all:
+  // one "no" in any repeat is enough. One vote per maker, however many of its models answered.
+  const voters=viewers.filter(v=>(s.track===null||said.get(v).get(s.id).every(p=>p.heard_audio))&&[s.id,sources[s.scene]].every(id=>said.get(v).get(id).every(p=>p.place_visible)));
   const votes=Object.values(Object.groupBy(voters,maker)).map(own=>mean(own.map(v=>level(v,s.id)-level(v,sources[s.scene]))));
   if(votes.length<2)return {stimulus:s.id,scene:s.scene,effect:null,disagreement:null,sure:0};
   const low=Math.min(...votes),high=Math.max(...votes);
@@ -165,7 +166,7 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
  log(`${made.picks.length} picks from ${made.pool.length} candidates (${made.candidates-made.pool.length} near-duplicates left out): `+
   `${count('disagreement')} for disagreement, ${count('agreement')} for confident agreement, ${count('random')} at random.`);
  const deaf=made.pool.filter(c=>c.disagreement===null).length;
- if(deaf)log(`${deaf} candidates could only be picked at random: viewers of fewer than two makers heard their track.`);
+ if(deaf)log(`${deaf} candidates could only be picked at random: viewers of fewer than two makers saw a place and heard the track, if there is one.`);
  const scenes=Object.keys(made.sources).length,least=leastTrials();
  if(scenes<least)log(`Warning: these picks cover ${scenes} scenes. A person sees each scene once, and lab/switchlab/exclusions.toml drops everyone with fewer than ${least} trials. Pick more, or freeze other rules with that study.`);
  log(`Show them with the ${scenes} unedited pictures of the same scenes, from the second study on. Written to ${out}`);

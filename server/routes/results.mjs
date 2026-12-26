@@ -20,10 +20,10 @@ export const begun=['gemini:gemini-helium'];
 const only=(from,...keys)=>Object.fromEntries(keys.map(k=>[k,from[k]]));
 const each=(from,change)=>Object.fromEntries(Object.entries(from).map(([k,v])=>[k,change(v)]));
 
-/** The parts of a summary.json that the page shows. A list of what may pass, so nothing new in the file gets out by itself. @param {any} s @param {string} [heldOut] id of the viewer that is taken out */
-export function pickReport(s,heldOut){
+/** The parts of a summary.json that the page shows. A list of what may pass, so nothing new in the file gets out by itself. @param {any} s @param {string} [heldOut] id of the viewer that is taken out @param {string[]} [others] ids that may be shown although they come from the same provider */
+export function pickReport(s,heldOut,others=[]){
  // By provider, so that a report from before a change of its model is covered too.
- const secret=id=>Boolean(heldOut)&&id.split(':')[0]===heldOut.split(':')[0];
+ const secret=id=>Boolean(heldOut)&&id.split(':')[0]===heldOut.split(':')[0]&&(id===heldOut||!others.includes(id));
  // The lab writes the largest miss of each viewer, largest first. The page shows the first one of a viewer it may show.
  const pickMiss=q=>{
   const misses=q.failures.filter(f=>!secret(f.viewer)),f=misses[0];
@@ -61,21 +61,21 @@ export function readFolder(folder){
  * `running`: a run with today's questions is newer than the result shown and not finished.
  * The newest finished scorecard of a viewer, or how far it is. The scores of an unfinished run stay on the server.
  * The page calls these results real, so a simulated scorecard never counts.
- * @param {{id:string, outdated?:boolean, today?:{started:string,finished:boolean}[]}} viewer as the panel names it @param {any[]} cards
+ * @param {{id:string, outdated?:boolean, today?:{started:string,finished:boolean}[], apart?:boolean}} viewer as the panel names it @param {any[]} cards
  */
-export function stateOf({id,outdated=false,today=[]},cards){
+export function stateOf({id,outdated=false,today=[],apart=false},cards){
  const done=cards.filter(c=>c.viewer===id&&c.finished&&c.simulated===false).sort((a,b)=>a.started<b.started?-1:1).at(-1);
- return {id,card:done?showCard(done):null,running:today.some(r=>!r.finished&&(!done||r.started>done.started))||(!done&&begun.includes(id)),
+ return {id,...(apart?{apart}:{}),card:done?showCard(done):null,running:today.some(r=>!r.finished&&(!done||r.started>done.started))||(!done&&begun.includes(id)),
   outdated:done?!done.current&&!today.some(r=>r.started===done.started):outdated};
 }
 /**
- * One row per viewer. None of `scores` may be of the held-out viewer.
- * @param {any} rules @param {{id:string, card:any}[]} scores @param {string|undefined} heldOut
+ * One row per viewer. The role "apart": compared with people like the others, but never in the Director or the panel. None of `scores` may be of the held-out viewer.
+ * @param {any} rules @param {{id:string, card:any, apart?:boolean}[]} scores @param {string|undefined} heldOut
  */
 export function viewerRows(rules,scores,heldOut){
  return [{id:'rules:baseline',role:'rules',card:rules},
   // The made-up viewer is for tests and the local one is optional, so nobody misses them.
-  ...scores.filter(v=>!v.id.startsWith('fake:')&&(v.card||!v.id.startsWith('ollama:'))).map(v=>({...v,role:'panel'})),
+  ...scores.filter(v=>!v.id.startsWith('fake:')&&(v.card||!v.id.startsWith('ollama:'))).map(({apart,...v})=>({...v,role:apart?'apart':'panel'})),
   ...(heldOut?[{id:heldOut,role:'held-out',card:null}]:[])];
 }
 /** Where the pictures and sounds of a study are: hash to file, and the sound of each stimulus. */
@@ -94,7 +94,7 @@ function load(media,sha){
  try{const data=readFileSync(media.files.get(sha));return sha256(data)===sha?data:null}catch{return null}
 }
 /** The report to show: the newest real one, else the newest simulated one, else the sample. */
-function newest(folder,heldOut){
+function newest(folder,heldOut,others){
  const found=[],problems=[];
  let names=[];
  try{names=readdirSync(join(folder,'reports'),{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>d.name)}catch(e){if(e.code!=='ENOENT')throw e}
@@ -103,7 +103,7 @@ function newest(folder,heldOut){
   try{
    const file=JSON.parse(readFileSync(join(folder,'reports',name,'summary.json'),'utf8'));
    if(Object.values(file.questions).some(q=>!('failures' in q))){problems.push('The report '+name+' was made by an older version of the lab, which did not write the largest miss of each viewer. Make the report again to show it.');continue}
-   report=pickReport(file,heldOut);
+   report=pickReport(file,heldOut,others);
   }
   catch(e){if(e.code!=='ENOENT')problems.push('The report '+name+' could not be read, so it is not shown.');continue}
   // Nobody looks at the main result while people can still take part.
@@ -117,9 +117,9 @@ function newest(folder,heldOut){
 }
 /** The rows of the blindness suite. Only viewers that the panel names are looked up, and the panel never names the held-out one. @param {{scores:()=>any[], heldOut:string|null}} panel @param {any[]} cards */
 export const blindness=(panel,cards)=>viewerRows(stateOf({id:'rules:baseline'},cards).card,panel.scores().map(v=>stateOf(v,cards)),panel.heldOut??undefined);
-/** Everything the page needs. @param {{scores:()=>any[], heldOut:string|null}} panel @param {string} [folder] @param {string} [published] */
+/** Everything the page needs. @param {{scores:()=>any[], heldOut:string|null, others?:string[]}} panel @param {string} [folder] @param {string} [published] */
 export function readResults(panel,folder=home,published=committed){
- const heldOut=panel.heldOut??undefined,{report,problems}=newest(folder,heldOut);
+ const heldOut=panel.heldOut??undefined,{report,problems}=newest(folder,heldOut,panel.others);
  const real=readFolder(published).map(c=>({...c,current:true}));
  let rows;
  // The message of the error names a file, which can be one of the held-out viewer.

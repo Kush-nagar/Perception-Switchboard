@@ -209,6 +209,21 @@ test('a viewer finds no place: never a chosen edit, never an original, and no fi
  const calls=w.asked.length,rest=w.items.map(s=>s.id).filter(id=>id!=='made-up-3').join();
  assert.equal((await w.run(...live,'--scenes',rest,'--out',join(w.data,'second'))).done,true);
  assert.equal(w.asked.length,calls,'nothing is asked twice');
+ // Also while other scores are missing: a complete file of one repeat, then a second repeat that finds no place and hits a daily cap.
+ const more=world(t);
+ await more.run(...live);
+ assert.ok(existsSync(join(more.out,'predictions.json')));
+ more.blind=(name,call)=>name==='openrouter'&&call.repeat===2;
+ let finals=0;
+ more.fault=(name,call)=>{if(name==='openrouter'&&call.repeat===2&&++finals>1)throw new ViewerError('budget','the daily cap is reached')};
+ const half=await more.run(...live,'--repeats','2');
+ assert.match(half.said,/can't see a place in the [^]*The final scores are not complete/);
+ assert.ok(!existsSync(join(more.out,'predictions.json')));
+ // Stopped by hand right after such an answer: the old file is already gone.
+ writeFileSync(join(more.out,'predictions.json'),'[]');
+ more.fault=(name,call)=>{if(name==='openrouter'&&call.repeat===2)throw Error('interrupted')};
+ await assert.rejects(more.run(...live,'--repeats','2'),/interrupted/);
+ assert.ok(!existsSync(join(more.out,'predictions.json')));
  // Said at once, also while other final scores are still missing: here the last ones hit a daily cap.
  const early=world(t,{cap:20});
  early.blind=name=>name==='openrouter';
@@ -227,7 +242,7 @@ test('a viewer finds no place: never a chosen edit, never an original, and no fi
 
 test('it switches the waiting after an HTTP 503 on, for the search and for the held-out viewer',async t=>{
  const w=world(t),naps=[],given=[],limits={audio:false,per_day:1000,per_minute:1000,day_zone:'UTC'};
- const config={groq:{...limits,adapter:'groq',model:'made-up'},openrouter:{...limits,adapter:'openrouter',model:'made-up:free'}};
+ const config={groq:{...limits,adapter:'groq',model:'made-up'},openrouter:{...limits,adapter:'openrouter',model:'made-up:free',reasoning:{enabled:false}}};
  const load=options=>{given.push(options);return loadViewers({config,env:{PS_GROQ_API_KEY:'a',PS_OPENROUTER_API_KEY:'b'},store:w.store,now:()=>w.clock.now,
   request:/** @type {any} */(async()=>new Response('{}',{status:503})),sleep:async ms=>{naps.push(ms);w.clock.now+=ms},...options})};
  const lines=[],cards=()=>[{...w.options.cards()[1],viewer:'groq:made-up'}];
@@ -242,6 +257,10 @@ test('what it refuses, before anything is sent',async t=>{
  await assert.rejects(main([],{...w.options,library:undefined}),/8 approved scenes or more\. The library has 0\. Nothing was made or sent/,'the real library has no approved scene');
  await assert.rejects(w.run('--design','C'),/Unknown design C/);
  await assert.rejects(w.run('--viewer','openrouter'),/held-out viewer/);
+ // With the real names, and a passing scorecard for each.
+ const file=JSON.parse(readFileSync(new URL('../server/viewers/config.json',import.meta.url),'utf8')).viewers,ids=['gemini','groq','openrouter','omni'].map(n=>file[n].adapter+':'+file[n].model);
+ const cards=()=>ids.map(viewer=>({...w.options.cards()[0],viewer,hears:/gemini|omni/.test(viewer),...(/^openrouter/.test(viewer)?{reasoning:{enabled:false}}:{})}));
+ for(const flags of [[],['--design','A']])await assert.rejects(main([...flags,'--viewer','omni'],{...w.options,cards,load:()=>loadViewers({env:{},store:w.store})}),/omni is from the maker of the held-out viewer/);
  await assert.rejects(w.run('--viewer','nobody'),/no passing scorecard/);
  await assert.rejects(w.run('--repeats','0'),/--repeats/);
  await assert.rejects(w.run('--scenes','made-up-1,made-up-2'),/You named 2/);

@@ -49,7 +49,7 @@ function opening(data,photo,level){
  // The rules answer "a place" to every picture by design, so that word must not look like something they saw.
  const said=(role,card,id)=>role==='rules'?'can’t tell':probeOf(card,id)?.status!=='pass'?'✕ not recognized':id==='photo'?'✓ said: a place':'✓ said: no place';
  const rows=data.viewers.map(({id,role,card,running,outdated})=>{
-  const who=[nameOf(id),h('small',null,role==='rules'?'average color, no AI':role==='held-out'?'AI, kept aside as a check':'AI, run by '+upper(id.split(':')[0]))];
+  const who=[nameOf(id),h('small',null,role==='rules'?'average color, no AI':role==='held-out'?'AI, kept aside as a check':role==='apart'?'AI, only scored: it never judges edits of the light':'AI, run by '+upper(id.split(':')[0]))];
   if(!card)return [who,h('td',{colspan:5,class:'none'},role==='held-out'?'Not shown here, so that the AI that edits the light can’t learn from it':outdated?'Not run yet with the current questions':running?'In progress. Scores appear when every check is finished':'Not run yet')];
   return [who,[day(card.started),h('small',null,card.answers+' answers'+(outdated?', with earlier questions':'')+(running?'. A newer run is in progress':''))],...['blank','shuffled','photo'].map(p=>[spanOf(card,p),h('small',null,said(role,card,p))]),
    card.status==='passed'?'✓ Passed':'✕ Failed'];

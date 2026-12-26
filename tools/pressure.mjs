@@ -96,9 +96,10 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
  const repeats=Number(o.repeats),retry=!!o['retry-failed'],{budgets,optimizers}=designs[o.design],most=Math.max(...budgets);
  if(!Number.isInteger(repeats)||repeats<1)throw Error('--repeats must be a whole number above 0');
  const scenes=chosenScenes(library,o.scenes).map(id=>openScene(id,{library}));
- // createPanel takes the held-out viewer out of `viewers`, so no search can reach it.
+ // createPanel takes the held-out viewer and all others of its maker out of `viewers`, so no search can reach it.
  const viewers=Object.fromEntries(Object.entries(load()).map(([name,v])=>[name,careful(v,retry)])),panel=createPanel(viewers,cards?{cards}:{});
  if(o.viewer===heldOutViewer)throw Error(o.viewer+' is the held-out viewer. No edit may be made for it.');
+ if(panel.status().held_out?.apart.includes(o.viewer))throw Error(o.viewer+' is from the maker of the held-out viewer. No edit may be made for it.');
  if(!panel.status().members.some(m=>m.name===o.viewer))throw Error(o.viewer+' has no passing scorecard. Run node tools/blindness.mjs --viewers '+o.viewer);
  const names=optimizers.includes('panel')?panel.status().members.map(m=>m.name):[o.viewer];
  const askedBy=optimizer=>optimizer==='rules'?[]:optimizer==='viewer'?[o.viewer]:names;
@@ -213,7 +214,13 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
  const wanted=scoring(stimuliOf(pairs)),image=sha=>Buffer.from(files.get(sha));
  const predictions=[];
  for(const {stimulus,repeat} of wanted)predictions.push(await rulesViewer.ask({stimulus,image:image(stimulus.render_sha),question,repeat}));
- const done=await Promise.all(scorers.map(v=>score(v,wanted,image,{retryFailed:retry,log})));
+ // A file of an earlier start, with fewer repeats, would hide an answer without a place. So it goes with the first one, also if this run is stopped.
+ const strict=v=>({...v,async ask(call){
+  const r=await v.ask(call);
+  if(!r.place_visible)rmSync(at('predictions.json'),{force:true});
+  return r;
+ }});
+ const done=await Promise.all(scorers.map(v=>score(strict(v),wanted,image,{retryFailed:retry,log})));
  const all=[...predictions,...done.flatMap(d=>d.results)],blind=blindScores(pairs,all);
  if(blind.length)log(`These pairs have no valid score:\n${blind.join('\n')}\nNo study can use them. Leave the scenes out with --scenes and name another folder with --out. All other answers are kept.`);
  if(done.some(d=>d.failed||d.missing)){
@@ -222,8 +229,6 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
   return false;
  }
  if(blind.length){
-  // One of an earlier start with fewer repeats would hide this.
-  rmSync(at('predictions.json'),{force:true});
   log('No predictions.json was written.');
   return false;
  }

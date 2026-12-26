@@ -27,7 +27,7 @@ export async function main(argv,{load=loadViewers,log=console.log}={}){
  const done=await Promise.all(names.map(n=>run(viewers[n],{load,folder})));
  names.forEach((n,i)=>{
   const {card,file,stopped}=done[i];
-  log(`\n${n}: ${card.status.toUpperCase()}${card.simulated?' (simulated answers, not from a model)':''}. Prompt ${card.prompt_version}, own noise ${card.noise_sd??'unknown'}.`);
+  log(`\n${n}: ${card.status.toUpperCase()}${card.simulated?' (simulated answers, not from a model)':''}. Prompt ${card.prompt_version}${card.reasoning?', reasoning '+JSON.stringify(card.reasoning):''}, own noise ${card.noise_sd??'unknown'}.`);
   for(const p of card.probes)log(`  ${p.status.padEnd(8)} ${p.title}: ${p.finding}`);
   if(stopped)log('  Stopped: '+stopped+'. Run the same command again to go on.');
   log('  '+file);

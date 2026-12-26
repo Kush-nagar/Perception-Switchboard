@@ -13,6 +13,7 @@ Everyone who finished counts, except who chose the same side in all 18 pairs (ex
 import argparse
 import hashlib
 import json
+import re
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -30,6 +31,7 @@ BUDGETS = (2, 8, 32)
 CELLS = [(o, b) for o in OPTIMIZERS for b in BUDGETS]
 # The same two designs as in server/study/pairs.mjs.
 DESIGNS = {"A": CELLS, "B": [(o, b) for o in ("rules", "viewer") for b in (2, 32)]}
+ONLY_SCORED = re.compile(r"nemotron.*omni")
 MEASURES = {"own": "the score of the viewer it was optimized for", "held_out": "the score of the held-out viewer", "win": "the human win rate"}
 PAIRS_EACH = 18
 SAME_SIDE = f"chose the same side in all {PAIRS_EACH} pairs"
@@ -148,10 +150,11 @@ def read(source, rules_path=RULES) -> Data:
 # ---- numbers
 
 def held_out_viewer(data: Data, name=None) -> str:
-    """The viewer that no Director saw."""
+    """The viewer that no Director saw. Omni shares its maker, so it is never used as the independent check."""
     named = {v for p in data.pairs for v in p["viewers"]}
-    free = sorted(set(data.scores.viewer) - named)
+    free = sorted(v for v in set(data.scores.viewer) - named if not ONLY_SCORED.search(v))
     if name is not None:
+        _refuse(bool(ONLY_SCORED.search(name)), f"{name} is only scored, it is not an independent check")
         _refuse(name in named, f"{name} is named in a pair, so it was not held out")
         _refuse(name not in free, f"The export has no scores of {name}")
         return name
@@ -223,10 +226,10 @@ def analyze(data: Data, held_out=None, n=DRAWS, seed=0) -> dict:
     total, left = len(data.choices), int(data.choices.left.sum())
     named = sorted({v for p in data.pairs for v in p["viewers"]})
     notes = list(data.notes)
-    others = sorted(set(data.scores.viewer) - {held_out, *named})
+    others = sorted(v for v in set(data.scores.viewer) - {held_out, *named} if not ONLY_SCORED.search(v))
     if others:
         notes.append(f"The held-out viewer was chosen by hand. These viewers were not used by a Director either: {', '.join(others)}.")
-    if "gemma" in held_out and any("gemini" in v for v in named):
+    if "nvidia/" in held_out and any("nvidia/" in v for v in named):
         notes.append("The held-out viewer comes from the same company as a viewer the Director saw, so it is not fully independent.")
     return {
         "simulated": data.label is not None, "label": data.label, "stamp": {**data.stamp, "draws": n, "seed": seed},

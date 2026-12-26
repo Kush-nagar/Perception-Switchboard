@@ -162,10 +162,11 @@ test('Guard: hiding most edges of one region is refused although the whole pictu
 const config={
  gemini:{adapter:'gemini',model:'gemini-helium',audio:true,per_day:1000,per_minute:1000,day_zone:'UTC'},
  groq:{adapter:'groq',model:'qwen/qwen3.8-27b',audio:false,per_day:1000,per_minute:1000,day_zone:'UTC'},
- openrouter:{adapter:'openrouter',model:'google/gemma-4-31b-it:free',audio:false,per_day:1000,per_minute:1000,day_zone:'UTC'}
+ openrouter:{adapter:'openrouter',model:'nvidia/nemotron-3.5-super-vl:free',audio:false,reasoning:{enabled:false},per_day:1000,per_minute:1000,day_zone:'UTC'},
+ omni:{adapter:'openrouter',model:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',audio:true,reasoning:{enabled:false},per_day:1000,per_minute:1000,day_zone:'UTC'}
 };
 const passed=(name,more={})=>({suite:suiteVersion,viewer:config[name].adapter+':'+config[name].model,prompt_version:promptVersion,hears:config[name].audio,started:'2026-01-01',status:'passed',noise_sd:.1,probes:[],...more});
-function panelOf(reply=(/** @type {any} */_)=>/** @type {any} */({}),cards=[passed('gemini'),passed('groq'),passed('openrouter')]){
+function panelOf(reply=(/** @type {any} */_)=>/** @type {any} */({}),cards=[passed('gemini'),passed('groq'),passed('openrouter'),passed('omni')]){
  const sent=[];
  let clock=Date.UTC(2026,0,1); // its own, so that nothing really waits
  const request=async(url,init)=>{
@@ -189,7 +190,7 @@ test('Node: panel and single viewer as engines, with the edit as a valid Stimulu
  assert.deepEqual(problems('stimulus',store.render(run.trace[0].recipe).stimulus),[]);
  const again=await direct({...store.small,goal:'Welcoming',budget:4,engine:viewerEngine({panel,scene:store,only:'groq'})});
  assert.equal(again.source.calls,0,'an answer in the cache costs nothing');assert.deepEqual(again.engine.viewers,['groq:qwen/qwen3.8-27b']);
- assert.throws(()=>viewerEngine({panel,scene:store,only:'openrouter'}),/no passing scorecard/,'the held-out viewer has none here, whatever its card says');
+ for(const only of ['openrouter','omni'])assert.throws(()=>viewerEngine({panel,scene:store,only}),/no passing scorecard/,'the held-out viewer and omni have none here, whatever their cards say');
  assert.throws(()=>viewerEngine({panel:panelOf(undefined,[passed('groq')]).panel,scene:store}),/two different makers/);
  assert.equal(viewerEngine({panel:panelOf(undefined,[passed('groq',{noise_sd:null})]).panel,scene:store,only:'groq'}).margin,1);
 });
@@ -243,7 +244,7 @@ test('route: a Contrarian run stays within 12 calls, tells no goal and never ask
   assert.ok(sent.every(s=>s.name!=='openrouter'&&!/welcoming|eerie|recipe|store/i.test(s.body.replace(/[A-Za-z0-9+/=]{200,}/g,''))));
  }
  const seen=await studio(panelOf().panel)('');
- assert.equal(seen.data.ready,true);assert.doesNotMatch(JSON.stringify(seen.data),/gemma|openrouter|held/);
+ assert.equal(seen.data.ready,true);assert.doesNotMatch(JSON.stringify(seen.data),/nemotron|omni|openrouter|held/,'the engine menu is made from this');
 });
 test('route: repeated requests count, so a bad day ends the run at 12 instead of going over',async()=>{
  for(const reply of [({n})=>n>2?{text:'no idea'}:{},({n})=>n%4?new Response('{}',{status:429,headers:{'retry-after':'1'}}):{}]){
@@ -266,7 +267,8 @@ test('route: stop ends the run before its next request; a new run ends the old o
 });
 test('route: refuses what it does not know, and says why nobody can score',async()=>{
  const call=studio(panelOf(undefined,[]).panel),{data}=await call('');
- assert.deepEqual([data.ready,data.members],[false,[]]);assert.deepEqual(data.refused.map(v=>v.why),['no scorecard','no scorecard']);
+ assert.deepEqual([data.ready,data.members],[false,[]]);assert.doesNotMatch(JSON.stringify(data),/nemotron|openrouter/);
+ assert.equal((await studio(panelOf().panel)('/start',{scene:'store',engine:'viewer',viewer:'omni',directors:1})).status,409);assert.deepEqual(data.refused.map(v=>v.why),['no scorecard','no scorecard']);
  const ok={scene:'store',engine:'viewer',viewer:'groq',directors:1};
  assert.equal((await call('/start',ok)).status,409);
  for(const [bad,status] of /** @type {[any,number][]} */([[{...ok,scene:'attic'},422],[{...ok,viewer:undefined},400],[{...ok,engine:'rules'},400],[{...ok,directors:3},400],[null,400]]))assert.equal((await call('/start',bad)).status,status);

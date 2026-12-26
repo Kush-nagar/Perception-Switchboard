@@ -12,7 +12,7 @@ export default {
   },
   "stamp": {
    "data_sha256": "847fe767c42c42215a1e03adca9007ee2d59554996fd1fc564ed0361a6f14208",
-   "commit": "36af1e03462e1724e1e55143202072e20a697c12",
+   "commit": "8fb88e3f894807f8f7c8ecf3ef161a1484d2e3f1",
    "uncommitted_changes": false
   },
   "notes": [],
@@ -2148,7 +2148,7 @@ export default {
    "id": "rules:baseline",
    "role": "rules",
    "card": {
-    "started": "2026-12-26T01:38:37.611Z",
+    "started": "2026-12-26T17:36:08.559Z",
     "status": "failed",
     "simulated": false,
     "blank": {
@@ -2182,7 +2182,13 @@ export default {
    "role": "panel"
   },
   {
-   "id": "openrouter:google/gemma-4-31b-it:free",
+   "id": "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+   "card": null,
+   "outdated": false,
+   "role": "apart"
+  },
+  {
+   "id": "openrouter:nvidia/nemotron-3.5-super-vl:free",
    "role": "held-out",
    "card": null
   }

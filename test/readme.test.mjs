@@ -11,7 +11,7 @@ const span=list=>{const a=Math.min(...list),b=Math.max(...list);return a===b?Str
 const signed=x=>(x>0?'+':'−')+Math.abs(x);
 const mark={pass:'✓ Pass',fail:'✕ **Fail**',none:'Does not apply',recorded:'Recorded'};
 const probe=(card,id)=>card.probes.find(p=>p.id===id);
-const names={rules:'Rules baseline',groq:'Groq',gemini:'Gemini'};
+const names={rules:'Rules baseline',groq:'Groq',gemini:'Gemini',openrouter:'Omni'};
 /** The row of a scorecard in the README. When a card is added, this test fails and prints the row to paste. */
 function row(card){
  const cell=(id,more=p=>p.ratings?', '+span(p.ratings):'')=>{const p=probe(card,id);return mark[p.status]+(['none'].includes(p.status)?'':more(p))};

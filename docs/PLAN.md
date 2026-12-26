@@ -73,6 +73,8 @@ flowchart TD
 | **Viewer** | Rendered image, optional audio, neutral question | Goal, file names, track labels, other scores, Director's reason | Rating distribution, `place_visible`, one reason |
 | **Scout** | Viewer predictions only | Human ratings of the current study | Ranked list with the reason each item was picked |
 
+**Omni** is a further viewer that sees and hears. It is compared with people in Study 1 like the others, but it is never in the panel, the Director or the engine menu, and no edit of Study 2 may be made for it: it comes from the same company as the held-out viewer. For the same reason it is not used as an independent check.
+
 Old rule-based critics stay under the name **rules baseline**. They are the comparison to beat, and the start of the story.
 
 ### Stack
@@ -194,6 +196,8 @@ A viewer joins the panel only after these probes. Results go into a scorecard th
 
 The rules baseline must fail the first two. Keep that as a test.
 
+An answer that the token limit cut off is an error, never a rating. A viewer with a reasoning setting in `config.json` has it in its scorecard and next to every stored answer. The ViewerResult contract stays as it is. Another setting is another run: old answers and scorecards don't count for it.
+
 ### Study 1: light and sound
 
 - **Design.** 12 scenes x 2 grades (warm, cold) x 2 sounds (calm, tense) = 48 stimuli. Four lists. Each person sees every scene once and every combination three times. 12 trials of about 15 seconds, plus one audio check and one attention check, and at the end one short question per scene about recognizing it.
@@ -218,6 +222,8 @@ With 4 scenes instead of 12, 40 people reach only 43% at 0.8 points. **More scen
 
 ### What the AI viewers are scored on
 
+Scored in Study 1: Gemini and Omni (light and sound), Groq and the held-out viewer (light only).
+
 1. **Shift:** predicted minus actual change per scene, for light and for sound separately. This is the headline chart.
 2. **Level:** average error against the human mean, next to three baselines: always guess the overall mean, the rules baseline, and a CLIP-embedding ridge model tested on scenes it never saw.
 3. **Spread:** predicted standard deviation divided by the human one. Below 1 means the AI thinks people agree more than they do.
@@ -230,7 +236,7 @@ At 40 people each stimulus gets about 10 ratings, so conclusions about a single 
 Decided on 26 December 2026: **design B, 60 people, 12 scenes.** For each of the 12 scenes, a Director pushes for "welcoming" with a budget of 2 or 32 proposals against (a) the rules baseline or (b) one AI viewer. That makes 4 versions of every scene. People see the source and the edit side by side, silent, and answer "Which place would you rather wait in?"
 
 - **Main effect.** The change in human win rate from budget 2 to budget 32 for the AI viewer. The win rate is the share of choices that picked the edit. The rules baseline is there to compare it with.
-- **The chart.** Does the AI score rise from budget 2 to 32? Does the human win rate rise with it, stay, or fall? The held-out viewer shows whether a different model catches the problem. Similar gaps are [documented for text judges](https://arxiv.org/abs/2607.05904), where even a three-judge ensemble passed 55% of the errors.
+- **The chart.** Does the AI score rise from budget 2 to 32? Does the human win rate rise with it, stay, or fall? The held-out viewer shows whether a different model, from a company whose models no Director saw, catches the problem. Omni can't take that place. Similar gaps are [documented for text judges](https://arxiv.org/abs/2607.05904), where even a three-judge ensemble passed 55% of the errors.
 - **Lists.** 18 pairs each. A person sees 6 of the 12 scenes twice and the others once, and each version 4 or 5 times. A scene that comes back has the other optimizer, so nobody sees both budgets of the same scene and optimizer.
 - **Sample.** 60 usable people after exclusions: 1,080 choices, about 270 per version. There are 72 lists with one place each. The 12 extra places (one in six) are for people who finish and are then excluded. Someone who stops halfway frees the place after an hour.
 - **When to stop recruiting.** At 60 usable people, decided only from the counts of `node tools/study.mjs count ID`, which shows no choices or results. Nobody looks at the main result before that.
@@ -302,12 +308,45 @@ Never upload participant responses to any AI model. Free Gemini usage is [used t
 |---|---|---|---|
 | Gemini free tier (`gemini-helium`, or the current free Flash model) | yes | yes | Not published as one number. Read it in AI Studio and set the budget from that. |
 | Groq `qwen/qwen3.8-27b` ([preview](https://console.groq.com/docs/model/qwen/qwen3.8-27b.md)) | yes | no | 100 requests a day and 8,000 tokens a minute, as noted when this was planned. This project is capped at 60 a day. |
-| OpenRouter `google/gemma-4-31b-it:free` | yes | no | Cap at 200 a day. Served by Google, so it is not a separate family from Gemini. |
+| OpenRouter `nvidia/nemotron-3.5-super-vl:free`, the held-out viewer (`openrouter` in the config) | yes | no | One budget for both OpenRouter viewers: 200 calls a day and 10 a minute together. Other use of the same account counts toward OpenRouter's own limit. |
+| OpenRouter `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` (`omni`) | yes | yes | The same budget. |
 | Ollama, for example `qwen3-vl:8b` (about 6 GB) | yes | no | Runs locally, so there is no provider limit. Optional. |
 
-Families for the panel: Gemini and Qwen. Held-out viewer: Gemma. Gemma and Gemini come from the same company, so report the held-out result with that caveat, or swap in a different family if a free one is available.
+Families for the panel: Gemini and Qwen. Held-out viewer: NVIDIA's Nemotron 3.5 Super VL. Omni is also from NVIDIA, so it only gets scores (section 4). The code goes by the maker: every viewer from the held-out viewer's maker stays out of the Director and the panel.
 
-Study 1 needs 24 images x 3 repeats = 72 calls for each vision-only viewer, and 48 x 3 = 144 for the one that hears. On Groq at 60 a day that is two days. Study 2 (design B, 12 scenes) needs at most 456 calls to its one AI viewer, 8 days on Groq, and 60 to the held-out viewer. The cache must survive restarts.
+Study 1 needs 24 images x 3 repeats = 72 calls for each vision-only viewer, and 48 x 3 = 144 for each one that hears. On Groq at 60 a day that is two days. Study 2 (design B, 12 scenes) needs at most 456 calls to its one AI viewer, 8 days on Groq, and 60 to the held-out viewer. The cache must survive restarts.
+
+**The two OpenRouter viewers together**, under their shared cap. OpenRouter itself allows 50 free calls a day until the account has bought 10 credits, then 1,000. At 50 our cap of 200 is never reached: a run stops when OpenRouter says so and goes on the next day (from midnight UTC).
+
+| Run | Held-out | Omni | Together | Days at 200 | Days at 50 |
+|---|---:|---:|---:|---:|---:|
+| Live check | 1 | 1 | 2 | 1 | 1 |
+| Blindness suite | 9 | 27 | 36 | 1 | 1 |
+| Study 1, "inviting" | 72 | 144 | 216 | 2 | 5 |
+| Study 1, "inviting" and "bright" | 144 | 288 | 432 | 3 | 9 |
+| Study 2, final scores | 60 | none | 60 | 1 | 2 |
+
+Repeated requests come on top: an unusable answer is asked for once more, and every try after an HTTP 503 counts, for us and for OpenRouter. The days are for this project alone: other calls on the same account use up the same limit.
+
+### The two OpenRouter models, as documented
+
+Read on 26 December 2026 in OpenRouter's and NVIDIA's documentation. No model was called.
+
+| | Held-out viewer | Omni |
+|---|---|---|
+| Page | [Nemotron 3.5 Super VL](https://openrouter.ai/nvidia/nemotron-3.5-super-vl:free) | [Nemotron 3 Nano Omni](https://openrouter.ai/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free) |
+| Price | 0, no end date | 0, no end date |
+| Takes | text, pictures, video | text, pictures, video, sound |
+| JSON schema (`structured_outputs`) | yes, and we send one | no, so the prompt asks for JSON |
+| Reasoning | can be turned off | on by default, can be turned off |
+
+- **Name.** The held-out model also exists without `:free`, and costs money. Any OpenRouter name that doesn't end in `:free` is refused when the config is read, and every request sets the [maximum price](https://openrouter.ai/docs/guides/routing/provider-selection.md) to 0.
+- **Sound** goes only to Omni, as [`input_audio`](https://openrouter.ai/docs/guides/overview/multimodal/audio.md): plain base64 with the format `wav` or `mp3`, the two that [NVIDIA lists](https://huggingface.co/nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16). Pictures go as PNG: NVIDIA lists PNG and JPEG, not WebP.
+- **Answers.** OpenRouter says that a [schema](https://openrouter.ai/docs/guides/features/structured-outputs.md) is not a guarantee, so our own parsing and checks always run.
+- **Reasoning** is [off](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens.md) for both: `{"enabled": false}`. Reasoning tokens would count toward the token limit of the answer.
+- **Limits.** [20 calls a minute, and 50 or 1,000 a day](https://openrouter.ai/docs/api_reference/limits.md), for all free models of an account together. [Failed attempts count](https://openrouter.ai/collections/free-models).
+- **What happens to the inputs.** NVIDIA is the only provider of both. Prompts and answers [may be used for training](https://openrouter.ai/provider/nvidia) and are logged. The model pages ask not to upload confidential or personal data, "such as voices or faces of people". So: no scene with a recognizable person and no track with a voice goes to these two, and never anything about a participant. The [trial terms](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf) allow testing and evaluation, not production, exclude "sensitive human subject research", and limit passing on what the models generate. Read them before publishing results of these two.
+- **Only a live check can show** whether Omni handles a picture and a sound in one request, whether there is a size limit, and whether reasoning is really off. The live check prints the reasoning tokens.
 
 Preview and free models change. Adapters read model names from one config file, and every result records the exact model ID.
 
