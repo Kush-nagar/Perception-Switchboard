@@ -1,7 +1,6 @@
 // The two-scene practice test of build 0.1. Participants of a real study use public/study/ instead.
 import {$,all,el,tell} from '../dom.mjs';
 import {save} from '../storage.mjs';
-import {axes} from '../core/recipe.mjs';
 import {audio,condition,cues,hasSound,refresh,state,tracks} from './state.mjs';
 import {display,render} from './stage.mjs';
 import {sync} from './controls.mjs';
@@ -9,10 +8,11 @@ import {checkSound,preview} from './director.mjs';
 let selected=0,session,order,step;
 function beginStudy(){
  if(!state.raw||!checkSound())return;
- if(!hasSound()&&axes.every(k=>state.grades[0][k]===state.grades[1][k]))return tell('Make two different edits or run the director first.');
+ if(!hasSound()&&JSON.stringify(state.recipes[0])===JSON.stringify(state.recipes[1]))return tell('Make two different edits or run the director first.');
  audio.pause();order=crypto.getRandomValues(new Uint8Array(1))[0]%2?[0,1]:[1,0];
  session={id:crypto.randomUUID(),scene:state.scene,condition:condition(),time:new Date().toISOString(),order:order[0]?'BA':'AB',engine:state.engineId,
-  arms:[0,1].map(i=>{const a=state.run[i]||preview(i);return {g:{...a.best.g},track:cues(i),goal:a.goal,score:a.best.score,x:a.best.x,critics:a.best.p,trace:a.trace,brief:a.brief}})};
+  // x and critics always come from the rules baseline; score is that of the engine that picked the edit.
+  arms:[0,1].map(i=>{const {goal,recipe,score,x,critics}=preview(i);return {g:{...recipe.global},recipe,track:cues(i),goal,score:(state.run[i]?.best??state.run[i]?.source)?.score??score,x,critics}})};
  $('step').textContent='BLIND TEST';$('consent').hidden=false;$('trial').hidden=$('thanks').hidden=true;
  $('audioNote').textContent=hasSound()?'Use headphones at a comfortable volume. Each clip starts automatically.':'Both scenes are silent.';
  $('warning').textContent='';$('study').showModal();
