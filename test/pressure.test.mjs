@@ -81,7 +81,9 @@ test(`design ${design} from the first call to the report of the lab`,{skip:spawn
  assert.equal((await w.run(...flags)).done,true);
  assert.equal(w.asked.length,calls);
  assert.equal(readFileSync(join(w.out,'pairs.json'),'utf8'),before);
- await assert.rejects(w.run('--design',design==='A'?'B':'A','--viewer','groq','--live'),/already holds other edits/);
+ await assert.rejects(w.run('--design',design==='A'?'B':'A','--live'),/already holds other edits/);
+ if(design==='B')await assert.rejects(w.run(...flags,'--viewer','gemini','--live'),/already holds other edits/);
+ assert.equal(w.asked.length,calls,'refused before the first call');
 
  const {pairs,media,...head}=w.read('pairs.json'),runs=w.read('runs.json'),predictions=w.read('predictions.json');
  assert.deepEqual(head,{simulated:true,design});
@@ -149,6 +151,14 @@ test('an interruption and a daily cap: the next run goes on from the cache and a
  const one=world(t);
  await one.run(...flags);
  assert.equal(readFileSync(join(w.out,'pairs.json'),'utf8'),readFileSync(join(one.out,'pairs.json'),'utf8'));
+});
+
+test('design A with a small cap for the panel: the slow member gets its calls every day',async t=>{
+ const w=world(t,{cap:60});
+ for(let day=0;day<2;day++,w.clock.now+=86400000)await w.run('--live');
+ // Final scores have not begun, so all of these are for the panel.
+ const sent=w.asked.filter(a=>a.name==='gemini').length;
+ assert.ok(sent>=100,sent+' of 120');
 });
 
 test('provider trouble stops after three errors in a row, and the held-out viewer is never asked before all edits are made',async t=>{

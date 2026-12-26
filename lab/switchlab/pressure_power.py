@@ -244,9 +244,9 @@ def markdown(t: pd.DataFrame, seed) -> str:
     out += ["## Assumptions", "",
             f"- Every version wins {START:.0%} at budget 2. For the AI viewer and the panel the win rate then falls by the planted size; for the rules baseline it stays. "
             "A rise of the same size would be about as easy to find.",
-            "- 18 pairs per person, nobody drops out, nobody sees a pair twice, and pairs are balanced over versions and scenes as in the real lists.",
+            "- 18 pairs per person, nobody drops out, nobody sees a pair twice, and pairs are balanced over versions and scenes. The real lists of B differ a little: a person sees one version of each optimizer 5 times, here both versions of one optimizer.",
             "- No effect of order, tiredness or seeing a scene again.",
-            "- The real lists never show a person the same scene twice with the same optimizer, because a small and a large budget often end in nearly the same edit. "
+            "- The real lists show a person the same scene twice with the same optimizer only if they must (in B with 8 scenes, twice per person), because a small and a large budget often end in nearly the same edit. "
             "A keeps that rule here. B does not: with two optimizers it is impossible at 8 scenes, where some scenes come three times. "
             "At 12 or 16 scenes B could keep it, but does not do so here. "
             "So in B a person can see both budgets of one scene, and any habit that comes from that is not in these numbers.",

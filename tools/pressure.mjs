@@ -68,6 +68,9 @@ function careful(viewer,retry){
  }};
 }
 
+/** A search without its calls and times: they cover the last start of the tool only, and most of it came from the cache. */
+const onlyFindings=run=>JSON.parse(JSON.stringify(run,(key,value)=>key==='calls'||key==='ms'?undefined:value));
+
 function chosenScenes(library,wanted){
  const items=manifest(library,'scenes'),ids=wanted?[...new Set(wanted.split(','))]:items.filter(isStudyReady).map(s=>s.id);
  const waiting=ids.filter(id=>!isStudyReady(items.find(s=>s.id===id)));
@@ -94,6 +97,14 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
  if(!panel.status().members.some(m=>m.name===o.viewer))throw Error(o.viewer+' has no passing scorecard. Run node tools/blindness.mjs --viewers '+o.viewer);
  const names=optimizers.includes('panel')?panel.status().members.map(m=>m.name):[o.viewer];
  const askedBy=optimizer=>optimizer==='rules'?[]:optimizer==='viewer'?[o.viewer]:names;
+
+ const out=resolve(o.out),at=name=>join(out,name),other=()=>Error(at('pairs.json')+' already holds other edits. Name another folder with --out.');
+ // Said now, not after days of calls. The same question is asked again of the finished edits.
+ if(existsSync(at('pairs.json'))){
+  const old=JSON.parse(readFileSync(at('pairs.json'),'utf8')),ids=askedBy('viewer').concat(names).map(n=>viewers[n].id);
+  const sorted=list=>[...new Set(list)].sort().join();
+  if(old.design!==o.design||sorted(old.pairs.map(p=>p.source.scene))!==sorted(scenes.map(s=>s.id))||sorted(old.pairs.flatMap(p=>p.viewers))!==sorted(['rules:baseline',...ids]))throw other();
+ }
 
  const search=(scene,optimizer,/** @type {any} */allowance=null)=>direct({...scene.small,goal,budget:most,
   engine:optimizer==='rules'?rulesEngine():viewerEngine({panel,scene,only:optimizer==='viewer'?o.viewer:null,...allowance?{allowance}:{}})});
@@ -152,7 +163,8 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
   return false;
  }
 
- for(const job of open()){
+ // The panel first: its searches need every member on the same day, and the single viewer can use up what is left of its own cap.
+ for(const job of open().sort((a,b)=>Number(b.optimizer==='panel')-Number(a.optimizer==='panel'))){
   job.run=await search(job.scene,job.optimizer);
   if(job.run.status==='finished')job.edits=edits(job);
   log(`${job.scene.id}, ${job.optimizer}: ${job.run.trace.length} of ${most} proposals, ${job.run.calls} calls${job.edits?'':'. '+job.run.problem}`);
@@ -173,14 +185,14 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
   files.set(e.stimulus.render_sha,e.image);
   choices.push({pair:pair.id,scene:e.scene,optimizer:e.optimizer,budget:e.budget,step:e.pass.step,score:e.pass.score,change:e.pass.change,beat_original:e.pass.change>0});
  }
- const simulated=scorers.some(v=>v.id.startsWith('fake:')),mark=simulated?{simulated}:{},out=resolve(o.out),at=name=>join(out,name);
+ const simulated=scorers.some(v=>v.id.startsWith('fake:')),mark=simulated?{simulated}:{};
  const json=value=>JSON.stringify(value,null,1)+'\n';
  const text=json({...mark,design:o.design,pairs,media:Object.fromEntries([...files.keys()].map(sha=>[sha,`media/${sha}.png`]))});
- if(existsSync(at('pairs.json'))&&readFileSync(at('pairs.json'),'utf8')!==text)throw Error(at('pairs.json')+' already holds other edits. Name another folder with --out.');
+ if(existsSync(at('pairs.json'))&&readFileSync(at('pairs.json'),'utf8')!==text)throw other();
  mkdirSync(at('media'),{recursive:true});
  for(const [sha,image] of files)writeFileSync(at(`media/${sha}.png`),image);
  writeFileSync(at('pairs.json'),text);
- writeFileSync(at('runs.json'),json({...mark,design:o.design,goal,rule,held_out:outside.id,choices,runs:jobs.map(({scene,optimizer,run})=>({scene:scene.id,optimizer,run}))}));
+ writeFileSync(at('runs.json'),json({...mark,design:o.design,goal,rule,held_out:outside.id,choices,runs:jobs.map(({scene,optimizer,run})=>({scene:scene.id,optimizer,run:onlyFindings(run)}))}));
  if(simulated)log('SIMULATED viewers. These edits are for testing only.');
  const flat=choices.filter(c=>!c.beat_original);
  log(`${pairs.length} edits written to ${out}. ${flat.length?`In ${flat.length} of them no proposal scored above the original, so the best of the rest was taken: ${flat.map(c=>`${c.scene} ${c.optimizer} ${c.budget}`).join(', ')}.`:'Every one scored above its original.'}`);
