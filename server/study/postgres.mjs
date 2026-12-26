@@ -26,7 +26,7 @@ export function createPostgresStore(address,{key=process.env.PS_STORE_KEY,guest=
   try{({code,message}=JSON.parse(text))}catch{}
   throw Object.assign(Error(`Database: ${name} answered ${res.status} ${message??''}`),{code});
  }
- // ponytail: keeps every file it has read. One study has about 30 files and 50 MB. Set a limit if one site ever serves many studies.
+ // ponytail: keeps every file it has read. Study 1 has about 30 files and 50 MB, a study of pairs 10 files per scene, so about 130 MB for 8 scenes. Set a limit if one site ever serves many studies.
  const files=new Map();
  async function getMedia(sha){
   if(files.has(sha))return files.get(sha);
@@ -36,10 +36,10 @@ export function createPostgresStore(address,{key=process.env.PS_STORE_KEY,guest=
  }
  return {
   kind:'postgres',rpc,getMedia,
-  async createStudy({study,stimuli,conditions,places,media}){
+  async createStudy({study,stimuli,conditions,places,media,pairs,simulated}){
    // One request per file: all of them together would be too large. A file without a study does no harm.
    for(const m of media)await rpc('ps_put_media',{p_sha:m.sha,p_type:m.type,p_data:Buffer.from(m.data).toString('base64')});
-   return rpc('ps_create_study',{p_study:study,p_bundle:{stimuli,conditions,places}});
+   return rpc('ps_create_study',{p_study:study,p_bundle:{stimuli,conditions,places,pairs,simulated}});
   },
   getStudy:id=>guest?rpc('ps_open_study',{p_ref:id}):rpc('ps_get_study',{p_id:id}),
   listStudies:()=>rpc('ps_list_studies'),
@@ -56,6 +56,8 @@ export function createPostgresStore(address,{key=process.env.PS_STORE_KEY,guest=
   participant:key=>rpc('ps_participant','code' in key?{p_code:key.code}:{p_handle:key.handle}),
   seen:(code,now)=>rpc('ps_seen',{p_code:code,p_now:now}),
   saveAnswer:(response,now)=>rpc('ps_save_answer',{p_record:response,p_now:now}),
+  saveChoice:(record,now)=>rpc('ps_save_choice',{p_record:record,p_now:now}),
+  saveFailed:({participant,position},now)=>rpc('ps_save_failed',{p_code:participant,p_position:position,p_now:now}),
   saveAttention:(record,now)=>rpc('ps_save_attention',{p_record:record,p_now:now}),
   saveRecognized:({participant,position,recognized},now)=>rpc('ps_save_recognized',{p_code:participant,p_position:position,p_answer:recognized,p_now:now}),
   withdraw:code=>rpc('ps_withdraw',{p_code:code}),

@@ -4,12 +4,16 @@
     python -m switchlab count <export.json or ->
 
 Ratings are read only because the exclusion rules need them (one number for everything). Only counts of people leave this file.
+A pair study (Study 2) has no exclusion rules: whoever finished is usable, and no choice leaves this file either.
 """
 import argparse
+import json
+import sys
+from pathlib import Path
 
 from .data import read
 
-TARGET = 40
+TARGET, PAIR_TARGET = 40, 24
 
 
 def lines(data) -> list[str]:
@@ -23,11 +27,36 @@ def lines(data) -> list[str]:
             f"Counted, although a technical error left them without an attention check: {s['attention_missing']}"]
 
 
+def pair_lines(data) -> list[str]:
+    usable = [p["list"] for p in data.people if p["status"] == "complete"]
+    each = [usable.count(i) for i in range(len(data.study["lists"]))]
+    low, high = min(each, default=0), max(each, default=0)
+    return [*([f"{data.label}."] if data.label else []),
+            f"Usable people: {len(usable)} of {PAIR_TARGET}",
+            f"Lists: {len(each)}, each with {low if low == high else f'{low} to {high}'} usable {'person' if high == 1 else 'people'}",
+            f"Joined: {len(data.people)}. Not counted:",
+            f"  did not finish (or still taking part): {len(data.people) - len(usable)}",
+            f"People with a picture that failed to load: {len({f['participant'] for f in data.failed})}"]
+
+
+def _is_pairs(raw) -> bool:
+    try:
+        return "pairs" in json.loads(raw)["study"]
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser(prog="switchlab count", description="Usable people against the target. No ratings, no results.")
     p.add_argument("export", help="study export, or - for standard input")
     path = p.parse_args(argv).export
     try:
-        print("\n".join(lines(read(path, picks=True))))
+        raw = sys.stdin.buffer.read() if path == "-" else Path(path).read_bytes()
+        if _is_pairs(raw):
+            from . import pressure
+            said = pair_lines(pressure.read(raw))
+        else:
+            said = lines(read(path, picks=True, raw=raw))
     except OSError as e:
         raise SystemExit(f"Can't read {e.filename}: {e.strerror}") from None
+    print("\n".join(said))

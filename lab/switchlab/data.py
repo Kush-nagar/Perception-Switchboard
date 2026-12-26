@@ -72,10 +72,12 @@ def load(path, rules_path=RULES) -> Data:
     return data
 
 
-def read(path, rules_path=RULES, picks=False) -> Data:
+def read(path, rules_path=RULES, picks=False, raw=None) -> Data:
     """Like load, but a study without any usable person is fine. "-" reads standard input.
     picks: also take a study of the Scout's picks, which has no light and sound versions. Enough for counting people, not for the analysis."""
-    raw, rules = sys.stdin.buffer.read() if str(path) == "-" else Path(path).read_bytes(), read_rules(rules_path)
+    if raw is None:
+        raw = sys.stdin.buffer.read() if str(path) == "-" else Path(path).read_bytes()
+    rules = read_rules(rules_path)
     try:
         export = json.loads(raw)
         study, people, responses = export["study"], export["participants"], export["responses"]
@@ -104,19 +106,23 @@ def read(path, rules_path=RULES, picks=False) -> Data:
     table = pd.DataFrame([{**s, **c} for s, c in zip(stimuli, conditions)]).set_index("id")
     checks = _checks(study, people, attention)
     trials, sample = _exclude(study, people, responses, checks, table, rules)
+    data = Data(study, simulated, table[["scene", "light", "sound", "render_sha", "track", "track_sha", "recipe"]], trials,
+                _viewers(predictions), predictions, sample, rules,
+                {"data_sha256": hashlib.sha256(raw).hexdigest(),
+                 "exclusions_sha256": hashlib.sha256(canonical(rules).encode()).hexdigest()}, study_notes(study))
+    if rules["people"]["drop_failed_attention"]:
+        trials, sample = _exclude(study, people, responses, checks, table, {**rules, "people": {**rules["people"], "drop_failed_attention": False}})
+        data.with_failed = replace(data, trials=trials, sample=sample)
+    return data
+
+
+def study_notes(study) -> list[str]:
     notes = []
     if study["status"] == "draft":
         notes.append("This study was never frozen, so its predictions could have been changed after seeing ratings.")
     if study["status"] == "frozen":
         notes.append("The study is still open. More answers may arrive.")
-    data = Data(study, simulated, table[["scene", "light", "sound", "render_sha", "track", "track_sha", "recipe"]], trials,
-                _viewers(predictions), predictions, sample, rules,
-                {"data_sha256": hashlib.sha256(raw).hexdigest(),
-                 "exclusions_sha256": hashlib.sha256(canonical(rules).encode()).hexdigest()}, notes)
-    if rules["people"]["drop_failed_attention"]:
-        trials, sample = _exclude(study, people, responses, checks, table, {**rules, "people": {**rules["people"], "drop_failed_attention": False}})
-        data.with_failed = replace(data, trials=trials, sample=sample)
-    return data
+    return notes
 
 
 def _checks(study, people, attention) -> dict[str, str]:

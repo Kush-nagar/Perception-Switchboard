@@ -4,12 +4,12 @@ Lets invited people take the study from their own device. **Nothing here is onli
 
 ```
 phone or laptop  ->  site (Vercel)              ->  database (Supabase, Postgres)
-                     pages + participant routes     tables closed, nine open functions
+                     pages + participant routes     tables closed, eleven open functions
                      holds the public key
 your computer    ->  deploy/study.mjs, secret key ->  publish, invite, backup, export
 ```
 
-Conditions, predictions, scene names and track names stay on your computer. `export` adds them to the ratings there.
+Conditions, predictions, scene names and track names stay on your computer. `export` adds them to the ratings there. In a study of pairs the site also knows which picture is the edit, because it saves what was on the left. It never tells the browser, and it doesn't know the budget or what the edit was made for.
 
 ## Which host
 
@@ -43,7 +43,7 @@ Sources: [Supabase prices](https://supabase.com/pricing), [pausing](https://supa
 
 - **Before every round of invitations** run `check`. It finds a paused database, a switched-off invite, a full study, missing files, and a public key that can do too much.
 - `invite ID off` stops new people at once. People who started can go on. `invite ID --per-hour N` changes how many may start in an hour (30 at first).
-- `count ID` shows usable people against the target of 40, without ratings.
+- `count ID` shows usable people against the target (40, or 24 in a study of pairs), without ratings or results.
 - If the link gets into the wrong hands: `invite ID new` makes another one, and the old one stops working.
 - `backup ID` after every round. The file is in `data/backups/`, which git ignores. It holds participant data.
 - People can erase themselves on the site. `backup` then names the older backups and exports on this computer that still hold them: delete those files. Restoring an old backup brings such people back.
@@ -61,4 +61,4 @@ Sources: [Supabase prices](https://supabase.com/pricing), [pausing](https://supa
 
 Not proven: the host's own web interface. The tests use a small stand-in for it (`test/postgres.mjs`), because Windows blocked the real program (PostgREST) here. Steps 5 and 10 are its first real test. Vercel's packing format is written from its documentation and has not been tried there.
 
-Known limits: the site has no limit on requests other than starts. The database doesn't know which order one person's scenes should have, or which number the attention check asks for. Only the site checks that, so someone who got hold of the public key could spoil their own answers, not anyone else's.
+Known limits: a study of pairs has 10 pictures per scene, by estimate 130 MB for 8 scenes and 200 MB for 12, of the 500 MB of the free database, and one site instance keeps the ones it has served in memory. the site has no limit on requests other than starts. The database doesn't know which order one person's scenes should have, or which number the attention check asks for. Only the site checks that, so someone who got hold of the public key could spoil their own answers, not anyone else's.

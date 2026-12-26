@@ -7,7 +7,7 @@ import {createPostgresStore} from './postgres.mjs';
  * @template T
  * @typedef {T|Promise<T>} Awaitable
  */
-/** @typedef {{study:any,stimuli:any[],conditions:Record<string,any>,places:number,predictions:any[]}} Stored */
+/** @typedef {{study:any,stimuli:any[],conditions:Record<string,any>,places:number,predictions:any[],pairs?:any[],simulated?:boolean}} Stored pairs: only in a study of pairs. Its `stimuli` are their sources and edits. simulated: its edits are made up */
 /** @typedef {{code:string,handle:string,study:string,list:number,dropped:boolean,answered:number,attention:boolean,recognized:number}} Participant attention: the check has a result. recognized: how many scenes have an answer to the recognition question */
 /**
  * @typedef {object} StudyStore
@@ -25,8 +25,10 @@ import {createPostgresStore} from './postgres.mjs';
  * @property {(response:any,now:number)=>Awaitable<'created'|'same'|'conflict'|'order'|'closed'|'gone'>} saveAnswer Append once in order.
  * @property {(record:any,now:number)=>Awaitable<'created'|'same'|'conflict'|'order'|'closed'|'gone'>} saveAttention Save the attention check once, when exactly `position` scenes are answered.
  * @property {(record:{participant:string,position:number,recognized:string},now:number)=>Awaitable<'created'|'same'|'conflict'|'order'|'closed'|'gone'>} saveRecognized Save once, in order, and only when every scene of the list is rated. Never touches a rating.
- * @property {(code:string)=>Awaitable<boolean>} withdraw Erase a participant, their answers, their attention check and their recognition answers at any stage.
- * @property {(id:string)=>Awaitable<{participants:Omit<Participant,'study'|'handle'|'attention'|'recognized'>[],responses:any[],attention:any[]}>} results Read a study's ratings and progress. A response has `recognized` only if that was answered.
+ * @property {(record:any,now:number)=>Awaitable<'created'|'same'|'conflict'|'order'|'closed'|'gone'>} saveChoice The same as saveAnswer for a study of pairs.
+ * @property {(record:{participant:string,position:number},now:number)=>Awaitable<'created'|'same'|'order'|'closed'|'gone'>} saveFailed Note once that the pair which is due could not be shown.
+ * @property {(code:string)=>Awaitable<boolean>} withdraw Erase a participant, their answers, their attention check, their failed pictures and their recognition answers at any stage.
+ * @property {(id:string)=>Awaitable<{participants:Omit<Participant,'study'|'handle'|'attention'|'recognized'>[],responses:any[],attention:any[],failed:{participant:string,position:number}[]}>} results Read a study's ratings or choices (both are `responses`) and progress. A response has `recognized` only if that was answered.
  */
 /** @param {DatabaseSync|string} target an open SQLite database, or a Postgres address @returns {StudyStore} */
 export const openStudyStore=target=>target instanceof DatabaseSync?createSqliteStore(target):createPostgresStore(target);
