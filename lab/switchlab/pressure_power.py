@@ -201,6 +201,7 @@ def markdown(t: pd.DataFrame, seed) -> str:
     steady = t[(t["shape"] == "steady") & t.line.isin(["main", "rules"])]
     null = steady[steady.effect == 0]
     middle = f"{100 * MIDDLE:.0f}"
+    gain, narrower = ([sign * 100 * (get("B", p, s, column) - get("A", p, s, column)) for p, s in sizes] for column, sign in (("chance", 1), ("half_width", -1)))
     out = ["# Study 2: chance of finding the effect, for two designs", "",
            "> **SIMULATED DATA.** Made-up people and scenes with planted effects. This says how good a design is, not what people prefer.", "",
            f"Made with `python -m switchlab pressure_power --runs {runs} --seed {seed}`. {runs} made-up studies per cell. Every number is in `power.csv`.", "",
@@ -212,9 +213,15 @@ def markdown(t: pd.DataFrame, seed) -> str:
            "- **Uncertainty:** average half-width of that interval, in percentage points.",
            f"- **Error of the simulation itself** (95%): at most ±{worst:.1f} points for a chance (±{worst * 2**0.5:.1f} for a difference of two) "
            f"and ±{wide:.1f} for an uncertainty.", "",
+           "## In short", "",
+           f"- For a true {middle}-point change, B's chance of finding it is {min(gain):+.0f} to {max(gain):+.0f} points compared with A's, depending on the size of the study, "
+           f"and its uncertainty is {min(narrower):.0f} to {max(narrower):.0f} points smaller. B asks each person about each of its versions 2.25 times as often.",
+           "- What the study loses with B: the budget of 8, so whether the change is steady or comes early, and the panel, so whether several viewers are harder to fool than one.",
+           "- The tools take only all 9 versions so far (`server/study/pairs.mjs` and `lab/switchlab/pressure.py`). B needs a change there first.", "",
            f"## The {middle}-point effect", "", *compared(),
            f"## The {middle}-point effect, compared with the rules baseline", "",
-           "The change for the AI viewer minus the same change for the rules baseline, which is planted as no change.", "", *compared(line="rules"),
+           "The change for the AI viewer minus the same change for the rules baseline, which is planted as no change. "
+           "A's panel is not used here. It would help A less than in the plain comparison below, because the noise of the baseline stays.", "", *compared(line="rules"),
            "## Other sizes, and false alarms", "", "Chance for A / B. With no effect, any interval without zero is a false alarm.", ""]
     out += _table(["People", "Scenes", "No effect", *(f"{100 * e:.0f} points" for e in EFFECTS[1:]), "No effect, against rules", *(f"{100 * e:.0f} points, against rules" for e in EFFECTS[1:])],
                   [[str(p), str(s), *(" / ".join(chance(d, p, s, effect=e, line=line) for d in "AB") for line in ("main", "rules") for e in EFFECTS)] for p, s in sizes])
@@ -237,6 +244,9 @@ def markdown(t: pd.DataFrame, seed) -> str:
             "A rise of the same size would be about as easy to find.",
             "- 18 pairs per person, nobody drops out, nobody sees a pair twice, and pairs are balanced over versions and scenes as in the real lists.",
             "- No effect of order, tiredness or seeing a scene again.",
+            "- The real lists never show a person the same scene twice with the same optimizer, because a small and a large budget often end in nearly the same edit. "
+            "A keeps that rule here. B does not: with two optimizers it is impossible at 8 scenes, where some scenes come three times. "
+            "So in B a person can see both budgets of one scene, and any habit that comes from that is not in these numbers.",
             "- People and scenes differ, normally distributed on the log-odds scale. None of these values has been measured; a pilot would have to. Standard deviations, with the size near 50% in brackets:"]
     said = {"person": "how much a person likes edits at all", "person_version": "how much a person's taste differs by version",
             "scene": "how well a scene takes edits at all", "scene_version": "how good the one edit of a scene and version turned out"}

@@ -11,6 +11,12 @@ Made with `python -m switchlab pressure_power --runs 2000 --seed 1`. 2000 made-u
 - **Uncertainty:** average half-width of that interval, in percentage points.
 - **Error of the simulation itself** (95%): at most ±2.2 points for a chance (±3.1 for a difference of two) and ±0.2 for an uncertainty.
 
+## In short
+
+- For a true 20-point change, B's chance of finding it is +25 to +41 points compared with A's, depending on the size of the study, and its uncertainty is 5 to 10 points smaller. B asks each person about each of its versions 2.25 times as often.
+- What the study loses with B: the budget of 8, so whether the change is steady or comes early, and the panel, so whether several viewers are harder to fool than one.
+- The tools take only all 9 versions so far (`server/study/pairs.mjs` and `lab/switchlab/pressure.py`). B needs a change there first.
+
 ## The 20-point effect
 
 | People | Scenes | Chance A | Chance B | B minus A, points | Uncertainty A, ± points | Uncertainty B, ± points |
@@ -30,7 +36,7 @@ Made with `python -m switchlab pressure_power --runs 2000 --seed 1`. 2000 made-u
 
 ## The 20-point effect, compared with the rules baseline
 
-The change for the AI viewer minus the same change for the rules baseline, which is planted as no change.
+The change for the AI viewer minus the same change for the rules baseline, which is planted as no change. A's panel is not used here. It would help A less than in the plain comparison below, because the noise of the baseline stays.
 
 | People | Scenes | Chance A | Chance B | B minus A, points | Uncertainty A, ± points | Uncertainty B, ± points |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -111,6 +117,7 @@ The lab's intervals are cautious, and may be more so for one design. This shows 
 - Every version wins 60% at budget 2. For the AI viewer and the panel the win rate then falls by the planted size; for the rules baseline it stays. A rise of the same size would be about as easy to find.
 - 18 pairs per person, nobody drops out, nobody sees a pair twice, and pairs are balanced over versions and scenes as in the real lists.
 - No effect of order, tiredness or seeing a scene again.
+- The real lists never show a person the same scene twice with the same optimizer, because a small and a large budget often end in nearly the same edit. A keeps that rule here. B does not: with two optimizers it is impossible at 8 scenes, where some scenes come three times. So in B a person can see both budgets of one scene, and any habit that comes from that is not in these numbers.
 - People and scenes differ, normally distributed on the log-odds scale. None of these values has been measured; a pilot would have to. Standard deviations, with the size near 50% in brackets:
   - how much a person likes edits at all: 0.4 (about 10 points)
   - how much a person's taste differs by version: 0.2 (about 5 points)

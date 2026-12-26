@@ -30,6 +30,8 @@ def test_pairs_are_balanced(design, scenes):
     np.add.at(count, (cell, np.arange(2 * scenes)[:, None], scene), 1)
     assert count.max() == 1, "nobody sees a pair twice"
     assert (count.sum(axis=(0, 2)) == 18).all()
+    if design == "A":
+        assert count.reshape(3, 3, 2 * scenes, scenes).sum(axis=1).max() == 1, "a scene never returns with the same optimizer"
     each = count.sum(axis=2)
     assert set(each.flat) == ({2} if design == "A" else {4, 5})
     if design == "B":
