@@ -1,6 +1,6 @@
 """python -m switchlab masks [SCENE ...]: makes the region masks of library scenes. Needed once per scene, never by the app.
 
-Two soft masks come from depth: `far`, and `near`, which is exactly the rest. `lights` comes from the picture alone.
+Two soft masks come from depth: `far`, and `near`, which is exactly the rest. `lights` comes from the picture, with depth to tell sky from lamps.
 Only Depth Anything V2 Small is used, on the CPU. Its weights are Apache-2.0. The larger ones forbid commercial use.
 Needs: uv sync --extra models. The first run downloads about 100 MB from Hugging Face."""
 import argparse
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter, uniform_filter, zoom
+from scipy.ndimage import gaussian_filter, maximum_filter, minimum_filter, uniform_filter, zoom
 
 LIBRARY = Path(__file__).resolve().parents[2] / "library"
 MODEL = "depth-anything/Depth-Anything-V2-Small-hf"
@@ -83,7 +83,7 @@ def fill_gaps(far: np.ndarray, rgb: np.ndarray) -> np.ndarray:
 
 def lights_mask(rgb: np.ndarray, far: np.ndarray) -> np.ndarray:
     """Bright in itself and clearly brighter than its wide surroundings, so a white wall stays out.
-    The distance has to be brighter still: a sky framed by dark trees would pass otherwise. Lamp light is orange, which
+    The distance has to be brighter still, and brighter than any large area beside it, which is sky. Lamp light is orange, which
     has a low luminance, so a warm color nearby counts by its strongest channel. That is what finds lit rooms.
     The slope of 1 / .6 is a limit: if the mask rose faster with brightness, dimming the region would turn the brightest
     spots darker than their own edge, and the mask would show as rings."""
@@ -92,6 +92,9 @@ def lights_mask(rgb: np.ndarray, far: np.ndarray) -> np.ndarray:
     y = y + (color.max(axis=2) - y) * warm
     around = gaussian_filter(y, rgb.shape[1] / 16, mode="nearest")
     start = np.maximum(.4 - .1 * warm + .25 * far, around + .2 - .08 * warm)
+    size = rgb.shape[1] // 64
+    sky = gaussian_filter(maximum_filter(minimum_filter(y, size, mode="nearest"), 4 * size, mode="nearest"), size, mode="nearest")
+    start = np.maximum(start, far * (sky + .1))
     return gaussian_filter(np.clip((y - start) / .6, 0, 1), 1.5, mode="nearest")
 
 

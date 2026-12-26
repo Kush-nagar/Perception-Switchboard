@@ -80,6 +80,18 @@ def test_lights_leaves_out_a_sky_framed_by_dark_trees():
     assert masks.lights_mask(rgb, sky).max() < .01 < masks.lights_mask(rgb, 0 * sky).max()
 
 
+def test_lights_leaves_out_a_daylight_sky_up_to_the_treetops_but_keeps_a_distant_lamp():
+    rgb = np.full((H, W, 3), 10, np.uint8)
+    skyline = 90 + 8 * (np.arange(W) // 6 % 2)  # treetops with gaps
+    for x, top in enumerate(skyline):
+        rgb[:top, x] = 240
+    sky = (rgb[..., 0] == 240).astype(float)
+    assert masks.lights_mask(rgb, sky).max() < .1
+    night = np.full((H, W, 3), 20, np.uint8)
+    night[80:84, 100:104] = 250
+    assert masks.lights_mask(night, np.ones((H, W))).max() > .25
+
+
 def test_dimming_the_lights_keeps_the_order_of_brightness():
     """A glow from black to nearly white. At the lowest light setting no spot may end up darker than its dimmer rim."""
     x = np.abs(np.linspace(-12, 12, W))
