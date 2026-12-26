@@ -136,6 +136,11 @@ test('the whole chain: candidates, picks, draft, simulated answers, error estima
    await engine.answer({code,id:state.trial.id,answers:{inviting:people.get(s.id)},audio_ok:true,ms:16000});
   }
  }
+ w.lines.length=0;
+ await study(['count',id],w.options);
+ // 24 people, all usable. Counts only: neither a reason nor a result.
+ assert.match(w.lines.join('\n'),/^Usable people: 24 of 40\r?\n  list 0: 1 of about 1\.67\r?\n/);
+ assert.doesNotMatch(w.lines.join('\n'),/agreement|random|unedited|rating|mean/i);
  await study(['export',id],w.options);
  const run=spawnSync('uv',['run','--quiet','python','-m','switchlab','scout',file,join(w.data,'exports','ratings-'+id+'.json'),'--draws','100'],{encoding:'utf8'});
  assert.equal(run.status,0,run.stderr);
