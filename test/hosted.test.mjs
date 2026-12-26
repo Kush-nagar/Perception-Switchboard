@@ -152,17 +152,18 @@ test('the packed site has the participant pages and routes, and nothing of the o
   const status=await new Promise((done,fail)=>http.request(origin,{path,method,headers:{'Content-Type':'application/json'}},r=>{r.resume();done(r.statusCode)}).on('error',fail).end(/^P/.test(method)?'{}':undefined));
   assert.equal(status,404,method+' '+path);
  }
- for(const action of ['claim','next','answer','attention','recognize','withdraw'])assert.equal((await fetch(origin+'/api/study/'+action)).status,404);
+ for(const action of ['about','claim','next','answer','attention','recognize','withdraw'])assert.equal((await fetch(origin+'/api/study/'+action)).status,404);
  const page=await fetch(origin+'/study/?from=chat');
  assert.equal(page.status,200);
  assert.match(page.headers.get('content-security-policy'),/default-src 'self'/);
  assert.match(await page.text(),/id="study"/);
  // The invite: off, on, and never the study's own id.
- assert.equal((await post(origin,'claim',{study:token})).status,404);
+ for(const action of ['about','claim'])assert.equal((await post(origin,action,{study:token})).status,404);
  assert.match(await tool('invite',id,'on','--site','https://study.example'),/ON.*https:\/\/study\.example\/study\/#i/);
  assert.equal((await post(origin,'claim',{study:id})).status,409);
  assert.equal((await post(origin,'claim',{study:token},{Origin:'https://evil.example'})).status,403);
  const wire=[],ask=async(action,body)=>{const r=await post(origin,action,body);wire.push(JSON.stringify(r));assert.equal(r.status,200,JSON.stringify(r));return r.data};
+ assert.deepEqual(await ask('about',{study:token}),{total:12,sound:true,questions:['inviting','bright']});
  const {code}=await ask('claim',{study:token}),next=await ask('next',{code});
  for(const url of [next.trial.image,next.trial.audio]){
   const res=await fetch(origin+url);

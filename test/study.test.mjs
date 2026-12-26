@@ -92,7 +92,8 @@ test('40 simulated people complete balanced lists with reproducible orders',asyn
  for(const s of bundle.stimuli)assert.deepEqual(problems('stimulus',s),[]);
  const reopened=open().engine,orders=new Set(),firsts=new Set();
  for(let i=0;i<40;i++){
-  const {code,total}=await engine.claim(id);
+  const {code,total,...rest}=await engine.claim(id);
+  assert.deepEqual(rest,{sound:true,questions:['inviting','bright']});
   assert.equal(total,12);
   const seen=[];
   for(let j=0;j<total;j++){
@@ -228,7 +229,9 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
   return value;
  }
  const post=(path,body,status,keys)=>ask('/api/study/'+path,body,status,keys);
- const claim=()=>post('claim',{study:id},200,['code','total']);
+ const claim=()=>post('claim',{study:id},200,['code','total','sound','questions']);
+ assert.deepEqual(await post('about',{study:id},200,['total','sound','questions']),{total:12,sound:true,questions:['inviting','bright']});
+ await post('about',{study:'unknown'},404);
  const {code}=await claim(),other=await claim(),next=()=>post('next',{code},200,['done','total','attention','trial','upcoming','recognition']);
  await claim();
  await claim();
@@ -478,7 +481,7 @@ test('the participant address serves the study and nothing else, and the Studio 
  for(const word of [':'+ports[1],':4173','studio','library','operator','warm','cold','calm','tense','light-sound',...bundle.stimuli.flatMap(s=>[s.scene,s.track])])
   assert.ok(!said.includes(word),word);
  for(const path of ['/study/','/study/index.html','/study/study.mjs'])assert.equal((await ask(ports[1],'GET',path)).status,404,path);
- for(const action of ['claim','next','answer','attention','recognize','withdraw'])assert.equal((await ask(ports[1],'POST','/api/study/'+action,JSON.stringify({study:id}))).status,404);
+ for(const action of ['about','claim','next','answer','attention','recognize','withdraw'])assert.equal((await ask(ports[1],'POST','/api/study/'+action,JSON.stringify({study:id}))).status,404);
  assert.equal((await ask(ports[1],'GET','/library/tracks/manifest.json')).status,200);
 });
 

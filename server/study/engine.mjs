@@ -61,11 +61,19 @@ function readiness(entry,library){
  }
  return unique(errors);
 }
+/** All that the pages may know about a study before its first scene. Every list is equally long. */
+const facts=({study,stimuli})=>({total:study.lists[0].length,sound:stimuli.some(s=>s.track),questions:study.questions});
 /** @param {import('./store.mjs').StudyStore} store @param {{library?:URL|string,now?:()=>number}} [options] */
 export function createStudyEngine(store,{library=home,now=Date.now}={}){
  async function get(id){
   const entry=await store.getStudy(id);
   if(!entry)fail(404,'Unknown study');
+  return entry;
+ }
+ /** A draft does not exist for participants. */
+ async function visible(id){
+  const entry=await store.getStudy(id);
+  if(!entry||entry.study.status==='draft')fail(404,'Unknown study');
   return entry;
  }
  async function person(value){
@@ -137,14 +145,17 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   async close(id){
    if(!await store.close(id))fail(409,'Study must be frozen');
   },
+  /** For the welcome page, before anyone has agreed to anything. */
+  async about(id){
+   return facts(await visible(id));
+  },
   async claim(id){
-   const entry=await store.getStudy(id);
-   if(!entry||entry.study.status==='draft')fail(404,'Unknown study');
+   const entry=await visible(id);
    const time=now(),value=code();
    const result=await store.claim(id,{code:value,handle:randomBytes(16).toString('hex'),now:time,stale:time-staleTime});
    if(result==='closed')fail(409,'Study closed');
    if(result==='full')fail(409,'Study full');
-   return {code:value,total:entry.study.lists[result.list].length};
+   return {code:value,...facts(entry)};
   },
   async next(value){
    const p=await person(value),{study,stimuli}=await get(p.study);
