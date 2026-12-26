@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 from .contracts import problems, stimulus_id
 from .data import _viewers, predictions_sha, study_notes
@@ -110,7 +111,7 @@ def read(source) -> Data:
                           "left": c["choice"] == "left"} for c in choices if c["participant"] in usable],
                         columns=["person", "cell", "scene", "edit", "left"])
     viewers = {v for p in pairs for v in p["viewers"]} | {p["viewer"] for p in predictions}
-    reasons = [*(["made-up people"] if export.get("simulated") or any(c.startswith("sim-") for c in status) else []),
+    reasons = [*(["made-up people"] if any(c.startswith("sim-") for c in status) else ["made-up material"] if export.get("simulated") else []),
                *(["simulated viewer"] if any(v.startswith("fake:") for v in viewers) else [])]
     scores = _viewers(predictions)
     return Data(study, pairs, scores[scores.question == "inviting"], people, rows, failed,
@@ -173,7 +174,10 @@ def analyze(data: Data, held_out=None, n=DRAWS, seed=0) -> dict:
     count, won = choice_tables(data, scenes)
     who, where = draws(count.shape[1], len(scenes), n, seed)
     value = {k: x.mean(axis=1) for k, x in changes.items()}
-    again = {k: where @ x.T / len(scenes) for k, x in changes.items()}
+    # Plain resampling of a few scenes gives intervals that are too narrow (for 8 scenes about 89% instead of 95%). This makes them as wide as a t interval.
+    k = len(scenes)
+    wider = stats.t.ppf(0.975, k - 1) / stats.norm.ppf(0.975) * np.sqrt(k / (k - 1))
+    again = {kind: value[kind] + (where @ x.T / k - value[kind]) * wider for kind, x in changes.items()}
     with np.errstate(invalid="ignore"):
         value["win"] = won.sum(axis=(1, 2)) / count.sum(axis=(1, 2))
     again["win"] = shares(count, won, who, where)
@@ -193,6 +197,9 @@ def analyze(data: Data, held_out=None, n=DRAWS, seed=0) -> dict:
     total, left = len(data.choices), int(data.choices.left.sum())
     named = sorted({v for p in data.pairs for v in p["viewers"]})
     notes = list(data.notes)
+    others = sorted(set(data.scores.viewer) - {held_out, *named})
+    if others:
+        notes.append(f"The held-out viewer was chosen by hand. These viewers were not used by a Director either: {', '.join(others)}.")
     if "gemma" in held_out and any("gemini" in v for v in named):
         notes.append("The held-out viewer comes from the same company as a viewer the Director saw, so it is not fully independent.")
     return {
@@ -284,8 +291,8 @@ def markdown(summary) -> str:
             "## Numbers", "",
             f"Scores are the edit minus the untouched scene, in points on the 1 to 10 scale, averaged over scenes. The held-out viewer is "
             f"`{summary['viewers']['held_out']}`. The win rate is the share of choices that picked the edit, 50% being no preference. "
-            "In brackets: 95% intervals from resampling people and scenes (scores: scenes only). They are not corrected for their number. "
-            "This resampling is cautious: on made-up studies of this size the win-rate intervals held the truth about 99 times in 100, not 95.", "",
+            "In brackets: 95% intervals from resampling people and scenes (scores: scenes only, widened for their small number). They are not corrected for how many there are. "
+            "Those of the win rate are cautious: on made-up studies of 24 people and 8 scenes they held the truth about 99 times in 100, not 95.", "",
             "| Optimized against | Budget | Its own score | Held-out score | Human win rate | Sample |", "|---|---|---|---|---|---|"]
     out += [f"| {OPTIMIZERS[p['optimizer']]} | {p['budget']} | " + " | ".join(_show(k, p[k]) for k in MEASURES)
             + f" | {p['n_people']} people, {p['n_scenes']} scenes, {p['n_choices']} choices |" for p in summary["points"]]

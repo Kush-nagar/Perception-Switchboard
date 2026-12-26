@@ -81,6 +81,21 @@ def test_the_win_rate_interval_covers_the_truth(monkeypatch):
     assert 0.92 < np.mean(hit) <= 1
 
 
+def test_the_score_interval_covers_the_truth():
+    """Scores of 8 scenes that differ at random around a known change."""
+    rng, hit = np.random.default_rng(3), []
+    data = pressure.read(encode(pressure.made_up()))
+    scenes, _ = pressure.score_changes(data, pressure.HELD_OUT)
+    for seed in range(60):
+        noise = {k: 0.5 + rng.normal(0, 0.3, (9, len(scenes))) for k in ("own", "held_out")}
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(pressure, "score_changes", lambda *a: (scenes, noise))
+            summary = pressure.analyze(data, n=1000, seed=seed)
+        hit += [p[k]["interval"][0] <= 0.5 <= p[k]["interval"][1] for p in summary["points"] for k in noise]
+        hit += [r[k]["interval"][0] <= 0 <= r[k]["interval"][1] for r in summary["change_2_to_32"] for k in noise]
+    assert 0.93 < np.mean(hit) < 0.98
+
+
 def test_scenes_that_differ_widen_the_interval():
     data = pressure.read(encode(pressure.made_up(person_spread=0, scene_spread=0.4, seed=2)))
     scenes = pressure.score_changes(data, pressure.HELD_OUT)[0]
@@ -174,6 +189,7 @@ def test_the_held_out_viewer_is_one_no_director_saw(made):
     with pytest.raises(SystemExit, match="--held-out"):
         pressure.held_out_viewer(data)
     assert pressure.held_out_viewer(data, "fake:sim-another") == "fake:sim-another"
+    assert any("chosen by hand" in note and pressure.HELD_OUT in note for note in pressure.analyze(data, "fake:sim-another", n=100)["notes"])
 
 
 def test_what_is_simulated_is_said(made):
