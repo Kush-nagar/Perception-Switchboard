@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .data import read
 
-TARGET, PAIR_TARGET = 40, 24
+TARGET, PAIR_TARGET = 40, 60    # usable people in Study 1 and Study 2 (docs/PLAN.md section 6)
 
 
 def lines(data) -> list[str]:

@@ -65,7 +65,7 @@ test('lists: 18 different pairs, balanced, and a scene returns as rarely and as 
  for(const n of [8,9,10,12]){
   const {build,pairs}=world(t,n),{study}=build(),byId=new Map(pairs.map(p=>[p.id,p]));
   assert.deepEqual(problems('pair-study',study),[]);
-  assert.ok(study.lists.length>=24&&study.lists.length%n===0);
+  assert.ok(study.lists.length>=72&&study.lists.length%n===0);
   for(const list of study.lists){
    const seen=list.map(id=>byId.get(id)),scenes=seen.map(p=>p.source.scene);
    assert.equal(new Set(list).size,18);
@@ -87,10 +87,10 @@ test('lists: 18 different pairs, balanced, and a scene returns as rarely and as 
   assert.deepEqual(build().study.lists,study.lists,'the seed decides');
   assert.notDeepEqual(build({seed:8}).study.lists,study.lists);
  }
- assert.match(repeatsText(8),/sees 2 of the 8 scenes 3 times, the other 6 twice\. 7 other pairs/);
- assert.match(repeatsText(12),/6 of the 12 scenes twice, the other 6 once/);
- assert.match(repeatsText(9),/all 9 scenes twice/);
- assert.equal(repeatsText(20),'Each person sees 18 of the 20 scenes once, the other 2 never. Nobody sees two budgets of the same scene and optimizer.');
+ assert.match(repeatsText(8,'A'),/sees 2 of the 8 scenes 3 times, the other 6 twice\. 7 other pairs/);
+ assert.match(repeatsText(12,'A'),/6 of the 12 scenes twice, the other 6 once/);
+ assert.match(repeatsText(9,'A'),/all 9 scenes twice/);
+ assert.equal(repeatsText(20,'A'),'Each person sees 18 of the 20 scenes once, the other 2 never. Nobody sees two budgets of the same scene and optimizer.');
 });
 
 /** The versions of design B only. */
@@ -100,7 +100,7 @@ test('lists of design B: every version 4 or 5 times, and both budgets of a scene
   const {build,pairs}=world(t,n),bundle=build({pairs:few(pairs)}),{study}=bundle,byId=new Map(pairs.map(p=>[p.id,p]));
   assert.equal(bundle.design,'B');
   assert.deepEqual(problems('pair-study',study),[]);
-  assert.ok(study.lists.length>=24&&study.lists.length%(2*n)===0);
+  assert.ok(study.lists.length>=72&&study.lists.length%(2*n)===0);
   for(const list of study.lists){
    const seen=list.map(id=>byId.get(id)),scenes=seen.map(p=>p.source.scene);
    assert.equal(new Set(list).size,18);
@@ -115,8 +115,31 @@ test('lists of design B: every version 4 or 5 times, and both budgets of a scene
   // Also when only 24 people come, each version is chosen about equally often.
   assert.deepEqual(count(study.lists.slice(0,24).flat().map(id=>byId.get(id).budget+byId.get(id).optimizer)),Array(4).fill(108));
  }
- assert.match(repeatsText(8,'B'),/ 2 times a person sees both budgets of the same scene and optimizer/);
- assert.match(repeatsText(9,'B'),/Nobody sees two budgets/);
+ assert.match(repeatsText(8),/ 2 times a person sees both budgets of the same scene and optimizer/);
+ assert.match(repeatsText(9),/Nobody sees two budgets/);
+});
+test('the size of the plan: 12 scenes, design B, 60 people of the 72 there is room for',async t=>{
+ const w=world(t,12),db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ const pairs=few(w.pairs),byId=new Map(pairs.map(p=>[p.id,p])),bundle=w.build({pairs}),{lists}=bundle.study;
+ const engine=createStudyEngine(openStudyStore(db),{library:w.library}),id=await engine.create(bundle);
+ await engine.importPredictions(madeUpScores(pairs),id);
+ await engine.freeze(id);
+ for(let i=0;i<72;i++)await engine.claim(id);
+ await assert.rejects(engine.claim(id),/Study full/);
+ const people=(await engine.export(id)).participants.map(p=>lists[p.list]);
+ assert.equal(new Set(people.map(String)).size,72,'nobody shares an order');
+ for(const list of people){
+  const seen=list.map(x=>byId.get(x));
+  assert.equal(new Set(list).size,18);
+  assert.equal(new Set(seen.map(p=>p.source.scene+p.optimizer)).size,18,'never both budgets of the same scene and optimizer');
+  assert.deepEqual(count(seen.map(p=>p.source.scene)).sort(),[1,1,1,1,1,1,2,2,2,2,2,2]);
+ }
+ const versions=n=>count(people.slice(0,n).flat().map(x=>byId.get(x).budget+byId.get(x).optimizer)),each=n=>count(people.slice(0,n).flat());
+ assert.deepEqual(versions(60),Array(4).fill(270));
+ assert.ok(each(60).length===48&&Math.min(...each(60))>=20&&Math.max(...each(60))<=26,'about 22.5 choices per pair: '+each(60));
+ assert.deepEqual(each(72),Array(48).fill(27));
+ assert.equal(repeatsText(12),'Each person sees 6 of the 12 scenes twice, the other 6 once. 11 other pairs come before a scene returns, and its original is in the pair every time. Nobody sees two budgets of the same scene and optimizer.');
 });
 test('a mix of versions that is neither design is refused, by the builder and by the engine',async t=>{
  const w=world(t),{pairs}=w,b=few(pairs),db=new DatabaseSync(':memory:');
@@ -254,8 +277,8 @@ test('over HTTP a browser gets the contract and nothing else, and every answer i
 
 test('places, expiry and closing work as in Study 1',async t=>{
  const {engine,id,bundle,advance}=await running(t,{places:1}),people=[];
- assert.equal(bundle.study.lists.length,24);
- for(let i=0;i<24;i++)people.push((await engine.claim(id)).code);
+ assert.equal(bundle.study.lists.length,72);
+ for(let i=0;i<72;i++)people.push((await engine.claim(id)).code);
  await assert.rejects(engine.claim(id),/Study full/);
  const [first,second]=people,due=async code=>(await engine.next(code)).pair;
  for(let pair;(pair=await due(first));)await engine.choose({code:first,id:pair.id,choice:'left',ms:1});
@@ -269,7 +292,7 @@ test('places, expiry and closing work as in Study 1',async t=>{
  await assert.rejects(engine.choose({code:late,id:pair.id,choice:'left',ms:1}),/Study closed/);
  await assert.rejects(engine.failed({code:late,id:pair.id}),/Study closed/);
  const {participants}=await engine.export(id);
- assert.deepEqual(count(participants.map(p=>p.status)).sort((a,b)=>a-b),[1,2,23]);
+ assert.deepEqual(count(participants.map(p=>p.status)).sort((a,b)=>a-b),[1,2,71]);
 });
 
 test('the tool: create from a file, score set, freeze, count and export',async t=>{
@@ -311,6 +334,6 @@ test('the count of a pair study reaches the lab',{skip:spawnSync('uv',['--versio
  const id=lines.join('\n').match(/^s[a-f0-9]{12}$/m)[0];
  lines.length=0;
  await main(['count',id],options);
- assert.match(lines.join('\n'),/Usable people: 0 of 24/);
+ assert.match(lines.join('\n'),/Usable people: 0 of 60/);
  assert.match(lines.join('\n'),/SIMULATED DATA \(made-up material/);
 });

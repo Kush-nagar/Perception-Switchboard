@@ -57,7 +57,7 @@ const atMost=(said,name)=>Number(said.match(new RegExp(`^${name} .*?at most (\\d
 
 for(const [design,versions] of /** @type {const} */([['A',9],['B',4]]))
 test(`design ${design} from the first call to the report of the lab`,{skip:spawnSync('uv',['--version']).error?'uv is not installed':false},async t=>{
- const w=world(t),flags=design==='A'?[]:['--design','B'];
+ const w=world(t),flags=design==='A'?['--design','A']:[];
  // First the numbers, and nothing is sent.
  const first=await w.run(...flags);
  assert.equal(first.done,false);
@@ -155,7 +155,7 @@ test('an interruption and a daily cap: the next run goes on from the cache and a
 
 test('design A with a small cap for the panel: the slow member gets its calls every day',async t=>{
  const w=world(t,{cap:60});
- for(let day=0;day<2;day++,w.clock.now+=86400000)await w.run('--live');
+ for(let day=0;day<2;day++,w.clock.now+=86400000)await w.run('--design','A','--live');
  // Final scores have not begun, so all of these are for the panel.
  const sent=w.asked.filter(a=>a.name==='gemini').length;
  assert.ok(sent>=100,sent+' of 120');
