@@ -12,17 +12,17 @@
         {
           "name": "near",
           "file": "store-near.png",
-          "sha256": "ac8e50560cafe2cceae11f98cf205458daa9dc18b1ef0a9ce9d0369a1c614078"
+          "sha256": "c364a868ee81ea4cacfd7df2c0381a55dd72f749bfd5efcfa65819e58567f2a1"
         },
         {
           "name": "far",
           "file": "store-far.png",
-          "sha256": "52c55294fb8b360603e893eaa8f7972d9d3697bea793d701d85cffd580cfccb8"
+          "sha256": "2e92400f52b736bc5e4dc5bfac8b4bc711532de7079d356e78d400123eaa1572"
         },
         {
           "name": "lights",
           "file": "store-lights.png",
-          "sha256": "626c4093adc455d2fd8d143dde4f9b25fcc985c9a76f0fb56a65993c78c7c83a"
+          "sha256": "98377f5d78077188ccbae5badc487a03138c56830bb1599f101c11a8e46dacf5"
         }
       ]
     },
@@ -37,17 +37,17 @@
         {
           "name": "near",
           "file": "coast-near.png",
-          "sha256": "06940eb846e65236d24d8717505930870ae13012f6dec6154e4f0e8736946e66"
+          "sha256": "2848c04f59e5b2be73e2533a474a3d33afc431cbd558838a0f10d39484d17dd8"
         },
         {
           "name": "far",
           "file": "coast-far.png",
-          "sha256": "f95be2deedc156c8210b32fe93cfdc2109b4b21dad52081c6d2f3621334bb3c2"
+          "sha256": "f6d2a8038780d79eb8fa1421c067dd1fd9d839e263fee007e2688b88261c549e"
         },
         {
           "name": "lights",
           "file": "coast-lights.png",
-          "sha256": "6a5ebcd3ff9fe4642ac9db2e3755bc2a70678e5ca0743f32a3d460350d37d0d2"
+          "sha256": "aafff6ea3fd4d2375126209be61e0d55d15e200fbf85ed43ca0cfe67708de712"
         }
       ]
     }

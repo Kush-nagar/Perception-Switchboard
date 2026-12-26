@@ -50,6 +50,29 @@ def test_lights_finds_the_lamp_and_not_the_sky():
     assert lights[85, 65] > .7 and lights[:, W // 2 + 40:].max() < .01 and lights[30, 20] < .01
 
 
+def test_sky_between_branches_is_far_although_the_model_sees_a_solid_tree():
+    rgb = picture()
+    rgb[20:40, 135:140] = 150
+    far = masks.far_mask(wall_depth(), rgb)
+    assert far[30, 137] > .8 and far[30, 128] < .1 and far[60, 137] < .1
+
+
+def test_open_water_with_nothing_in_front_keeps_its_gradual_depth():
+    ramp = np.tile(np.linspace(0, 1, 45)[:, None], (1, 80))
+    rgb = np.full((H, W, 3), 120, np.uint8)
+    rgb[::4] = 90
+    middle = masks.far_mask(ramp, rgb)[15:25, 100]
+    assert .02 < middle.min() and np.abs(np.diff(middle)).max() < .1
+
+
+def test_lights_finds_a_dim_orange_room_but_not_an_equally_dark_grey_or_pink_patch():
+    def strongest(color):
+        rgb = np.full((H, W, 3), 25, np.uint8)
+        rgb[80:100, 100:120] = color
+        return masks.lights_mask(rgb, np.zeros((H, W))).max()
+    assert strongest((190, 100, 35)) > .4 and strongest((116, 116, 116)) < .1 and strongest((170, 100, 110)) < .1
+
+
 def test_lights_leaves_out_a_sky_framed_by_dark_trees():
     rgb = np.full((H, W, 3), 10, np.uint8)
     rgb[20:100, 100:200] = 150

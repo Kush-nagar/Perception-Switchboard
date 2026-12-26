@@ -38,6 +38,6 @@ for(const scene of JSON.parse(readFileSync(new URL('scenes/manifest.json',librar
  });
 }
 writeFileSync(new URL('index.html',out),`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Region light check</title>
-<style>body{margin:24px;background:#1b1b1b;color:#ddd;font:15px/1.5 system-ui}figure{margin:0}img{width:100%;display:block}.pair,.masks{display:grid;gap:12px;grid-template-columns:1fr 1fr}.masks{grid-template-columns:repeat(3,1fr)}p{color:#999;font:12px monospace}h2{margin-top:48px}</style>
+<style>body{margin:24px;background:#1b1b1b;color:#ddd;font:15px/1.5 system-ui}figure{margin:0}img{width:100%;display:block}.pair,.masks{display:grid;gap:12px;grid-template-columns:1fr 1fr}.masks{grid-template-columns:repeat(3,1fr)}p{color:#999;font:12px monospace;overflow-wrap:anywhere}h2{margin-top:48px}</style>
 <h1>Region light: before and after</h1>${body}</html>`);
 console.log('Open '+fileURLToPath(new URL('index.html',out)));

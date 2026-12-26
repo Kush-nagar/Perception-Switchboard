@@ -60,17 +60,39 @@ def far_mask(depth: np.ndarray, rgb: np.ndarray, low: float = .05, high: float =
         raise ValueError("The depth model sees no depth in this picture")
     # Decide first, enlarge second: enlarging the depth would put a rim of in-between depth on the far side of every edge.
     far = 1 - smoothstep((depth - depth.min()) / span, low, high)
-    return follow_edges(zoom(far, (h / depth.shape[0], w / depth.shape[1]), order=1, grid_mode=True, mode="nearest"), luminance(rgb))
+    far = zoom(far, (h / depth.shape[0], w / depth.shape[1]), order=1, grid_mode=True, mode="nearest")
+    return fill_gaps(follow_edges(far, luminance(rgb)), rgb)
+
+
+def fill_gaps(far: np.ndarray, rgb: np.ndarray) -> np.ndarray:
+    """The depth model sees a tree as one solid shape. Sky between its branches is far too: it has the color of the
+    distance next to it, and that distance is clearly brighter than what stands in front."""
+    color = rgb / 255
+    sigma = rgb.shape[1] / 24
+
+    def around(weight):
+        total = gaussian_filter(weight, sigma, mode="nearest")
+        mean = np.dstack([gaussian_filter(weight * color[..., k], sigma, mode="nearest") for k in range(3)])
+        return mean / (total[..., None] + 1e-6), total
+    distant, amount = around((far > .9).astype(float))
+    front, in_front = around((far < .1).astype(float))
+    alike = 1 - smoothstep(np.linalg.norm(color - distant, axis=2), .08, .25)
+    brighter = smoothstep((distant - front) @ [.2126, .7152, .0722], .15, .3) * smoothstep(np.minimum(amount, in_front), .005, .03)
+    return np.maximum(far, alike * brighter)
 
 
 def lights_mask(rgb: np.ndarray, far: np.ndarray) -> np.ndarray:
     """Bright in itself and clearly brighter than its wide surroundings, so a white wall stays out.
-    The distance has to be brighter still: a sky framed by dark trees would pass otherwise.
+    The distance has to be brighter still: a sky framed by dark trees would pass otherwise. Lamp light is orange, which
+    has a low luminance, so a warm color nearby counts by its strongest channel. That is what finds lit rooms.
     The slope of 1 / .6 is a limit: if the mask rose faster with brightness, dimming the region would turn the brightest
     spots darker than their own edge, and the mask would show as rings."""
-    y = luminance(rgb)
+    y, color = luminance(rgb), rgb / 255
+    warm = smoothstep(color[..., 1] - color[..., 2], .05, .2) * (1 - far)
+    y = y + (color.max(axis=2) - y) * warm
     around = gaussian_filter(y, rgb.shape[1] / 16, mode="nearest")
-    return gaussian_filter(np.clip((y - np.maximum(.4 + .25 * far, around + .2)) / .6, 0, 1), 1.5, mode="nearest")
+    start = np.maximum(.4 - .1 * warm + .25 * far, around + .2 - .08 * warm)
+    return gaussian_filter(np.clip((y - start) / .6, 0, 1), 1.5, mode="nearest")
 
 
 def make(scene: str, library: Path = LIBRARY, depth: Callable[[Image.Image], np.ndarray] = estimate_depth) -> list[dict]:
