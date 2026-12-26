@@ -226,7 +226,7 @@ def analyze(data: Data, held_out=None, n=DRAWS, seed=0) -> dict:
     total, left = len(data.choices), int(data.choices.left.sum())
     named = sorted({v for p in data.pairs for v in p["viewers"]})
     notes = list(data.notes)
-    others = sorted(set(data.scores.viewer) - {held_out, *named})
+    others = sorted(v for v in set(data.scores.viewer) - {held_out, *named} if not ONLY_SCORED.search(v))
     if others:
         notes.append(f"The held-out viewer was chosen by hand. These viewers were not used by a Director either: {', '.join(others)}.")
     if "nvidia/" in held_out and any("nvidia/" in v for v in named):

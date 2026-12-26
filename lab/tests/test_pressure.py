@@ -204,6 +204,7 @@ def test_omni_is_never_the_independent_check(made):
     new_sha(export)
     data = pressure.read(encode(export))
     assert pressure.held_out_viewer(data) == pressure.HELD_OUT
+    assert not any("chosen by hand" in note for note in pressure.analyze(data, n=100)["notes"])
     with pytest.raises(SystemExit, match="only scored"):
         pressure.held_out_viewer(data, omni)
 
