@@ -13,7 +13,7 @@ import {legalRecipe} from '../../public/core/recipe.mjs';
 export const mostCalls=12;
 /** @param {import('../http.mjs').Context} context @returns {import('../http.mjs').Handler} */
 export default ({panel})=>{
- /** @type {{id:string, scene:any, engine:any, allowance:import('../viewers/index.mjs').Allowance, queue:Promise<any>}|null} */
+ /** @type {{id:string, engine:any, allowance:{left:number,used:number,why?:string}, queue:Promise<any>}|null} */
  let run=null;
  const end=()=>{if(run){run.allowance.left=0;run.allowance.why='this run was stopped'}run=null};
  return async({method,url,send,json})=>{
@@ -36,7 +36,7 @@ export default ({panel})=>{
    const budget=Math.floor((mostCalls/engine.viewers.length-1)/directors);
    if(budget<1)throw new HttpError(409,'Too many viewers for '+mostCalls+' calls');
    end();
-   run={id:crypto.randomUUID(),scene,engine,allowance,queue:Promise.resolve()};
+   run={id:crypto.randomUUID(),engine,allowance,queue:Promise.resolve()};
    return send(200,{run:run.id,viewers:engine.viewers,margin:engine.margin,budget,calls:mostCalls});
   }
   if(!run||body?.run!==run.id)throw new HttpError(409,'This run has ended');

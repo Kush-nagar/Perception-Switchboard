@@ -315,26 +315,28 @@ def models(data: Data, set_file=None, n=DRAWS, seed=0, embedder=None) -> dict:
             entries["image embedding"] = {"kind": "baseline", "note": "ridge on CLIP embeddings, tested on scenes it never saw, hears nothing", "mean": guess, "sd": None}
         scored = {name: {k: v for k, v in e.items() if k not in ("mean", "sd")} | score(human, e["mean"], e["sd"], n, seed) for name, e in entries.items()}
         out[question] = {"scores": scored, "skipped": skipped, "ceiling": ceiling(human, {k: e["mean"] for k, e in entries.items()}, seed),
-                         "failure": failure(data, question, scored), "pictures": _single(data, human, entries, n, seed)}
+                         "failures": failures(data, question, scored), "pictures": _single(data, human, entries, n, seed)}
     return out
 
 
-def failure(data: Data, question, scores) -> dict | None:
-    """The scene and change that a viewer got most wrong, with everything it said about that scene. It is the worst of
-    many, so part of the miss is chance. A viewer that gets no sound is not blamed for sound."""
-    misses = [(abs(p["difference"]), name, effect, p) for name, s in scores.items() if s["kind"] == "viewer"
-              for effect, x in s["shift"].items() if effect == "light" or s["hears"] for p in x["by_scene"]]
-    if not misses:
-        return None
-    _, viewer, effect, miss = max(misses, key=lambda m: m[:3])
-    seen = data.stimuli[data.stimuli.scene == miss["scene"]]
-    t = data.rated(question)
-    t = t[t.scene == miss["scene"]]
-    said = [p for p in data.predictions if (p["viewer"], p["question"]) == (viewer, question)]
-    return {"viewer": viewer, "effect": effect, "picked_from": len(misses), **miss, "n_people": int(t.person.nunique()),
-            "stimuli": [{"stimulus": sid, "light": s.light, "sound": s.sound, "track": s.track, "render_sha": s.render_sha, "recipe": s.recipe,
-                         "n_ratings": int((t.stimulus == sid).sum()),
-                         "answers": sorted((p for p in said if p["stimulus"] == sid), key=lambda p: p["repeat"])} for sid, s in seen.iterrows()]}
+def failures(data: Data, question, scores) -> list[dict]:
+    """For each viewer the scene and change it got most wrong, with everything it said about that scene. The largest miss comes
+    first, equal ones by name. Each is the worst of many, so part of it is chance. A viewer that gets no sound is not blamed for sound."""
+    out = []
+    for viewer, s in sorted(scores.items()):
+        misses = [(abs(p["difference"]), effect, p) for effect, x in s["shift"].items() if effect == "light" or s.get("hears") for p in x["by_scene"]]
+        if s["kind"] != "viewer" or not misses:
+            continue
+        _, effect, miss = max(misses, key=lambda m: m[:2])
+        seen = data.stimuli[data.stimuli.scene == miss["scene"]]
+        t = data.rated(question)
+        t = t[t.scene == miss["scene"]]
+        said = [p for p in data.predictions if (p["viewer"], p["question"]) == (viewer, question)]
+        out.append({"viewer": viewer, "effect": effect, "picked_from": len(misses), **miss, "n_people": int(t.person.nunique()),
+                    "stimuli": [{"stimulus": sid, "light": s.light, "sound": s.sound, "track": s.track, "render_sha": s.render_sha, "recipe": s.recipe,
+                                 "n_ratings": int((t.stimulus == sid).sum()),
+                                 "answers": sorted((p for p in said if p["stimulus"] == sid), key=lambda p: p["repeat"])} for sid, s in seen.iterrows()]})
+    return sorted(out, key=lambda f: -abs(f["difference"]))
 
 
 def _single(data, human, entries, n, seed) -> list[dict]:

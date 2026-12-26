@@ -309,15 +309,21 @@ def test_shift_intervals_agree_with_the_effect_table(loaded):
     assert np.allclose(sorted(-b for b in s["bias_interval"]), row["interval"], atol=0.1)
 
 
-def test_the_largest_miss_comes_with_its_trace(loaded):
+def test_the_largest_miss_of_each_viewer_comes_with_its_trace(loaded):
     m = models.models(loaded, None, n=100)["inviting"]
-    f = m["failure"]
-    worst = max(abs(p["difference"]) for s in m["scores"].values() if s["kind"] == "viewer"
-                for e, x in s["shift"].items() if e == "light" or s["hears"] for p in x["by_scene"])
-    assert abs(f["difference"]) == worst and f["n_ratings"] == 40 and len(f["stimuli"]) == 4
-    frozen = [p for p in loaded.predictions if p["viewer"] == f["viewer"] and p["question"] == "inviting"]
-    for s in f["stimuli"]:
-        assert s["answers"] == [p for p in frozen if p["stimulus"] == s["stimulus"]] and len(s["answers"]) == 3
+    found = m["failures"]
+    assert {f["viewer"] for f in found} == {"fake:sim-hears", "fake:sim-sees-only"}
+    assert abs(found[0]["difference"]) >= abs(found[1]["difference"])
+    for f in found:
+        s = m["scores"][f["viewer"]]
+        misses = [abs(p["difference"]) for e, x in s["shift"].items() if e == "light" or s["hears"] for p in x["by_scene"]]
+        assert abs(f["difference"]) == max(misses) and f["picked_from"] == len(misses)
+        assert f["n_ratings"] == 40 and len(f["stimuli"]) == 4
+        frozen = [p for p in loaded.predictions if p["viewer"] == f["viewer"] and p["question"] == "inviting"]
+        for shown in f["stimuli"]:
+            assert shown["answers"] == [p for p in frozen if p["stimulus"] == shown["stimulus"]] and len(shown["answers"]) == 3
+    text = report.markdown(report.summarize(loaded, None, 100, 0), [])
+    assert all(text.count(f"### The largest miss of {f['viewer']}:") == 2 for f in found)
 
 
 def test_baselines_and_the_note_about_the_missing_extra(loaded, export_file, monkeypatch):
