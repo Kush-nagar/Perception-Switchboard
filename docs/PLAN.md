@@ -231,7 +231,7 @@ For 8 scenes, a Director pushes for "welcoming" with a budget of 2, 8 or 32 prop
 
 The chart: AI score rises with budget. Does the human win rate rise with it, flatten, or fall? The held-out viewer shows whether a different model catches the problem. Similar gaps are [documented for text judges](https://arxiv.org/abs/2607.05904), where even a three-judge ensemble passed 55% of the errors.
 
-Plan for 24 people with 18 pairs each: about 48 choices per point on the chart, so roughly plus or minus 14 percentage points at best. Enough to see a large gap, not a small one.
+Plan for 24 people with 18 pairs each: about 48 choices per point on the chart, so roughly plus or minus 14 percentage points at best. Enough to see a large gap, not a small one. The lab's own test on made-up data came out wider, around plus or minus 22 points with 24 people and 8 scenes, because it resamples people and scenes. There, a planted 35-point fall was not clearly detected; with 96 people and 16 scenes it was.
 
 ### Rules that keep it honest
 

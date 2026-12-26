@@ -1,6 +1,6 @@
 # Status
 
-Updated 25 December 2026, about 19:40. Nothing has been pushed. No paid calls were made.
+Updated 26 December 2026, about 00:30. Nothing has been pushed. No paid calls were made.
 
 ## Merged into local `main`
 
@@ -23,6 +23,8 @@ Updated 25 December 2026, about 19:40. Nothing has been pushed. No paid calls we
 | T09 Region light | `b06f23d` |
 | T13 Results page | `cf73ee6` |
 | Silent study text | `10402cc` |
+| Miss per viewer | `ba3b43b` |
+| T11, first half: Pair study | `38b3806` |
 
 Try the participant flow with `node e2e/demo-study.mjs`, or `node e2e/demo-study.mjs pairs` for Study 2. It uses demo material and deletes the answers when stopped with Ctrl+C.
 
@@ -31,12 +33,10 @@ Try the participant flow with `node e2e/demo-study.mjs`, or `node e2e/demo-study
 | Task | Branch |
 |---|---|
 | T10 Director v2 | `task/director-v2-804db0` |
-| T11, first half: Pair study (page, storage, analysis) | in progress |
-| Miss per viewer (Results page always has a full example) | `task/miss-per-viewer-1b68cf` |
 
 ## Next
 
-1. T11, second half: `tools/pressure.mjs`, when T10 and Pair study have landed.
+1. T11, second half: `tools/pressure.mjs`, when T10 has landed.
 2. T15 Report, when there is real study data.
 
 ## Still open
@@ -58,6 +58,8 @@ Try the participant flow with `node e2e/demo-study.mjs`, or `node e2e/demo-study
 - Decide whether the AI viewers also predict "bright". At 18 calls a day, Gemini needs at least 8 days for "inviting" alone and 16 for both.
 
 **Before Study 2 is frozen**
-- Choose the number of scenes. With 18 pairs from 8 scenes the original keeps coming back; 12 is recommended.
+- Choose the number of scenes. With 18 pairs from 8 scenes the original keeps coming back; 12 or more is recommended.
+- Choose the number of people. 24 can probably not show even a large effect clearly; see Study 2 in `docs/PLAN.md`.
+- Decide on an exclusion rule. Proposed: leave out anyone who picks the same side all 18 times.
 
 **Later:** G3 (who takes part), G4 (push, hosting, public address), G5 (final go).
