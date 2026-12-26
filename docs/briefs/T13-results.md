@@ -13,4 +13,4 @@ Done means:
 
 Limits: Plain wording: "in this sample", "predicted", never "proves". No participant-level data on the page.
 Owns: `public/results/**`, its e2e tests.
-Route type: ui. Depends on: T06, T07, T08.
+Depends on: T06, T07, T08.

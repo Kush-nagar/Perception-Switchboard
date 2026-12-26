@@ -59,6 +59,6 @@ Sources: [Supabase prices](https://supabase.com/pricing), [pausing](https://supa
 
 `node --test test/hosted.test.mjs` starts a real Postgres 17 on this computer and runs the shared store tests, the rights of the public role, the packed site and a rehearsal with 40 simulated people at once, including backup, a wiped database and restore.
 
-Not proven: the host's own web interface. The tests use a small stand-in for it (`test/postgres.mjs`), because Windows blocked the real program (PostgREST) here. Steps 5 and 10 are its first real test. Vercel's packing format is written from its documentation and has not been tried there.
+Not proven: the host's own web interface. The tests use a small stand-in for it (`test/postgres.mjs`), because Windows blocked the real program (PostgREST) on the development computer. Steps 5 and 10 are its first real test. Vercel's packing format is written from its documentation and has not been tried there.
 
 Known limits: a study of pairs has 5 pictures per scene, by estimate 100 MB for 12 scenes (the optional design A: 10 pictures and 200 MB), of the 500 MB of the free database, and one site instance keeps the ones it has served in memory. The site has no limit on requests other than starts. The database doesn't know which order one person's scenes should have, or which number the attention check asks for. Only the site checks that, so someone who got hold of the public key could spoil their own answers, not anyone else's.

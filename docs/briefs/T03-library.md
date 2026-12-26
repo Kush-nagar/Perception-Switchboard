@@ -12,4 +12,4 @@ Done means:
 
 Limits: Never download or add third-party media. Kushagra picks the real 12 scenes and 6 tracks. A clear message when ffmpeg is missing.
 Owns: `library/**`, `tools/library.mjs`, its tests.
-Route type: feature. Depends on: T02.
+Depends on: T02.

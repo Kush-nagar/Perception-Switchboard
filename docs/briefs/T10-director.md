@@ -15,4 +15,4 @@ Done means:
 
 Limits: A Contrarian run uses at most 12 live calls. The Director never sees the held-out viewer or human ratings.
 Owns: `public/core/search.mjs`, `public/core/guard.mjs`, `public/studio/**`, tests.
-Route type: feature. Depends on: T07, T09.
+Depends on: T07, T09.

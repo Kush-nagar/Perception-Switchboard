@@ -2,7 +2,7 @@
 
 25 December 2026. Replaces the study design and roadmap in `Build-Guide.md` (sections 5 and 6). That guide is still the reference for how build 0.1 works today.
 
-**How to use this file.** Sections 1 to 3 say what we are building and why. Sections 4 to 6 are the contract every task must follow. Section 7 is the task list. Each task has its own brief in `docs/briefs/`.
+**How to use this file.** Sections 1 to 3 say what is being built and why. Sections 4 to 6 are the contract every task must follow. Section 7 is the task list. Each task has its own brief in `docs/briefs/`. What is built today is on the [status page](STATUS.md).
 
 ## 1. The project in one paragraph
 
@@ -10,15 +10,15 @@ Two AI directors get the same photo of a place. One tries to make it welcoming, 
 
 **Main question.** When only the light or only the soundtrack of a scene changes, can AI viewers predict how much people's ratings move, and how much people disagree?
 
-**Demo line.** "My first AI critic gave a blank beige rectangle 10 out of 10 for invitingness. This project is what I built after I noticed."
+**Demo line.** "My first automatic critic gave a blank beige rectangle 10 out of 10 for invitingness. This project is what I built after I noticed."
 
 That line is true of build 0.1. See finding 1.
 
-## 2. What I found when I ran build 0.1
+## 2. What testing build 0.1 showed
 
-I ran the tests, drove the app in Chrome, and probed the scoring code.
+The tests were run, the app was driven in Chrome, and the scoring code was probed.
 
-**What works.** All 12 tests pass. The portable HTML matches a fresh build byte for byte. In Chrome, these all worked: a Contrarian run, a blind test saved to SQLite, the Results page, sound-only mode with a clip shorter than 16 seconds, and a phone-width layout with no sideways scroll. An automated accessibility scan of the Studio page found no violations. This was the visual check the first version could not do.
+**What works.** All 12 tests pass. The portable HTML matches a fresh build byte for byte. In Chrome, these all worked: a Contrarian run, a blind test saved to SQLite, the Results page, sound-only mode with a clip shorter than 16 seconds, and a phone-width layout with no sideways scroll. An automated accessibility scan of the Studio page found no violations. Build 0.1 had not been checked in a browser before that.
 
 **What has to change.**
 
@@ -44,7 +44,7 @@ I ran the tests, drove the app in Chrome, and probed the scoring code.
 | Human study near the end | Study tool is built in parallel with the agents | People are the only ground truth, and recruiting is slower than coding. |
 | Rate the same scene twice | Each person sees each scene once | Fixes finding 5. |
 
-**What seems new here.** My searches found work on AI affect ratings of images, on music and places, and on mood editing. I did not find a study that tests whether AI viewers predict the *shift* in human ratings when the pixels are identical and only the sound changes. Treat this as "not found in one round of searching", and search again before claiming novelty in writing.
+**What seems new here.** The searches for this plan found work on AI affect ratings of images, on music and places, and on mood editing. They did not find a study that tests whether AI viewers predict the *shift* in human ratings when the pixels are identical and only the sound changes. Treat this as "not found in one round of searching", and search again before claiming novelty in writing.
 
 **Useful expectation.** On standard emotion image sets, vision models track average human ratings well (r above 0.75) but [overestimate intensity and do worse on arousal](https://arxiv.org/abs/2602.00123). Models that take both audio and video tend to [let vision suppress conflicting audio](https://arxiv.org/abs/2604.02605). So a sensible prediction is: decent on light, poor on sound.
 
@@ -81,7 +81,7 @@ Old rule-based critics stay under the name **rules baseline**. They are the comp
 
 - **App:** the current plain JavaScript modules on Node 24. No framework. Dev dependencies only: TypeScript (type checks through JSDoc), Playwright, esbuild for the portable build.
 - **Storage:** SQLite locally. The study store sits behind an interface so a hosted version can use Postgres later.
-- **Lab:** Python with `uv`, `pyproject.toml` at the repo root. Default dependencies are numpy, pandas, matplotlib, pytest. Torch and transformers live in an optional extra named `models`, because every worktree runs `uv run`.
+- **Lab:** Python with `uv`, `pyproject.toml` at the repo root. Default dependencies are numpy, pandas, matplotlib, pytest. Torch and transformers live in an optional extra named `models`, because every checkout runs `uv run`.
 - **Cost:** zero. No task may add a paid API.
 
 ### Folder ownership after T02
@@ -201,7 +201,7 @@ An answer that the token limit cut off is an error, never a rating. A viewer wit
 ### Study 1: light and sound
 
 - **Design.** 12 scenes x 2 grades (warm, cold) x 2 sounds (calm, tense) = 48 stimuli. Four lists. Each person sees every scene once and every combination three times. 12 trials of about 15 seconds, plus one audio check and one attention check, and at the end one short question per scene about recognizing it.
-- **Grades.** One warm and one cold recipe, the same for all scenes, starting from the two presets in build 0.1. You check them by eye at gate G5.
+- **Grades.** One warm and one cold recipe, the same for all scenes, starting from the two presets in build 0.1. Kushagra checks them by eye at gate G5.
 - **Tracks.** Three calm and three tense, matched in loudness. One track per mood would make the result about that song.
 - **Primary measure.** "How inviting does this place feel?" from 1 to 10. The primary test is the sound effect.
 - **Second measure, the signature one.** "How bright does this place look?" on identical pixels. This tests the moment that started the project, when someone asked whether the lighting had changed. It may come out as zero: in [one study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10247479/), people could rate how much they enjoyed an image without the music leaking in. Either answer is worth reporting.
@@ -266,7 +266,7 @@ If people and scenes differ half or twice as much as assumed, the 80% becomes 88
 
 ## 7. Tasks
 
-One task is one branch, reviewed before it is merged. "Type" is the kind of work. Run at most two at once.
+One task is one branch, reviewed before it is merged. "Type" is the kind of work. The plan was at most two tasks at once.
 
 | Task | What | Type | Needs | Wave |
 |---|---|---|---|---:|
@@ -294,8 +294,8 @@ One task is one branch, reviewed before it is merged. "Type" is the kind of work
 
 | Gate | Before | What |
 |---|---|---|
-| G1 | T04 live check | Create three free API keys for this project: Gemini, Groq and OpenRouter. Store them as `PS_GEMINI_API_KEY`, `PS_GROQ_API_KEY` and `PS_OPENROUTER_API_KEY`. |
-| G2 | Study 1 freeze | Choose 12 scenes and 6 tracks you have the right to use. Your own photos are best. |
+| G1 | T04 live check | Create three free API keys for this project: Gemini, Groq and OpenRouter. Store them as `PS_GEMINI_API_KEY`, `PS_GROQ_API_KEY` and `PS_OPENROUTER_API_KEY`. Only Kushagra starts live runs. |
+| G2 | Study 1 freeze | Choose 12 scenes and 6 tracks with the right to use them. Own photos are best. |
 | G3 | Any participant | Decide who takes part. **Default: adults 18 and over only.** If this could go to an ISEF-affiliated fair, an [IRB must approve it before recruiting](https://www.societyforscience.org/isef/international-rules/human-participants/), and under-18s need written parental permission. If a school or lab is involved, ask them first. |
 | G4 | T14 | Approve the push, the hosting account and the public address. |
 | G5 | Study launch | Read the frozen study once and say go. |
@@ -307,10 +307,10 @@ Never upload participant responses to any AI model. Free Gemini usage is [used t
 | Viewer | Sees | Hears | Limit to respect |
 |---|---|---|---|
 | Gemini free tier (`gemini-helium`, or the current free Flash model) | yes | yes | Not published as one number. Read it in AI Studio and set the budget from that. |
-| Groq `qwen/qwen3.8-27b` ([preview](https://console.groq.com/docs/model/qwen/qwen3.8-27b.md)) | yes | no | 100 requests a day and 8,000 tokens a minute, as noted when this was planned. This project is capped at 60 a day. |
+| Groq `qwen/qwen3.8-27b` ([preview](https://console.groq.com/docs/model/qwen/qwen3.8-27b.md)) | yes | no | 100 requests a day and 8,000 tokens a minute, as noted when this was planned. Other use of the same account may count toward that, so this project is capped at 60 a day. |
 | OpenRouter `nvidia/nemotron-3.5-super-vl:free`, the held-out viewer (`openrouter` in the config) | yes | no | One budget for both OpenRouter viewers: 200 calls a day and 10 a minute together. Other use of the same account counts toward OpenRouter's own limit. |
 | OpenRouter `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` (`omni`) | yes | yes | The same budget. |
-| Ollama, for example `qwen3-vl:8b` (about 6 GB) | yes | no | Runs locally, so there is no provider limit. Optional. |
+| Ollama, for example `qwen3-vl:8b` (about 6 GB) | yes | no | Runs locally, so there is no provider limit. Optional, and not set up for this project. |
 
 Families for the panel: Gemini and Qwen. Held-out viewer: NVIDIA's Nemotron 3.5 Super VL. Omni is also from NVIDIA, so it only gets scores (section 4). The code goes by the maker: every viewer from the held-out viewer's maker stays out of the Director and the panel.
 
@@ -361,3 +361,5 @@ The project is finished when all of these are true:
 3. Study 1 was frozen before the first participant, and one command rebuilds every number and chart in the report from the raw export.
 4. The report contains the shift chart, the ceiling, one null or negative result, and one explained failure.
 5. A 90-second video shows the split scene, the beige rectangle, and one case where the AI was confident and people disagreed.
+
+If the AI viewers predict light and sound equally well, the report says that.

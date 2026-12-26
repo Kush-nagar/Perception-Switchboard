@@ -14,4 +14,4 @@ Done means:
 
 Limits: Exclusion rules live in one config file so they can be frozen. The report prints sample sizes beside every number and refuses single-picture claims with fewer than 20 ratings.
 Owns: `lab/**`, its tests. Dependencies in `pyproject.toml` may be added.
-Route type: backend. Depends on: T02.
+Depends on: T02.

@@ -13,4 +13,4 @@ Done means:
 
 Limits: Pushing, creating accounts or projects, and publishing need Kushagra's yes each time. Security review before it goes live. Free Supabase projects pause when unused, so include a check before sending invitations.
 Owns: `server/study/postgres.mjs`, `deploy/**`, tests.
-Route type: backend, plus security-review. Depends on: T08.
+Depends on: T08.

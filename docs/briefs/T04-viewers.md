@@ -10,9 +10,9 @@ Done means:
 - Results are cached on disk by stimulus render, track hash if sent, model, prompt version and repeat number. A stopped batch continues where it left off and never repeats a finished call.
 - A call over the daily cap is refused before it is sent. Rate-limit answers wait as told. There is never a switch to a paid model: an OpenRouter model name without `:free` is an error.
 - `node tools/score.mjs --set <file> --viewers <names> --dry-run` prints the number of calls and days needed. Without `--dry-run` it runs them.
-- `node tools/live-check.mjs` sends one real request per configured model. The user runs it with their own keys.
+- `node tools/live-check.mjs` sends one real request per configured model. Kushagra runs it, with own keys.
 - A test inspects every outgoing request and fails if it contains a goal, a file name, a track label or another score.
 
 Limits: Tests use recorded or fake answers only, no network. Keys come from `PS_GEMINI_API_KEY`, `PS_GROQ_API_KEY` and `PS_OPENROUTER_API_KEY`, are never logged, and stay on the server. Check the current model names and limits in the official docs before writing the adapters.
 Owns: `server/viewers/**`, `tools/score.mjs`, `tools/live-check.mjs`, their tests.
-Route type: backend. Depends on: T02.
+Depends on: T02.

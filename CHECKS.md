@@ -1,6 +1,6 @@
 # Release checks
 
-## Verified on the delivered version
+## Automated checks
 
 Node 24.11.1 on Windows. Run `node --test` from the project root. The tests include real local HTTP requests against a temporary server and reopening a SQLite database. The workflow test uses simulated DOM, canvas and audio objects. `test/viewers.test.mjs` checks the AI viewers with made-up answers. These tests do not substitute for browser and model checks.
 
@@ -8,7 +8,7 @@ Node 24.11.1 on Windows. Run `node --test` from the project root. The tests incl
 
 ## Manual release checklist
 
-The development preview could not be visually inspected in this environment. Complete these before releasing a public demo.
+Automated tests don't replace these. Complete them before releasing a public demo.
 
 - [ ] Open both editions on desktop and phone. Check focus, keyboard navigation, narrow layout, contrast and split alignment.
 - [ ] Run a duel, drag the wipe, export a frame and verify the chosen view is correct.

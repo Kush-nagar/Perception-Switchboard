@@ -11,6 +11,6 @@ Done means:
 - One viewer from another family can be marked `held-out`. A test proves the Director's code cannot get its scores.
 - Repeats are used to separate a model's own noise from real differences.
 
-Limits: Model behavior is recorded, not forced. Do not tune prompts until a probe passes and then hide the earlier versions: each prompt change gets a new version. Live runs are started by the user.
+Limits: Model behavior is recorded, not forced. Do not tune prompts until a probe passes and then hide the earlier versions: each prompt change gets a new version. Live runs are started by Kushagra.
 Owns: `server/viewers/panel.mjs`, `server/viewers/probes/**`, `tools/blindness.mjs`, their tests.
-Route type: backend. Depends on: T04.
+Depends on: T04.

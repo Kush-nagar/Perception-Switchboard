@@ -13,4 +13,4 @@ Done means:
 
 Limits: Runs on CPU. No generated pixels.
 Owns: `public/core/render.mjs`, `library/masks/**`, `lab/switchlab/masks.py`, mask fields in the scene manifest, tests.
-Route type: feature. Depends on: T03.
+Depends on: T03.
