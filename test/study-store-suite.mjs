@@ -90,4 +90,37 @@ export function storeSuite(name,open){
   assert.equal(await store.saveAnswer(response,27),'closed');
   assert.equal(await claim(21,27),'closed');
  });
+ test(name+' pair study: choices and failed pictures, once and in order, erased with the person',async t=>{
+  const store=await open(t),id='sstoretest03',pairs=['d','e'].map(x=>x.repeat(64));
+  const study={id,status:'draft',pairs,lists:[pairs,pairs.toReversed()],seed:1,predictions_sha:null,frozen_at:null};
+  const whole=pairs.map(x=>({id:x,source:{id:'1'.repeat(64)},edit:{id:'2'.repeat(64)}}));
+  assert.equal(await store.createStudy({study,pairs:whole,stimuli:[],conditions:{},places:1,media:[]}),true);
+  assert.deepEqual((await store.getStudy(id)).pairs,whole);
+  await store.freeze({...study,status:'frozen',predictions_sha:pairs[0],frozen_at:new Date(0).toISOString()},[],[]);
+  for(const [i,code] of ['PAIRAA','PAIRBB'].entries())assert.deepEqual(await store.claim(id,{code,handle:code.padStart(32,'0'),now:1,stale:0}),{list:i});
+  const choice={study:id,participant:'PAIRAA',list:0,position:0,pair:pairs[0],left:'edit',choice:'left',ms:7},failed={participant:'PAIRAA',position:0};
+  assert.equal(await store.saveFailed({...failed,position:1},2),'order');
+  assert.equal(await store.saveFailed({...failed,participant:'NOBODY'},2),'gone');
+  assert.equal(await store.saveFailed(failed,2),'created');
+  assert.equal(await store.saveFailed(failed,2),'same');
+  assert.equal(await store.saveChoice({...choice,position:1,pair:pairs[1]},2),'order');
+  assert.equal(await store.saveChoice({...choice,participant:'NOBODY'},2),'gone');
+  assert.equal(await store.saveChoice(choice,2),'created');
+  assert.equal(await store.saveChoice({...choice,ms:9},2),'same');
+  assert.equal(await store.saveChoice({...choice,choice:'right'},2),'conflict');
+  assert.equal((await store.participant({code:'PAIRAA'})).answered,1);
+  assert.equal(await store.saveChoice({...choice,position:1,pair:pairs[1]},3),'created');
+  assert.equal(await store.saveChoice({...choice,position:2},3),'order');
+  assert.equal(await store.saveFailed({...failed,position:2},3),'order');
+  const found=await store.results(id);
+  assert.deepEqual(found.responses,[choice,{...choice,position:1,pair:pairs[1]}]);
+  assert.deepEqual(found.failed,[failed]);
+  assert.equal(await store.close(id),true);
+  const other={...choice,participant:'PAIRBB',list:1,pair:pairs[1]};
+  assert.equal(await store.saveChoice(other,4),'closed');
+  assert.equal(await store.saveFailed({participant:'PAIRBB',position:0},4),'closed');
+  assert.equal(await store.withdraw('PAIRAA'),true);
+  assert.deepEqual((await store.results(id)).responses,[]);
+  assert.deepEqual((await store.results(id)).failed,[]);
+ });
 }

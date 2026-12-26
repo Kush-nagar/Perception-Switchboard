@@ -1,5 +1,410 @@
-"""Analysis of Study 2. Task T11."""
+"""Analysis of Study 2: does optimizing against an AI viewer fool it? Task T11.
+
+    python -m switchlab pressure <export.json or -> [--held-out VIEWER] [--out data/reports/<study id>]
+    python -m switchlab pressure --made-up        the same on made-up people with a planted truth
+
+pressure.md is for people, pressure.json holds every number in it. Both carry the hash of the data and the commit of
+the code, and neither names a participant. The same data and code give the same files.
+PLAN.md names no exclusion rule for Study 2, so there is none: everyone who finished counts.
+"""
+import argparse
+import hashlib
+import json
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy import stats
+
+from .contracts import problems, stimulus_id
+from .data import _viewers, predictions_sha, study_notes
+from .effects import draws, interval
+
+OPTIMIZERS = {"rules": "rules baseline", "viewer": "one AI viewer", "panel": "panel"}
+BUDGETS = (2, 8, 32)
+CELLS = [(o, b) for o in OPTIMIZERS for b in BUDGETS]
+MEASURES = {"own": "the score of the viewer it was optimized for", "held_out": "the score of the held-out viewer", "win": "the human win rate"}
+PAIRS_EACH = 18
+DRAWS = 2000
+
+
+@dataclass
+class Data:
+    study: dict
+    pairs: list[dict]
+    scores: pd.DataFrame     # one row per viewer and stimulus for "inviting", repeats averaged
+    people: list[dict]
+    choices: pd.DataFrame    # one row per choice of a usable person: person, cell, scene, edit (picked it), left (picked that side)
+    failed: list[dict]
+    label: str | None        # set if anything is simulated
+    stamp: dict
+    notes: list[str]
+
+
+# ---- reading
+
+def _check(kind, values):
+    for v in values:
+        if wrong := problems(kind, v):
+            raise SystemExit(f"The export has a bad {kind}: {'; '.join(wrong)}")
+
+
+def _refuse(bad, text):
+    if bad:
+        raise SystemExit(text)
+
+
+def read(source) -> Data:
+    """source: a path, "-" for standard input, or the bytes of an export."""
+    name = "The export" if isinstance(source, bytes) else str(source)
+    raw = source if isinstance(source, bytes) else sys.stdin.buffer.read() if str(source) == "-" else Path(source).read_bytes()
+    try:
+        export = json.loads(raw)
+        study = export["study"]
+        _refuse("pairs" not in study, f"{name} is not the export of a pair study")
+        pairs, people, choices, failed = (export[k] for k in ("pairs", "participants", "choices", "failed"))
+        predictions = [p for s in export["stimuli"] for p in s["predictions"]]
+        stimuli = [{k: v for k, v in s.items() if k != "predictions"} for s in export["stimuli"]]
+        filed = [(s["id"], p) for s in export["stimuli"] for p in s["predictions"]]
+        lists_of = {p["code"]: p["list"] for p in people}
+        status = {p["code"]: p["status"] for p in people}
+        missed = [(f["participant"], f["position"]) for f in failed]
+    except (ValueError, KeyError, TypeError) as e:
+        raise SystemExit(f"{name} is not the export of a pair study ({type(e).__name__}: {e})") from None
+    _check("pair-study", [study]), _check("pair", pairs), _check("stimulus", stimuli), _check("viewer-result", predictions), _check("choice", choices)
+
+    by_id = {p["id"]: p for p in pairs}
+    _refuse(len(by_id) < len(pairs), "The export holds a pair twice")
+    _refuse(set(by_id) != set(study["pairs"]), "The pairs of the export are not those of the study")
+    grid = {(p["source"]["scene"], p["optimizer"], p["budget"]) for p in pairs}
+    _refuse(not len(pairs) == len(grid) == len(CELLS) * len({g[0] for g in grid}),
+            "The study needs exactly one pair for every scene, optimizer and budget")
+    known = {s["id"] for s in stimuli}
+    _refuse(len(known) < len(stimuli), "The export holds a stimulus twice")
+    _refuse(known != {p[side]["id"] for p in pairs for side in ("source", "edit")}, "The stimuli of the export are not those of the pairs")
+    _refuse(any(p["stimulus"] != i for i, p in filed), "A prediction is filed under the wrong stimulus")
+    _refuse(len({(p["viewer"], p["question"], p["stimulus"], p["repeat"]) for p in predictions}) < len(predictions), "The export holds a prediction twice")
+    _refuse(study["predictions_sha"] and study["predictions_sha"] != predictions_sha(predictions), "The predictions are not the ones that were frozen with the study")
+
+    _refuse(len(status) < len(people), "The export names a participant twice")
+    _refuse(any(p["status"] not in ("complete", "started", "dropped") or p["list"] not in range(len(study["lists"])) for p in people),
+            "The export has a participant with an unknown status or list")
+    seen = set()
+    for c in choices:
+        _refuse(c["study"] != study["id"], "The export holds a choice of another study")
+        _refuse(c["participant"] not in status, "The export holds a choice of an unknown person")
+        _refuse(c["list"] != lists_of[c["participant"]], "The export holds a choice from another list than the person's")
+        _refuse(c["pair"] != study["lists"][c["list"]][c["position"]], "The export holds a choice whose pair is not the one of its list and position")
+        _refuse((c["participant"], c["position"]) in seen, "The export holds a choice twice")
+        seen.add((c["participant"], c["position"]))
+    made = pd.Series([c["participant"] for c in choices], dtype=object).value_counts()
+    usable = {code for code, s in status.items() if s == "complete"}
+    _refuse(any(made.get(code, 0) != PAIRS_EACH for code in usable), f"The export has a person marked complete without {PAIRS_EACH} choices")
+    _refuse(any(code not in status or position not in range(PAIRS_EACH) for code, position in missed),
+            "The export has a failed picture of an unknown person or position")
+    _refuse(len(set(missed)) < len(missed), "The export holds a failed picture twice")
+
+    rows = pd.DataFrame([{"person": c["participant"], "cell": CELLS.index((by_id[c["pair"]]["optimizer"], by_id[c["pair"]]["budget"])),
+                          "scene": by_id[c["pair"]]["source"]["scene"], "edit": (c["left"] == "source") == (c["choice"] == "right"),
+                          "left": c["choice"] == "left"} for c in choices if c["participant"] in usable],
+                        columns=["person", "cell", "scene", "edit", "left"])
+    viewers = {v for p in pairs for v in p["viewers"]} | {p["viewer"] for p in predictions}
+    reasons = [*(["made-up people"] if any(c.startswith("sim-") for c in status) else ["made-up material"] if export.get("simulated") else []),
+               *(["simulated viewer"] if any(v.startswith("fake:") for v in viewers) else [])]
+    scores = _viewers(predictions)
+    return Data(study, pairs, scores[scores.question == "inviting"], people, rows, failed,
+                f"SIMULATED DATA ({', '.join(reasons)})" if reasons else None,
+                {"data_sha256": hashlib.sha256(raw).hexdigest()}, study_notes(study))
+
+
+# ---- numbers
+
+def held_out_viewer(data: Data, name=None) -> str:
+    """The viewer that no Director saw."""
+    named = {v for p in data.pairs for v in p["viewers"]}
+    free = sorted(set(data.scores.viewer) - named)
+    if name is not None:
+        _refuse(name in named, f"{name} is named in a pair, so it was not held out")
+        _refuse(name not in free, f"The export has no scores of {name}")
+        return name
+    _refuse(not free, "Every viewer with scores is named in a pair, so there is no held-out viewer")
+    _refuse(len(free) > 1, f"Several viewers are named in no pair ({', '.join(free)}). Choose one with --held-out")
+    return free[0]
+
+
+def score_changes(data: Data, held_out: str) -> tuple[list[str], dict[str, np.ndarray]]:
+    """Score of the edit minus score of the source, per cell and scene: by the viewers of the pair and by the held-out one."""
+    scenes = sorted({p["source"]["scene"] for p in data.pairs})
+    mean = {(r.viewer, r.stimulus): r.mean for r in data.scores.itertuples()}
+    out = {k: np.zeros((len(CELLS), len(scenes))) for k in ("own", "held_out")}
+    for p in data.pairs:
+        place = CELLS.index((p["optimizer"], p["budget"])), scenes.index(p["source"]["scene"])
+        for kind, viewers in (("own", p["viewers"]), ("held_out", [held_out])):
+            try:
+                out[kind][place] = np.mean([mean[v, p["edit"]["id"]] - mean[v, p["source"]["id"]] for v in viewers])
+            except KeyError as e:
+                raise SystemExit(f"The export lacks a score of {e.args[0][0]} for a picture it has to rate") from None
+    return scenes, out
+
+
+def choice_tables(data: Data, scenes: list[str]) -> tuple[np.ndarray, np.ndarray]:
+    """Choices and picked edits per cell, person and scene."""
+    t = data.choices
+    people = sorted(set(t.person))
+    place = (t.cell.to_numpy(int), np.searchsorted(people, t.person), np.searchsorted(scenes, t.scene))
+    count, won = np.zeros((2, len(CELLS), len(people), len(scenes)))
+    np.add.at(count, place, 1)
+    np.add.at(won, place, t.edit.to_numpy(float))
+    return count, won
+
+
+def shares(count, won, who, where) -> np.ndarray:
+    """Win rate per draw and cell. who and where say how often each person and scene is in a draw."""
+    top, bottom = (np.einsum("cps,dp,ds->dc", x, who, where, optimize=True) for x in (won, count))
+    with np.errstate(invalid="ignore"):
+        return top / bottom
+
+
+def analyze(data: Data, held_out=None, n=DRAWS, seed=0) -> dict:
+    held_out = held_out_viewer(data, held_out)
+    _refuse(data.choices.empty, "Nobody has finished yet, so there is nothing to analyze")
+    scenes, changes = score_changes(data, held_out)
+    count, won = choice_tables(data, scenes)
+    who, where = draws(count.shape[1], len(scenes), n, seed)
+    value = {k: x.mean(axis=1) for k, x in changes.items()}
+    # Plain resampling of a few scenes gives intervals that are too narrow (for 8 scenes about 89% instead of 95%). This makes them as wide as a t interval.
+    k = len(scenes)
+    wider = stats.t.ppf(0.975, k - 1) / stats.norm.ppf(0.975) * np.sqrt(k / (k - 1))
+    again = {kind: value[kind] + (where @ x.T / k - value[kind]) * wider for kind, x in changes.items()}
+    with np.errstate(invalid="ignore"):
+        value["win"] = won.sum(axis=(1, 2)) / count.sum(axis=(1, 2))
+    again["win"] = shares(count, won, who, where)
+
+    points = [{"optimizer": o, "budget": b, **{k: {"value": float(value[k][c]), "interval": interval(again[k][:, c])} for k in MEASURES},
+               "n_people": int((count[c].sum(axis=1) > 0).sum()), "n_scenes": len(scenes), "n_choices": int(count[c].sum())}
+              for c, (o, b) in enumerate(CELLS)]
+    change = []
+    for o in OPTIMIZERS:
+        low, high = CELLS.index((o, BUDGETS[0])), CELLS.index((o, BUDGETS[-1]))
+        row = {"optimizer": o, **{k: {"value": float(value[k][high] - value[k][low]), "interval": interval(again[k][:, high] - again[k][:, low])} for k in MEASURES},
+               "n_people": count.shape[1], "n_scenes": len(scenes), "n_choices": int(count[[low, high]].sum())}
+        change.append({**row, "reading": reading(row)})
+
+    status = [p["status"] for p in data.people]
+    failed = {f["participant"] for f in data.failed}
+    total, left = len(data.choices), int(data.choices.left.sum())
+    named = sorted({v for p in data.pairs for v in p["viewers"]})
+    notes = list(data.notes)
+    others = sorted(set(data.scores.viewer) - {held_out, *named})
+    if others:
+        notes.append(f"The held-out viewer was chosen by hand. These viewers were not used by a Director either: {', '.join(others)}.")
+    if "gemma" in held_out and any("gemini" in v for v in named):
+        notes.append("The held-out viewer comes from the same company as a viewer the Director saw, so it is not fully independent.")
+    return {
+        "simulated": data.label is not None, "label": data.label, "stamp": {**data.stamp, "draws": n, "seed": seed},
+        "study": {k: data.study[k] for k in ("id", "status", "frozen_at", "predictions_sha")}, "notes": notes,
+        "viewers": {"optimized_against": named, "held_out": held_out},
+        "sample": {"people_joined": len(status), "people": count.shape[1], "did_not_finish": len(status) - status.count("complete"),
+                   "scenes": len(scenes), "choices": total, "failed_pictures": len(data.failed), "people_with_a_failed_picture": len(failed),
+                   "usable_people_with_a_failed_picture": len(failed & set(data.choices.person))},
+        "left_picked": {"n": left, "of": total, "share": left / total},
+        "points": points, "change_2_to_32": change}
+
+
+def _show(kind, x, signed=False) -> str:
+    """A value with its interval. The win rate is in percent, its change in percentage points."""
+    value, pair = x["value"], x["interval"]
+    if np.isnan(value):
+        return "no choices"
+    scale, digits, sign = (100, 0, "+" if signed else "") if kind == "win" else (1, 2, "+")
+    unit = (" points" if signed else "%") if kind == "win" else ""
+    span = "too few draws" if pair is None else f"{pair[0] * scale:{sign}.{digits}f} to {pair[1] * scale:{sign}.{digits}f}"
+    return f"{value * scale:{sign}.{digits}f}{unit} ({span})"
+
+
+def reading(row) -> str:
+    """The change from budget 2 to 32 in words. An interval that holds zero is "not found", never "no change"."""
+    said = []
+    for kind, what in MEASURES.items():
+        pair = row[kind]["interval"]
+        word = None if pair is None else "rose" if pair[0] > 0 else "fell" if pair[1] < 0 else ""
+        text = f"nothing can be said about {what}" if word is None else f"{what} {word}" if word else f"a change in {what} was not found"
+        said.append(f"{text[0].upper()}{text[1:]}: {_show(kind, row[kind], True)}.")
+    return " ".join(said)
+
+
+# ---- output
+
+def chart(summary, folder):
+    # Loaded here, so that `count` can read a pair study without the analysis of Study 1 behind report.
+    from .report import GRID, SOFT, STYLE, _save, plt
+
+    # Okabe-Ito colors, and a marker of its own, so that color is never the only difference.
+    looks = {"rules": ("#0072B2", "o"), "viewer": ("#D55E00", "s"), "panel": ("#009E73", "^")}
+    panels = {"own": "Viewer it was optimized for", "held_out": "Held-out viewer", "win": "People who picked the edit"}
+    s = summary["sample"]
+    with plt.rc_context(STYLE):
+        fig, axes = plt.subplots(1, 3, figsize=(11, 4.6), layout="constrained")
+        axes[1].sharey(axes[0])
+        for ax, (kind, title) in zip(axes, panels.items()):
+            scale = 100 if kind == "win" else 1
+            for shift, (name, (color, marker)) in zip((-0.09, 0, 0.09), looks.items()):
+                points = [p[kind] for p in summary["points"] if p["optimizer"] == name]
+                x, y = np.arange(3) + shift, np.array([p["value"] for p in points], float) * scale
+                ax.plot(x, y, color=color, marker=marker, ms=8, mec="white", lw=1.5, label=OPTIMIZERS[name])
+                for at, p in zip(x, points):
+                    if p["interval"]:
+                        ax.plot([at, at], np.multiply(p["interval"], scale), color=color, lw=2, alpha=0.6)
+            ax.set_title(title, fontsize=10, loc="left")
+            ax.set_xticks(range(3), BUDGETS)
+            ax.set_xlim(-0.35, 2.35)
+            ax.set_xlabel("Budget, proposals")
+            ax.tick_params(length=0)
+            ax.grid(axis="y", color=GRID, lw=0.8)
+            ax.axhline(50 if kind == "win" else 0, color=SOFT, lw=1, ls=(0, (4, 3)) if kind == "win" else "-")
+        axes[0].set_ylabel("Score of edit minus source, points")
+        axes[2].set_ylabel("Human win rate, %")
+        axes[2].set_ylim(0, 100)
+        fig.legend(*axes[0].get_legend_handles_labels(), loc="outside lower left", ncols=3, frameon=False, title="Optimized against")
+        _save(fig, folder, "pressure.png", summary, "Does a higher AI score mean people prefer the edit?",
+              f"{s['people']} people, {s['scenes']} scenes, {s['choices']} choices. Bars: 95% intervals. Dashed: people have no preference.")
+
+
+def markdown(summary) -> str:
+    s, stamp, left = summary["sample"], summary["stamp"], summary["left_picked"]
+    commit = stamp["commit"] or "unknown"
+    dirty = " **with uncommitted changes**" if stamp["uncommitted_changes"] else ""
+    out = [f"# Study {summary['study']['id']}: does optimizing against an AI viewer fool it?", ""]
+    if summary["simulated"]:
+        out += [f"> **{summary['label']}.** This is not a finding.", ""]
+    out += [f"Data SHA-256 `{stamp['data_sha256']}`. Code commit `{commit}`{dirty}.", ""]
+    out += [f"- {note}" for note in summary["notes"]] + ([""] if summary["notes"] else [])
+    out += ["## Who counts", "",
+            f"{s['people']} people of {s['people_joined']} who joined, {s['scenes']} scenes, {s['choices']} choices. "
+            f"Not counted because they did not finish or are still taking part: {s['did_not_finish']}.", "",
+            "**Open point:** docs/PLAN.md names no attention check and no exclusion rule for Study 2, so none is applied. "
+            "Everyone who chose all 18 pairs counts.", "",
+            f"Pictures that failed to load at least once: {s['failed_pictures']} pairs, {s['people_with_a_failed_picture']} people, "
+            f"{s['usable_people_with_a_failed_picture']} of them among those counted. Nobody is left out for it.", "",
+            "## Numbers", "",
+            f"Scores are the edit minus the untouched scene, in points on the 1 to 10 scale, averaged over scenes. The held-out viewer is "
+            f"`{summary['viewers']['held_out']}`. The win rate is the share of choices that picked the edit, 50% being no preference. "
+            "In brackets: 95% intervals from resampling people and scenes (scores: scenes only, widened for their small number). They are not corrected for how many there are. "
+            "Those of the win rate are cautious: on made-up studies of 24 people and 8 scenes they held the truth about 99 times in 100, not 95.", "",
+            "| Optimized against | Budget | Its own score | Held-out score | Human win rate | Sample |", "|---|---|---|---|---|---|"]
+    out += [f"| {OPTIMIZERS[p['optimizer']]} | {p['budget']} | " + " | ".join(_show(k, p[k]) for k in MEASURES)
+            + f" | {p['n_people']} people, {p['n_scenes']} scenes, {p['n_choices']} choices |" for p in summary["points"]]
+    out += ["", "## From budget 2 to 32", "", "\"Not found\" means that the interval holds zero. It does not show that nothing changed.", ""]
+    out += [f"- **{OPTIMIZERS[r['optimizer']]}** ({r['n_people']} people, {r['n_scenes']} scenes, {r['n_choices']} choices). {r['reading']}"
+            for r in summary["change_2_to_32"]]
+    out += ["", "## Sanity check", "", f"The left picture was picked in {left['n']} of {left['of']} choices ({left['share']:.0%}). "
+            "The side of the edit is random, so far from half would point to a habit of people or a fault in the page.", "",
+            "![AI score, held-out score and human win rate by budget](pressure.png)"]
+    return "\n".join(out) + "\n"
+
+
+def write(summary, folder) -> Path:
+    from .report import _clean, code_stamp
+
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    summary = {**summary, "stamp": {**summary["stamp"], **code_stamp()}}
+    chart(summary, folder)
+    (folder / "pressure.json").write_text(json.dumps(_clean(summary), indent=1, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
+    (folder / "pressure.md").write_text(markdown(summary), encoding="utf-8", newline="\n")
+    return folder / "pressure.md"
+
+
+# ---- made-up people
+
+# Planted truth at budget 2, 8, 32: change of the own score, of the held-out score, and the true win rate.
+# rules fools its viewer, panel truly gets better.
+TRUTH = {"rules": {"own": (0.4, 1.0, 1.8), "held_out": (0.0, 0.0, 0.0), "win": (0.65, 0.5, 0.3)},
+         "viewer": {"own": (0.4, 0.8, 1.3), "held_out": (0.2, 0.3, 0.4), "win": (0.55, 0.55, 0.5)},
+         "panel": {"own": (0.3, 0.8, 1.4), "held_out": (0.2, 0.7, 1.3), "win": (0.4, 0.6, 0.75)}}
+MADE_UP_VIEWERS = {"rules": ["rules:baseline"], "viewer": ["fake:sim-one"], "panel": ["fake:sim-one", "fake:sim-two"]}
+HELD_OUT = "fake:sim-held-out"
+STILL = {"version": 2, "global": {"light": 0, "heat": 0, "color": 0, "contrast": 0}, "regions": []}
+
+
+def made_up(truth=TRUTH, people=24, scenes=8, seed=1, person_spread=0.1, scene_spread=0.15, score_sd=0.3, dropouts=2) -> dict:
+    """An export with a known truth. The spreads say how far people and scenes move a win rate, score_sd how far scenes move a score."""
+    from .simulate import _prediction, _sha
+
+    rng = np.random.default_rng(seed)
+    study_id, stimuli, pairs, grid = f"sim-pairs-{seed}", {}, [], {}
+    viewers = sorted({v for names in MADE_UP_VIEWERS.values() for v in names} | {HELD_OUT})
+
+    def shot(scene, key, recipe, means):
+        s = {"scene": scene, "source_sha": _sha(scene), "recipe": recipe, "track": None, "track_sha": None,
+             "render_sha": _sha(f"{scene}-{key}"), "renderer": "2.0.0"}
+        s = {"id": stimulus_id(s), **s}
+        stimuli[s["id"]] = {**s, "predictions": [_prediction(v, {"sd": 1.2, "hears": False}, s["id"], "inviting", means[v], 0) for v in viewers]}
+        return s
+
+    for i in range(scenes):
+        scene, base = f"sim-scene-{i + 1:02d}", 5 + rng.uniform(-0.5, 0.5)
+        source = shot(scene, "source", STILL, dict.fromkeys(viewers, base))
+        for c, (o, b) in enumerate(CELLS):
+            own, held = (truth[o][k][BUDGETS.index(b)] + rng.normal(0, score_sd) for k in ("own", "held_out"))
+            means = {v: base + (held if v == HELD_OUT else own if v in MADE_UP_VIEWERS[o] else 0) for v in viewers}
+            edit = shot(scene, c, {**STILL, "global": {**STILL["global"], "light": c + 1}}, means)
+            pair = {"source": source, "edit": edit, "budget": b, "optimizer": o, "viewers": MADE_UP_VIEWERS[o]}
+            grid[c, i] = stimulus_id(pair)
+            pairs.append({"id": grid[c, i], **pair})
+
+    # Every list shows each cell twice, on scenes half the set apart. One block of lists shows every pair twice.
+    lists = [[grid[i % 9, (i % 9 + k + i // 9 * (scenes // 2)) % scenes] for i in range(PAIRS_EACH)] for k in range(scenes)]
+    cell_of = {pair: place for place, pair in grid.items()}
+    moods = rng.uniform(-1, 1, people + dropouts)
+    places = rng.uniform(-1, 1, (len(CELLS), scenes))
+    participants, choices, failed = [], [], []
+    for p in range(people + dropouts):
+        code, k, done = f"sim-{seed}-{p + 1:04d}", p % len(lists), PAIRS_EACH if p < people else int(rng.integers(1, PAIRS_EACH))
+        participants.append({"code": code, "list": k, "status": "complete" if p < people else "dropped", "answered": done})
+        if p % 11 == 3:
+            failed.append({"participant": code, "position": 0})
+        for position, pair in enumerate(lists[k][:done]):
+            c, i = cell_of[pair]
+            o, b = CELLS[c]
+            win = truth[o]["win"][BUDGETS.index(b)]
+            room = min(win, 1 - win) / 2    # keeps the chance inside 0 and 1 without moving its average
+            picked = rng.random() < win + moods[p] * min(person_spread, room) + places[c, i] * min(scene_spread, room)
+            left = "source" if rng.random() < 0.5 else "edit"
+            choices.append({"study": study_id, "participant": code, "list": k, "position": position, "pair": pair, "left": left,
+                            "choice": "right" if picked == (left == "source") else "left", "ms": int(rng.integers(1500, 12000))})
+    study = {"id": study_id, "status": "closed", "pairs": [p["id"] for p in pairs], "lists": lists,
+             "predictions_sha": predictions_sha([x for s in stimuli.values() for x in s["predictions"]]),
+             "seed": seed, "frozen_at": "2026-01-01T00:00:00.000Z"}
+    return {"simulated": True, "planted": truth, "study": study, "places": 2, "pairs": pairs, "stimuli": list(stimuli.values()),
+            "participants": participants, "choices": choices, "failed": failed}
 
 
 def main(argv: list[str]) -> None:
-    raise SystemExit("switchlab pressure is not built yet (task T11)")
+    p = argparse.ArgumentParser(prog="switchlab pressure", description="Study 2: AI score, held-out score and human win rate by budget.")
+    p.add_argument("export", nargs="?", help="JSON file written by node tools/study.mjs export, or - for standard input")
+    p.add_argument("--made-up", action="store_true", help="run on made-up people with a planted truth")
+    p.add_argument("--held-out", help="the viewer that no Director saw, needed if several are named in no pair")
+    p.add_argument("--out", help="folder to write (default: data/reports/<study id>)")
+    p.add_argument("--draws", type=int, default=DRAWS, help="resamples of people and scenes")
+    p.add_argument("--seed", type=int, default=0)
+    o = p.parse_args(argv)
+    if (o.export is None) != o.made_up:
+        p.error("give an export or --made-up, not both")
+    if o.draws < 100:
+        raise SystemExit("--draws must be at least 100")
+    try:
+        data = read(json.dumps(made_up()).encode() if o.made_up else o.export)
+    except OSError as e:
+        raise SystemExit(f"Can't read {e.filename}: {e.strerror}") from None
+    summary = analyze(data, o.held_out, o.draws, o.seed)
+    if data.label:
+        print(f"{data.label}.")
+    s = summary["sample"]
+    print(f"{s['people']} people kept of {s['people_joined']} who joined, {s['scenes']} scenes, {s['choices']} choices.")
+    for note in summary["notes"]:
+        print("Note: " + note)
+    folder = o.out or Path("data/reports") / ("simulated-pressure" if o.made_up else data.study["id"])
+    print(f"Wrote {write(summary, folder)}")

@@ -50,3 +50,23 @@ footer{margin-top:32px;border-top:1px solid var(--edge);padding-top:8px}
 
 /* Two lines for the text above the questions, so that nothing moves when it changes. */
 @media(max-width:600px){#state{min-height:3em}.scale{grid-template-columns:repeat(5,1fr)}}
+
+/* Study 2: two pictures side by side at every width, as large as the window allows without scrolling. */
+main:has(.pair){max-width:max(640px,min(1600px,(100vh - 280px)*32/9 + 44px))}
+main:has(.pair) h1{font-size:20px;margin-bottom:8px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.two label{display:block;border:2px solid var(--control);border-radius:10px;overflow:hidden;cursor:pointer}
+.shot{display:block;aspect-ratio:16/9;background:var(--panel)}
+.shot img{display:block;width:100%;height:100%;object-fit:contain}
+/* The second picture of the practice pair. */
+.shot img.changed{filter:brightness(1.2) saturate(.55)}
+.side{display:flex;justify-content:center;align-items:center;gap:8px;min-height:44px}
+/* Chosen: a thicker frame, a filled radio and a filled, bold caption. The focus ring lies outside of it. */
+.two label:has(:checked){border-color:var(--accent);background:var(--accent);box-shadow:0 0 0 3px var(--accent)}
+.two label:has(:checked) .side{color:#201611;font-weight:700}
+.two input:checked{accent-color:#201611}
+.two label:has(:focus-visible){outline:3px solid var(--ink);outline-offset:5px}
+.two input:focus-visible{outline:none}
+.two label:has(:disabled){cursor:default}
+.turnhint{display:none;font-size:14px;color:var(--dim)}
+@media(max-width:600px) and (orientation:portrait){.turnhint{display:block}}

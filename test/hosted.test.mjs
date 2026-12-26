@@ -9,18 +9,19 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {pathToFileURL} from 'node:url';
 import {sha256} from '../contracts/index.mjs';
-import {withoutSound} from '../e2e/demo-study.mjs';
+import {madeUpPairs,madeUpScores,withoutSound} from '../e2e/demo-study.mjs';
 import {pack} from '../deploy/build.mjs';
 import {main} from '../deploy/study.mjs';
 import {buildLightSound} from '../server/study/design.mjs';
 import {createStudyEngine} from '../server/study/engine.mjs';
+import {buildPairs} from '../server/study/pairs.mjs';
 import {encode} from '../server/study/png.mjs';
 import {createPostgresStore} from '../server/study/postgres.mjs';
 import {createSqliteStore} from '../server/study/sqlite.mjs';
 import {keys,openPostgres,schema} from './postgres.mjs';
 import {storeSuite} from './study-store-suite.mjs';
 
-const guestFunctions=['ps_media','ps_open_study','ps_participant','ps_save_answer','ps_save_attention','ps_save_recognized','ps_seen','ps_start','ps_withdraw'];
+const guestFunctions=['ps_media','ps_open_study','ps_participant','ps_save_answer','ps_save_attention','ps_save_choice','ps_save_failed','ps_save_recognized','ps_seen','ps_start','ps_withdraw'];
 /** @type {Awaited<ReturnType<typeof openPostgres>>} */
 let pg;
 let dir;
@@ -52,7 +53,7 @@ test('postgres: no rating or start is lost or doubled when everything arrives at
  await Promise.all([store.saveAnswer({...response,position:1,stimulus:stimuli[1]},3),store.claim(id,{code:'PARALLEL2',handle:'f'.repeat(32),now:3,stale:0}),store.close(id)]);
 });
 
-test('the public role may call nine functions and touch nothing else',async()=>{
+test('the public role may call eleven functions and touch nothing else',async()=>{
  const {rows}=await pg.owner.query(`select r.name as role, p.proname from pg_proc p cross join (values('anon'),('authenticated')) r(name)
   where (p.pronamespace='study'::regnamespace or p.proname like 'ps\\_%') and has_function_privilege(r.name,p.oid,'execute') order by 2`);
  assert.deepEqual(rows,guestFunctions.map(proname=>({role:'anon',proname})));
@@ -64,7 +65,7 @@ test('the public role may call nine functions and touch nothing else',async()=>{
   and not coalesce(proconfig::text like '%search_path=%',false)`);
  assert.deepEqual(loose.rows,[]);
  const {rows:tables}=await pg.owner.query("select relname from pg_class where relnamespace='study'::regnamespace and relkind='r'");
- assert.equal(tables.length,8);
+ assert.equal(tables.length,9);
  for(const {relname} of tables)for(const sql of [`select * from study.${relname}`,`delete from study.${relname}`])
   await assert.rejects(pg.as('anon',c=>c.query(sql)),{code:'42501'},sql);
  // Every operator function of the store, called with the public key.
@@ -87,7 +88,7 @@ test('keys: the site refuses a secret key and an open connection',()=>{
 });
 
 /** A frozen study on this computer, made of simulated material, and the operator tool pointed at the test database. */
-async function frozen(places,change=x=>x){
+async function frozen(places,change=(x,_library)=>x){
  const data=mkdtempSync(join(dir,'data-')),library=join(data,'library');
  for(const kind of ['scenes','tracks']){
   const items=[];
@@ -100,10 +101,10 @@ async function frozen(places,change=x=>x){
   }
   writeFileSync(join(library,kind,'manifest.json'),JSON.stringify({version:1,items}));
  }
- const bundle=change(buildLightSound({library,places,seed:48729365})),id=bundle.study.id,db=new DatabaseSync(join(data,'sessions.db'));
+ const bundle=change(buildLightSound({library,places,seed:48729365}),library),id=bundle.study.id,db=new DatabaseSync(join(data,'sessions.db'));
  const engine=createStudyEngine(createSqliteStore(db),{library});
  await engine.create(bundle);
- await engine.importPredictions(bundle.stimuli.map(s=>({stimulus:s.id,viewer:'fake:made-up',question:'inviting',repeat:0,
+ await engine.importPredictions(bundle.pairs?madeUpScores(bundle.pairs):bundle.stimuli.map(s=>({stimulus:s.id,viewer:'fake:made-up',question:'inviting',repeat:0,
   dist:[0,0,0,100,0,0,0,0,0,0],mean:4,sd:0,heard_audio:true,place_visible:true,prompt_version:'v1',reason:'simulated',ms:2,cached:false})),id);
  await engine.freeze(id);
  db.close();
@@ -139,7 +140,7 @@ test('the packed site has the participant pages and routes, and nothing of the o
  const token=tokenOf(await tool('publish',id));
  // Only these server files can go online. A new one must be added here on purpose.
  assert.deepEqual(files.filter(f=>!f.startsWith('contracts/')).sort(),['deploy/index.mjs','deploy/site.mjs','library/ready.mjs','public/core/recipe.mjs','public/core/render.mjs','public/study',
-  'server/http.mjs','server/routes/participant.mjs','server/static.mjs','server/study/design.mjs','server/study/engine.mjs','server/study/png.mjs','server/study/postgres.mjs','server/viewers/media.mjs']);
+  'server/http.mjs','server/routes/participant.mjs','server/static.mjs','server/study/design.mjs','server/study/engine.mjs','server/study/pairs.mjs','server/study/png.mjs','server/study/postgres.mjs','server/viewers/media.mjs']);
  const packed=readdirSync(home,{recursive:true}).map(String);
  assert.ok(!packed.some(f=>/manifest|tracks|scenes|\.db|\.env|operator|sqlite/.test(f)));
  // Every address of the Studio, read from its own route files, and every address of the server's folders.
@@ -153,7 +154,7 @@ test('the packed site has the participant pages and routes, and nothing of the o
   const status=await new Promise((done,fail)=>http.request(origin,{path,method,headers:{'Content-Type':'application/json'}},r=>{r.resume();done(r.statusCode)}).on('error',fail).end(/^P/.test(method)?'{}':undefined));
   assert.equal(status,404,method+' '+path);
  }
- for(const action of ['about','claim','next','answer','attention','recognize','withdraw'])assert.equal((await fetch(origin+'/api/study/'+action)).status,404);
+ for(const action of ['about','claim','next','answer','attention','recognize','choose','failed','withdraw'])assert.equal((await fetch(origin+'/api/study/'+action)).status,404);
  const page=await fetch(origin+'/study/?from=chat');
  assert.equal(page.status,200);
  assert.match(page.headers.get('content-security-policy'),/default-src 'self'/);
@@ -207,6 +208,90 @@ test('a silent study says so on the host too',async t=>{
  const {data}=await post(origin,'next',{code});
  assert.equal(data.trial.audio,null);
  assert.equal(data.upcoming.audio,null);
+});
+
+/** A study of pairs from the same made-up library. */
+const ofPairs=places=>frozen(places,(_,library)=>{
+ const {pairs,files}=madeUpPairs(library);
+ return /** @type {any} */(buildPairs({pairs,load:sha=>files.get(sha),library,places,seed:48729365}));
+});
+
+test('pairs: the public key learns no budget, optimizer, score or scene, and can only add valid choices',async()=>{
+ const {id,bundle,tool}=await ofPairs(1),token=tokenOf(await tool('publish',id)),store=guest();
+ for(const stored of [await store.getStudy(token),await operator().getStudy(id)]){
+  assert.equal(stored?.pairs.length??0,stored?108:0);
+  for(const word of ['budget','optimizer','viewers','rules','panel','fake','simulated-private','recipe','source_sha'])assert.ok(!JSON.stringify(stored).includes(word),word);
+ }
+ await tool('invite',id,'on');
+ assert.deepEqual(Object.keys((await store.getStudy(token)).pairs[0]).sort(),['edit','id','source']);
+ const code='ABCD-EFGH-JK77',{list}=await store.claim(token,{code,handle:'7'.repeat(32),now:1,stale:1}),[first,second]=bundle.study.lists[list];
+ const good={study:id,participant:code,list,position:0,pair:first,left:'edit',choice:'left',ms:900};
+ for(const bad of [{pair:second},{pair:'f'.repeat(64)},{pair:null},{pair:[first]},{left:'both'},{left:null},{choice:'edit'},{choice:null},{ms:-1},{ms:1.5},{ms:null},{list:list+1},{study:'other'},{study:null},
+  {position:null},{position:-1},{more:1},{answers:{inviting:5}}])await assert.rejects(store.saveChoice({...good,...bad},1),/Invalid answer/,JSON.stringify(bad));
+ // Nothing of Study 1 fits in.
+ await assert.rejects(store.saveAnswer({study:id,participant:code,list,position:0,stimulus:first,answers:{},audio_ok:true,ms:1},1),/Invalid answer/);
+ await assert.rejects(store.saveAttention({study:id,participant:code,position:0,expected:2,answer:2,outcome:'passed'},1),/Invalid answer/);
+ await assert.rejects(store.saveRecognized({participant:code,position:0,recognized:'yes'},1),/Invalid answer/);
+ for(const position of [1,-1,null])assert.equal(await store.saveFailed({participant:code,position},1),'order');
+ assert.equal(await store.saveFailed({participant:code,position:0},1),'created');
+ assert.equal(await store.saveChoice(good,1),'created');
+ await assert.rejects(store.saveChoice({...good,position:1},1),/Invalid answer/,'the same pair twice');
+ assert.equal((await operator().results(id)).responses.length,1);
+ // And nothing of a study of pairs fits into Study 1.
+ const one=await frozen(1),other=tokenOf(await one.tool('publish',one.id));
+ await one.tool('invite',one.id,'on');
+ const place=await store.claim(other,{code:'ABCD-EFGH-JK78',handle:'8'.repeat(32),now:1,stale:1});
+ await assert.rejects(store.saveChoice({...good,study:one.id,participant:'ABCD-EFGH-JK78',list:place.list,pair:one.bundle.study.lists[place.list][0]},1),/Invalid answer/);
+ await assert.rejects(store.saveFailed({participant:'ABCD-EFGH-JK78',position:0},1),/Invalid answer/);
+ assert.ok(!('pairs' in await store.getStudy(other)));
+});
+
+test('pairs: 24 simulated people on the packed site, export, backup and restore',async t=>{
+ const {id,bundle,data,tool}=await ofPairs(1),{origin}=await site(t),token=tokenOf(await tool('publish',id,'--per-hour','100')),given=new Map();
+ await tool('invite',id,'on');
+ assert.match(await tool('check',id,'--site',origin),/ON/);
+ async function person(n){
+  const ask=async(action,body)=>{const r=await post(origin,action,body);assert.equal(r.status,200,action+' '+JSON.stringify(r.data));return r.data};
+  const {code}=await ask('claim',{study:token}),mine=[];
+  for(let next;(next=await ask('next',{code})).pair;){
+   await Promise.all(['left','right'].map(async side=>assert.equal((await fetch(origin+next.pair[side])).status,200)));
+   if(next.done===n%18)await ask('failed',{code,id:next.pair.id});
+   const body={code,id:next.pair.id,choice:(n+next.done)%2?'left':'right',ms:1000+n},replies=await Promise.all([ask('choose',body),ask('choose',body)]);
+   assert.deepEqual(replies.map(r=>r.saved).sort(),['created','same']);
+   mine.push(body.choice);
+  }
+  given.set(code,mine);
+ }
+ await Promise.all(Array.from({length:24},(_,n)=>person(n)));
+ assert.deepEqual((await post(origin,'claim',{study:token})).data,{error:'Study full'});
+ await tool('export',id);
+ const file=join(data,'exports',`ratings-${id}.json`),result=JSON.parse(readFileSync(file,'utf8'));
+ assert.equal(result.choices.length,24*18);
+ assert.equal(result.failed.length,24);
+ for(const [code,mine] of given)assert.deepEqual(result.choices.filter(c=>c.participant===code).sort((a,b)=>a.position-b.position).map(c=>c.choice),mine);
+ for(const p of bundle.pairs)assert.equal(result.choices.filter(c=>c.pair===p.id).length,4,'every pair equally often');
+ assert.ok(result.pairs.every(p=>p.budget&&p.optimizer&&p.source.scene)&&result.stimuli.every(s=>s.predictions.length===4),'added from this computer');
+ const backup=(await tool('backup',id)).split('\n')[0];
+ await pg.reset();
+ await tool('publish',id);
+ assert.match(await tool('restore',id,backup),/Restored 24 people/);
+ await tool('export',id);
+ assert.deepEqual(JSON.parse(readFileSync(file,'utf8')),result);
+ const [code]=given.keys();
+ assert.equal((await post(origin,'withdraw',{code})).status,200);
+ assert.ok(!JSON.stringify(await operator().rpc('ps_dump',{p_id:id})).includes(code));
+});
+
+test('a backup from before there were studies of pairs can still be restored',async()=>{
+ const {id,tool,data}=await frozen(1),token=tokenOf(await tool('publish',id));
+ await tool('invite',id,'on');
+ await guest().claim(token,{code:'ABCD-EFGH-JK79',handle:'9'.repeat(32),now:1,stale:1});
+ const {failed,...dump}=await operator().rpc('ps_dump',{p_id:id}),file=join(data,'old.json');
+ assert.deepEqual(failed,[]);
+ writeFileSync(file,JSON.stringify(dump));
+ await pg.reset();
+ await tool('publish',id);
+ assert.match(await tool('restore',id,file),/Restored 1 people/);
 });
 
 test('someone with the public key can only add valid answers to a place they hold',async()=>{

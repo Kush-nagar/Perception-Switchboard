@@ -1,5 +1,5 @@
 // A study made of DEMO material, for the browser test and for trying the participant pages:
-//   node e2e/demo-study.mjs [silent]
+//   node e2e/demo-study.mjs [silent|pairs]
 // The 12 pictures are cut-outs of the two demo scenes, the sounds are the placeholder tracks and the predictions are simulated.
 // Everything lives in a temporary folder and is deleted at the end. It never opens data/, where real studies are.
 import {once} from 'node:events';
@@ -13,7 +13,10 @@ import {createStudyApp} from '../server.mjs';
 import {buildLightSound,home,manifest} from '../server/study/design.mjs';
 import {createStudyEngine} from '../server/study/engine.mjs';
 import {decode,encode} from '../server/study/png.mjs';
+import {buildPairs,stimuliOf} from '../server/study/pairs.mjs';
 import {openStudyStore} from '../server/study/store.mjs';
+import {toRecipe} from '../public/core/recipe.mjs';
+import {render,rendererVersion} from '../public/core/render.mjs';
 
 const width=640,height=360;
 function pictures(){
@@ -42,8 +45,30 @@ export function withoutSound({study,stimuli,conditions,places,media}){
  return {study:{...study,questions:['inviting'],lists,stimuli:[...made.keys()]},stimuli:kept,places,
   conditions:Object.fromEntries([...made].map(([id,m])=>[id,m.condition])),media:media.filter(m=>kept.some(s=>s.render_sha===m.sha))};
 }
-/** @param {{silent?:boolean,sounds?:Buffer[],places?:number,port?:number}} [options] sounds: six, the first three count as calm. Without them the placeholder tracks play. */
-export async function demoStudy({silent=false,sounds,places=15,port=0}={}){
+/** Nine made-up edits of every scene in a library: no Director made them. @param {string} library @returns {{pairs:any[],files:Map<string,Buffer>}} */
+export function madeUpPairs(library){
+ const files=new Map(),pairs=[],viewers={rules:['rules:baseline'],viewer:['fake:one'],panel:['fake:one','fake:two']};
+ for(const scene of manifest(library,'scenes')){
+  const image=decode(readFileSync(join(library,'scenes',scene.file)));
+  const make=(light,heat)=>{
+   const recipe=toRecipe({light,heat,color:0,contrast:0}),data=encode({...image,rgba:render(image.rgba,recipe)}),render_sha=sha256(data);
+   files.set(render_sha,data);
+   const fields={scene:scene.id,source_sha:scene.sha256,recipe,track:null,track_sha:null,render_sha,renderer:rendererVersion};
+   return {id:stimulusId(/** @type {any} */(fields)),...fields};
+  };
+  const source=make(0,0);
+  for(const [i,budget] of [2,8,32].entries())for(const [k,optimizer] of Object.keys(viewers).entries()){
+   const fields={source,edit:make(10+i*15,15+k*20),budget,optimizer,viewers:viewers[optimizer]};
+   pairs.push({id:stimulusId(/** @type {any} */(fields)),...fields});
+  }
+ }
+ return {pairs,files};
+}
+/** Every score that a study of made-up pairs needs. They say nothing. @param {any[]} pairs */
+export const madeUpScores=pairs=>['rules:baseline','fake:one','fake:two','fake:held-out'].flatMap(viewer=>stimuliOf(pairs).map(s=>({stimulus:s.id,viewer,question:'inviting',repeat:0,
+ dist:[0,0,0,100,0,0,0,0,0,0],mean:4,sd:0,heard_audio:false,place_visible:true,prompt_version:'v1',reason:'simulated',ms:1,cached:false})));
+/** @param {{silent?:boolean,pairs?:number,sounds?:Buffer[],places?:number,port?:number}} [options] pairs: a study of pairs from that many scenes. sounds: six, the first three count as calm. Without them the placeholder tracks play. */
+export async function demoStudy({silent=false,pairs=0,sounds,places=15,port=0}={}){
  const dir=mkdtempSync(join(tmpdir(),'ps-demo-')),library=join(dir,'library'),file=join(dir,'demo.db');
  const add=(kind,ending,list,more=(/** @type {number} */_)=>({}))=>{
   mkdirSync(join(library,kind),{recursive:true});
@@ -54,13 +79,22 @@ export async function demoStudy({silent=false,sounds,places=15,port=0}={}){
   });
   writeFileSync(join(library,kind,'manifest.json'),JSON.stringify({version:1,items}));
  };
- add('scenes','.png',pictures());
+ add('scenes','.png',pairs?pictures().slice(0,pairs):pictures());
  const tracks=manifest(home,'tracks').toSorted((a,b)=>a.cue<b.cue?-1:a.cue>b.cue?1:0);
  add('tracks',sounds?'.wav':'.mp3',sounds??tracks.map(t=>readFileSync(new URL('tracks/'+t.file,home))),
   i=>({cue:i<3?'calm':'tense',seconds:15,lufs:-23}));
  const db=new DatabaseSync(file),engine=createStudyEngine(openStudyStore(db),{library});
- const full=buildLightSound({library,places}),bundle=silent?withoutSound(full):full,id=await engine.create(bundle);
- await engine.importPredictions(bundle.stimuli.map(s=>({stimulus:s.id,viewer:'fake:simulated',question:'inviting',repeat:0,
+ /** @type {any} */
+ let bundle;
+ if(pairs){
+  const made=madeUpPairs(library);
+  bundle=buildPairs({pairs:made.pairs,load:sha=>made.files.get(sha),library,places,simulated:true});
+ }else{
+  const full=buildLightSound({library,places});
+  bundle=silent?withoutSound(full):full;
+ }
+ const id=await engine.create(bundle);
+ await engine.importPredictions(pairs?madeUpScores(bundle.pairs):bundle.stimuli.map(s=>({stimulus:s.id,viewer:'fake:simulated',question:'inviting',repeat:0,
   dist:[0,0,0,100,0,0,0,0,0,0],mean:4,sd:0,heard_audio:!silent,place_visible:true,prompt_version:'v1',reason:'simulated',ms:1,cached:false})),id);
  await engine.freeze(id);
  const server=createStudyApp(file);
@@ -83,8 +117,8 @@ export async function demoStudy({silent=false,sounds,places=15,port=0}={}){
 }
 if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
  try{
-  const demo=await demoStudy({silent:process.argv[2]==='silent',port:Number(process.env.STUDY_PORT||4174)});
-  console.log('DEMO study with demo pictures, '+(process.argv[2]==='silent'?'no':'placeholder')+' sounds and simulated predictions. Not a real study.');
+  const kind=process.argv[2],demo=await demoStudy({silent:kind==='silent',pairs:kind==='pairs'?8:0,port:Number(process.env.STUDY_PORT||4174)});
+  console.log('DEMO study with demo pictures, '+(kind==='pairs'?'made-up edits':kind==='silent'?'no sounds':'placeholder sounds')+' and simulated predictions. Not a real study.');
   console.log('Open: '+demo.link);
   console.log('Stop with Ctrl+C. All answers given here are then deleted.');
   process.once('SIGINT',async()=>{await demo.close();process.exit()});

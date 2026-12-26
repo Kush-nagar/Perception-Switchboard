@@ -11,7 +11,8 @@ export function createSqliteStore(db){
   dropped INTEGER DEFAULT 0,answered INTEGER DEFAULT 0,seen INTEGER);
  CREATE TABLE IF NOT EXISTS answers(code TEXT,position INTEGER,data TEXT,PRIMARY KEY(code,position));
  CREATE TABLE IF NOT EXISTS attention(code TEXT PRIMARY KEY,data TEXT);
- CREATE TABLE IF NOT EXISTS recognized(code TEXT,position INTEGER,answer TEXT,PRIMARY KEY(code,position));`);
+ CREATE TABLE IF NOT EXISTS recognized(code TEXT,position INTEGER,answer TEXT,PRIMARY KEY(code,position));
+ CREATE TABLE IF NOT EXISTS failed(code TEXT,position INTEGER,PRIMARY KEY(code,position));`);
  const run=(sql,...args)=>db.prepare(sql).run(...args).changes;
  /** @returns {any} */
  const get=(sql,...args)=>db.prepare(sql).get(...args);
@@ -39,11 +40,33 @@ export function createSqliteStore(db){
  function seen(code,now){
   run('UPDATE participants SET seen=max(seen,?) WHERE code=?',now,code);
  }
+ /** Saves the next answer once. `same` compares it with what is already saved at that position. */
+ function append(response,now,same){
+  return transaction(()=>{
+   const {participant:code,position}=response,p=participant({code});
+   if(!p)return 'gone';
+   const prior=get('SELECT data FROM answers WHERE code=? AND position=?',code,position);
+   if(prior){
+    const old=parse(prior.data);
+    if(!same(old))return 'conflict';
+    seen(code,now);
+    return 'same';
+   }
+   if(p.dropped)return 'gone';
+   const study=getStudy(p.study).study;
+   if(study.status!=='frozen')return 'closed';
+   if(position!==p.answered||position>=study.lists[p.list].length)return 'order';
+   run('INSERT INTO answers VALUES (?,?,?)',code,position,json(response));
+   run('UPDATE participants SET answered=answered+1 WHERE code=?',code);
+   seen(code,now);
+   return 'created';
+  });
+ }
  return {
   kind:'sqlite',getStudy,participant,seen,
-  createStudy({study,stimuli,conditions,places,media}){
+  createStudy({study,stimuli,conditions,places,media,pairs,simulated}){
    return transaction(()=>{
-    if(!run('INSERT OR IGNORE INTO studies VALUES (?,?,?,?)',study.id,json(study),json({stimuli,conditions,places}),'[]'))return false;
+    if(!run('INSERT OR IGNORE INTO studies VALUES (?,?,?,?)',study.id,json(study),json({stimuli,conditions,places,pairs,simulated}),'[]'))return false;
     for(const m of media)run('INSERT OR IGNORE INTO media VALUES (?,?,?)',m.sha,m.type,m.data);
     return true;
    });
@@ -80,14 +103,14 @@ export function createSqliteStore(db){
     return {list};
    });
   },
-  saveAnswer(response,now){
+  saveAnswer:(response,now)=>append(response,now,old=>old.audio_ok===response.audio_ok&&canonical(old.answers)===canonical(response.answers)),
+  // The answers to pairs lie in the same table. A study has only one of the two kinds.
+  saveChoice:(record,now)=>append(record,now,old=>old.choice===record.choice),
+  saveFailed({participant:code,position},now){
    return transaction(()=>{
-    const {participant:code,position}=response,p=participant({code});
+    const p=participant({code});
     if(!p)return 'gone';
-    const prior=get('SELECT data FROM answers WHERE code=? AND position=?',code,position);
-    if(prior){
-     const old=parse(prior.data);
-     if(old.audio_ok!==response.audio_ok||canonical(old.answers)!==canonical(response.answers))return 'conflict';
+    if(get('SELECT 1 FROM failed WHERE code=? AND position=?',code,position)){
      seen(code,now);
      return 'same';
     }
@@ -95,8 +118,7 @@ export function createSqliteStore(db){
     const study=getStudy(p.study).study;
     if(study.status!=='frozen')return 'closed';
     if(position!==p.answered||position>=study.lists[p.list].length)return 'order';
-    run('INSERT INTO answers VALUES (?,?,?)',code,position,json(response));
-    run('UPDATE participants SET answered=answered+1 WHERE code=?',code);
+    run('INSERT INTO failed VALUES (?,?)',code,position);
     seen(code,now);
     return 'created';
    });
@@ -143,6 +165,7 @@ export function createSqliteStore(db){
     run('DELETE FROM answers WHERE code=?',code);
     run('DELETE FROM attention WHERE code=?',code);
     run('DELETE FROM recognized WHERE code=?',code);
+    run('DELETE FROM failed WHERE code=?',code);
     return !!run('DELETE FROM participants WHERE code=?',code);
    });
    // The write-ahead log would keep the old pages for a while.
@@ -154,7 +177,8 @@ export function createSqliteStore(db){
     participants:all('SELECT code,list,dropped,answered FROM participants WHERE study=? ORDER BY rowid',id).map(p=>({...p,dropped:!!p.dropped})),
     responses:all('SELECT data,answer FROM answers JOIN participants USING(code) LEFT JOIN recognized USING(code,position) WHERE study=? ORDER BY answers.rowid',id)
      .map(r=>r.answer?{...parse(r.data),recognized:r.answer}:parse(r.data)),
-    attention:all('SELECT data FROM attention JOIN participants USING(code) WHERE study=? ORDER BY attention.rowid',id).map(r=>parse(r.data))
+    attention:all('SELECT data FROM attention JOIN participants USING(code) WHERE study=? ORDER BY attention.rowid',id).map(r=>parse(r.data)),
+    failed:all('SELECT code AS participant,position FROM failed JOIN participants USING(code) WHERE study=? ORDER BY participants.rowid,position',id).map(r=>({...r}))
    }));
   }
  };

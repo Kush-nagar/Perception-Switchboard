@@ -1,18 +1,23 @@
 // The study pages: welcome, sound check, practice, the scenes with one short check, the last questions, thank you.
+// A study of pairs has the welcome, practice, the pairs (views in pair.mjs) and the thank you page.
 // The server keeps the order and the answers. This page keeps only the code, in this browser.
 import {keep,picture,play,practiceSound,sound,testSound,wake} from './media.mjs';
+import {choosing,pairConsent,pairForm,practiceQuestion} from './pair.mjs';
 
 const main=document.getElementById('study'),study=location.hash.slice(1),key='study:'+study;
 const $=selector=>main.querySelector(selector);
 // `turn` changes with every view, so that a late reply never replaces what the person sees by then.
 let turn=0,halt=()=>{},total=12;
-/** @typedef {{total:number,sound:boolean,questions:string[]}} About what the server says about the study */
+/** @typedef {{total:number,sound:boolean,questions?:string[],pairs?:boolean}} About what the server says about the study */
 /** @type {About|null} */
 let about=null;
-/** @type {({code:string,ready:boolean,finished:boolean}&About)|null} */
+/** `unsent`: a trial whose picture did not load, until the server has noted it. @type {({code:string,ready:boolean,finished:boolean,unsent?:string}&About)|null} */
 let person=null;
 /** A study without any sound: no sound check, no waiting, and the sound output stays untouched. */
 const silent=()=>(person??about)?.sound===false;
+/** A study of pairs: two pictures and a choice instead of scenes and ratings. */
+const paired=()=>!!(person??about)?.pairs;
+const given=()=>paired()?'choices':'ratings';
 try{person=JSON.parse(localStorage.getItem(key))}catch{}
 total=person?.total??total;
 function remember(changes){
@@ -51,6 +56,7 @@ function view(name,html,{leave=true}={}){
  halt=()=>{};
  turn++;
  main.dataset.view=name;
+ if(paired())document.title='Compare some places';
  main.innerHTML=html+'<p class="error" role="alert"></p>'+(leave?'<footer><button type="button" class="link" id="leave">Stop for now</button></footer>':'');
  for(const element of main.querySelectorAll('.code'))element.textContent=person?.code??'';
  if($('#leave'))$('#leave').onclick=left;
@@ -98,15 +104,20 @@ const old=`<details><summary>Already took part? Delete your answers</summary>
 <p id="olddone" role="status"></p></form></details>`;
 const words=['zero','one','two','three','four','five','six','seven','eight','nine','ten'];
 /** An estimate, not measured: one minute, and for each scene 25 seconds with its sound, or 10 without and 5 for each question. */
-const minutes=({total,sound,questions})=>Math.ceil(1+total*(sound?25:10+5*questions.length)/60);
+const minutes=({total,sound,questions=[]})=>Math.ceil(1+total*(sound?25:10+5*questions.length)/60);
 const verbs=({questions})=>[['inviting','feels'],['bright','looks']].filter(([q])=>questions.includes(q)).map(([,verb])=>verb).join(' and ');
 // DRAFT consent text. Not approved yet.
-const consent=study=>`<h1>Rate some places</h1>
-<p>You will see ${study.total} pictures of places${study.sound?' and hear a sound with each':''}. ${study.sound?'Then':'For each one'} you say how the place ${verbs(study)} to you. It takes about ${words[minutes(study)]??minutes(study)} minutes.${study.sound?' You need headphones.':''}</p>
+const consent=study=>{
+ const time=words[minutes(study)]??minutes(study);
+ const {title,intro,saved}=study.pairs?pairConsent(study.total,time):{title:'Rate some places',
+  intro:`You will see ${study.total} pictures of places${study.sound?' and hear a sound with each':''}. ${study.sound?'Then':'For each one'} you say how the place ${verbs(study)} to you. It takes about ${time} minutes.${study.sound?' You need headphones.':''}`,
+  saved:`a random code, your ratings, your answers to one short check and to a few last questions, how long each answer took,${study.sound?' whether the sound played,':''} and when you were last active`};
+ return `<h1>${title}</h1>
+<p>${intro}</p>
 <h2>Before you agree</h2>
 <ul>
 <li>Taking part is your choice. You can stop at any time.</li>
-<li>We save a random code, your ratings, your answers to one short check and to a few last questions, how long each answer took,${study.sound?' whether the sound played,':''} and when you were last active.</li>
+<li>We save ${saved}.</li>
 <li>We do not ask for your name or your email address.</li>
 <li>Some details are explained only after the study, because knowing them now could change your answers.</li>
 <li>If you stop early, the answers you gave stay saved. Press "Stop for now" to see your code. With the code you can delete them.</li>
@@ -120,6 +131,7 @@ const consent=study=>`<h1>Rate some places</h1>
 <button class="primary" id="begin">Begin</button>
 </form>
 ${old}`;
+};
 /** Forgets who was here and shows the first page. Answers false if the connection failed. */
 async function welcome(){
  const mine=turn;
@@ -146,7 +158,7 @@ async function welcome(){
  };
 }
 /** What comes before the first scene. */
-const prepare=()=>silent()?practice():soundCheck();
+const prepare=()=>paired()?pairPractice():silent()?practice():soundCheck();
 
 function soundCheck(){
  let side=Math.random()<.5?0:1,wrong=0;
@@ -237,9 +249,23 @@ async function practice(){
   {image,buffer:running&&practiceSound(),order:person.questions??['inviting','bright']},start);
 }
 
+async function pairPractice(){
+ const mine=turn,images=await picture('practice.webp').then(async image=>{
+  // The same picture twice, the second one made a little different.
+  const other=/** @type {HTMLImageElement} */(image.cloneNode());
+  await other.decode();
+  other.className='changed';
+  return [image,other];
+ }).catch(()=>null);
+ if(mine!==turn)return;
+ if(!images)return retry(pairPractice);
+ view('practice',`<h1>Practice</h1><p>This is practice. Nothing here is saved.</p>${pairForm}`);
+ choosing($('form'),images,practiceQuestion,start);
+}
+
 function start(){
- view('start',`<h1>Ready?</h1><p>Now come ${total} scenes.</p>
-<ul>${silent()?'':'<li>Each sound plays once.</li>'}<li>There are no right or wrong answers.</li><li>There is one short check on the way.</li></ul>
+ view('start',`<h1>Ready?</h1><p>Now come ${total} ${paired()?'pairs':'scenes'}.</p>
+<ul>${silent()?'':'<li>Each sound plays once.</li>'}<li>There are no right or wrong answers.</li>${paired()?'':'<li>There is one short check on the way.</li>'}</ul>
 <button class="primary" id="go">Start</button>`);
  $('#go').onclick=event=>{
   remember({ready:true});
@@ -249,6 +275,8 @@ function start(){
 
 /** Asks where the person is and shows that, unless they moved on since `mine`. Answers false if the connection failed. */
 async function proceed(mine=turn){
+ if(mine!==turn)return;
+ if(!await report())return false;
  if(mine!==turn)return;
  const reply=await post('next',{code:person.code});
  if(mine===turn)return follow(reply);
@@ -265,6 +293,11 @@ function show(next){
  const {done,attention,trial:now,upcoming,recognition}=next;
  total=next.total;
  if(done===total)remember({finished:true});
+ // A study of pairs: `pair` is null once all are answered.
+ if('pair' in next){
+  keep([next.pair?.left,next.pair?.right,upcoming?.left,upcoming?.right]);
+  return next.pair?twoPictures(next):thanks();
+ }
  keep([now?.image,now?.audio,upcoming?.image,upcoming?.audio,recognition?.image]);
  if(attention)return check(next);
  if(now)return scene(next);
@@ -293,6 +326,42 @@ async function scene({done,trial:{id,image:url,audio,questions:order},upcoming})
   return proceed();
  });
  preload(upcoming);
+}
+
+/** A choice between two pictures. Neither is shown before both are ready. */
+async function twoPictures({done,pair:{id,question,left,right},upcoming}){
+ const mine=turn,images=await Promise.all([picture(left),picture(right)]).catch(()=>null);
+ if(mine!==turn)return;
+ if(!images)return unloaded(id);
+ view('pair',`<h1>Pair ${done+1} of ${total}</h1>${pairForm}`);
+ choosing($('form'),images,question,made=>sending($('#next'),async()=>{
+  const mine=turn,reply=await post('choose',{code:person.code,id,...made});
+  if(mine!==turn)return;
+  if(lost(reply))return false;
+  if(reply.status===200&&done+1===total)remember({finished:true});
+  return proceed();
+ }));
+ // Loaded ahead. A failure here shows, and is noted, when the pair is due.
+ if(upcoming)for(const url of [upcoming.left,upcoming.right])picture(url).catch(()=>{});
+}
+/** A picture of the pair that is due did not load. The server has to note that before the page goes on, see proceed(). */
+function unloaded(id){
+ // Kept in this browser, so that it is not lost without a connection or in a reload.
+ remember({unsent:id});
+ view('retry',`<h1>A picture did not load</h1><p>Please check your connection. Then try again.<br>Your code: <strong class="code"></strong></p>
+<button class="primary" id="retry">Try again</button>`);
+ $('#retry').onclick=event=>sending(event.currentTarget,proceed);
+ report();
+}
+/** Sends the note about a picture that did not load, if one is waiting. Answers false while it is not saved. */
+async function report(){
+ const id=person?.unsent;
+ if(!id)return true;
+ const {status}=await post('failed',{code:person.code,id});
+ // With 404, 409 or 410 the server will never take it, and `next` says what happened.
+ if(![200,404,409,410].includes(status))return false;
+ if(person?.unsent===id)remember({unsent:null});
+ return true;
 }
 
 function check({attention,trial:coming}){
@@ -352,7 +421,7 @@ async function recognize({id,image:url,question,done}){
 
 function thanks(){
  remember({finished:true});
- view('thanks',`<h1>Thank you</h1><p>Your ratings are saved. You can close this page.</p>
+ view('thanks',`<h1>Thank you</h1><p>Your ${given()} are saved. You can close this page.</p>
 <p>Your code: <strong class="code"></strong></p>
 <button type="button" id="copy">Copy code</button> <span id="copied" role="status"></span>
 <p>With this code your answers can be deleted later. Keep it if you may want that. To delete them, open the study link again, or give the code to the person who invited you.</p>
@@ -367,14 +436,14 @@ function thanks(){
 }
 
 function resume(done){
- view('resume',`<h1>Welcome back</h1><p>${person.finished?'All your ratings are saved.':done===undefined?'':`You have done ${done} of ${total} scenes.`}</p>
+ view('resume',`<h1>Welcome back</h1><p>${person.finished?`All your ${given()} are saved.`:done===undefined?'':`You have done ${done} of ${total} ${paired()?'pairs':'scenes'}.`}</p>
 <p>Your code: <strong class="code"></strong><br>With it your answers can be deleted. If someone else takes part on this computer now, write it down first.</p>
 <button class="primary" id="continue">Go on</button>${another}`);
 }
 
 function left(){
  view('left',`<h1>You stopped</h1><p>Your code: <strong class="code"></strong></p>
-<p>${person.finished?'All your ratings are saved.':'Your answers so far are saved. You can go on now, or later in this browser. If you are away for more than an hour, your place may go to someone else.'}</p>
+<p>${person.finished?`All your ${given()} are saved.`:'Your answers so far are saved. You can go on now, or later in this browser. If you are away for more than an hour, your place may go to someone else.'}</p>
 <div class="row"><button class="primary" id="continue">Go on</button><button type="button" id="delete">Delete my answers</button></div>`,{leave:false});
 }
 
