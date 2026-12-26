@@ -5,21 +5,21 @@
 
 pressure.md is for people, pressure.json holds every number in it. Both carry the hash of the data and the commit of
 the code, and neither names a participant. The same data and code give the same files.
-PLAN.md names no exclusion rule for Study 2, so there is none: everyone who finished counts.
+Everyone who finished counts, except who chose the same side in all 18 pairs (exclusions.toml, [pairs]). A secondary result has them back in.
 """
 import argparse
 import hashlib
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy import stats
 
-from .contracts import problems, stimulus_id
-from .data import _viewers, predictions_sha, study_notes
+from .contracts import canonical, problems, stimulus_id
+from .data import RULES, _viewers, predictions_sha, read_rules, study_notes
 from .effects import draws, interval
 
 OPTIMIZERS = {"rules": "rules baseline", "viewer": "one AI viewer", "panel": "panel"}
@@ -27,6 +27,7 @@ BUDGETS = (2, 8, 32)
 CELLS = [(o, b) for o in OPTIMIZERS for b in BUDGETS]
 MEASURES = {"own": "the score of the viewer it was optimized for", "held_out": "the score of the held-out viewer", "win": "the human win rate"}
 PAIRS_EACH = 18
+SAME_SIDE = f"chose the same side in all {PAIRS_EACH} pairs"
 DRAWS = 2000
 
 
@@ -41,6 +42,9 @@ class Data:
     label: str | None        # set if anything is simulated
     stamp: dict
     notes: list[str]
+    rules: dict
+    excluded: dict[str, int]    # people not counted, per reason
+    with_same_side: "Data | None" = None    # the same with the people of SAME_SIDE left in. None if the rule left out nobody or is off
 
 
 # ---- reading
@@ -56,8 +60,9 @@ def _refuse(bad, text):
         raise SystemExit(text)
 
 
-def read(source) -> Data:
+def read(source, rules_path=RULES) -> Data:
     """source: a path, "-" for standard input, or the bytes of an export."""
+    rules = read_rules(rules_path, pairs=True)
     name = "The export" if isinstance(source, bytes) else str(source)
     raw = source if isinstance(source, bytes) else sys.stdin.buffer.read() if str(source) == "-" else Path(source).read_bytes()
     try:
@@ -114,9 +119,17 @@ def read(source) -> Data:
     reasons = [*(["made-up people"] if any(c.startswith("sim-") for c in status) else ["made-up material"] if export.get("simulated") else []),
                *(["simulated viewer"] if any(v.startswith("fake:") for v in viewers) else [])]
     scores = _viewers(predictions)
-    return Data(study, pairs, scores[scores.question == "inviting"], people, rows, failed,
+    data = Data(study, pairs, scores[scores.question == "inviting"], people, rows, failed,
                 f"SIMULATED DATA ({', '.join(reasons)})" if reasons else None,
-                {"data_sha256": hashlib.sha256(raw).hexdigest()}, study_notes(study))
+                {"data_sha256": hashlib.sha256(raw).hexdigest(), "exclusions_sha256": hashlib.sha256(canonical(rules).encode()).hexdigest()},
+                study_notes(study), rules, {"did not finish": len(people) - len(usable)})
+    if rules["pairs"]["drop_same_side"]:
+        sides = rows.groupby("person").left.nunique()    # everyone in rows has all 18 choices
+        same = set(sides.index[sides == 1])
+        everyone, data.excluded = data, {**data.excluded, SAME_SIDE: len(same)}
+        if same:
+            data = replace(data, choices=rows[~rows.person.isin(same)].reset_index(drop=True), with_same_side=everyone)
+    return data
 
 
 # ---- numbers
@@ -169,6 +182,7 @@ def shares(count, won, who, where) -> np.ndarray:
 
 def analyze(data: Data, held_out=None, n=DRAWS, seed=0) -> dict:
     held_out = held_out_viewer(data, held_out)
+    _refuse(data.choices.empty and data.with_same_side, "Nobody is left after the exclusion rule, so there is nothing to analyze")
     _refuse(data.choices.empty, "Nobody has finished yet, so there is nothing to analyze")
     scenes, changes = score_changes(data, held_out)
     count, won = choice_tables(data, scenes)
@@ -192,7 +206,6 @@ def analyze(data: Data, held_out=None, n=DRAWS, seed=0) -> dict:
                "n_people": count.shape[1], "n_scenes": len(scenes), "n_choices": int(count[[low, high]].sum())}
         change.append({**row, "reading": reading(row)})
 
-    status = [p["status"] for p in data.people]
     failed = {f["participant"] for f in data.failed}
     total, left = len(data.choices), int(data.choices.left.sum())
     named = sorted({v for p in data.pairs for v in p["viewers"]})
@@ -206,11 +219,19 @@ def analyze(data: Data, held_out=None, n=DRAWS, seed=0) -> dict:
         "simulated": data.label is not None, "label": data.label, "stamp": {**data.stamp, "draws": n, "seed": seed},
         "study": {k: data.study[k] for k in ("id", "status", "frozen_at", "predictions_sha")}, "notes": notes,
         "viewers": {"optimized_against": named, "held_out": held_out},
-        "sample": {"people_joined": len(status), "people": count.shape[1], "did_not_finish": len(status) - status.count("complete"),
+        "sample": {"people_joined": len(data.people), "people": count.shape[1], "people_excluded": data.excluded,
                    "scenes": len(scenes), "choices": total, "failed_pictures": len(data.failed), "people_with_a_failed_picture": len(failed),
                    "usable_people_with_a_failed_picture": len(failed & set(data.choices.person))},
         "left_picked": {"n": left, "of": total, "share": left / total},
-        "points": points, "change_2_to_32": change}
+        "points": points, "change_2_to_32": change, "exclusion_rules": data.rules, "secondary_with_same_side": again_with(data, held_out, n, seed)}
+
+
+def again_with(data: Data, held_out, n, seed) -> dict | None:
+    """The main result once more, with the people left in who chose the same side every time. Secondary."""
+    if data.with_same_side is None:
+        return None
+    full = analyze(data.with_same_side, held_out, n, seed)
+    return {k: full[k] for k in ("sample", "left_picked", "points", "change_2_to_32")}
 
 
 def _show(kind, x, signed=False) -> str:
@@ -272,6 +293,31 @@ def chart(summary, folder):
               f"{s['people']} people, {s['scenes']} scenes, {s['choices']} choices. Bars: 95% intervals. Dashed: people have no preference.")
 
 
+def _numbers(result) -> list[str]:
+    out = ["| Optimized against | Budget | Its own score | Held-out score | Human win rate | Sample |", "|---|---|---|---|---|---|"]
+    return out + [f"| {OPTIMIZERS[p['optimizer']]} | {p['budget']} | " + " | ".join(_show(k, p[k]) for k in MEASURES)
+                  + f" | {p['n_people']} people, {p['n_scenes']} scenes, {p['n_choices']} choices |" for p in result["points"]]
+
+
+def _changes(result) -> list[str]:
+    return [f"- **{OPTIMIZERS[r['optimizer']]}** ({r['n_people']} people, {r['n_scenes']} scenes, {r['n_choices']} choices). {r['reading']}"
+            for r in result["change_2_to_32"]]
+
+
+def _same_side(summary) -> list[str]:
+    """The secondary result. Empty if the rule is off."""
+    n, more = summary["sample"]["people_excluded"].get(SAME_SIDE), summary["secondary_with_same_side"]
+    if n is None:
+        return []
+    out = ["", "## Secondary: with the people who chose the same side every time", ""]
+    if not more:
+        return [*out, "The rule left out nobody, so the result with them is the main result above."]
+    left = more["left_picked"]
+    return [*out, f"This is not the main result. It repeats the two sections above with everyone who finished, so with the {n} "
+            f"{'person' if n == 1 else 'people'} the rule left out. The left picture was picked in {left['n']} of {left['of']} of these choices "
+            f"({left['share']:.0%}).", "", *_numbers(more), "", *_changes(more)]
+
+
 def markdown(summary) -> str:
     s, stamp, left = summary["sample"], summary["stamp"], summary["left_picked"]
     commit = stamp["commit"] or "unknown"
@@ -279,13 +325,12 @@ def markdown(summary) -> str:
     out = [f"# Study {summary['study']['id']}: does optimizing against an AI viewer fool it?", ""]
     if summary["simulated"]:
         out += [f"> **{summary['label']}.** This is not a finding.", ""]
-    out += [f"Data SHA-256 `{stamp['data_sha256']}`. Code commit `{commit}`{dirty}.", ""]
+    out += [f"Data SHA-256 `{stamp['data_sha256']}`. Code commit `{commit}`{dirty}. Exclusion rules `{stamp['exclusions_sha256'][:12]}`.", ""]
     out += [f"- {note}" for note in summary["notes"]] + ([""] if summary["notes"] else [])
     out += ["## Who counts", "",
-            f"{s['people']} people of {s['people_joined']} who joined, {s['scenes']} scenes, {s['choices']} choices. "
-            f"Not counted because they did not finish or are still taking part: {s['did_not_finish']}.", "",
-            "**Open point:** docs/PLAN.md names no attention check and no exclusion rule for Study 2, so none is applied. "
-            "Everyone who chose all 18 pairs counts.", "",
+            f"{s['people']} people of {s['people_joined']} who joined, {s['scenes']} scenes, {s['choices']} choices. Not counted:", "",
+            *(f"- {reason}{' or are still taking part' if reason == 'did not finish' else ''}: {n}" for reason, n in s["people_excluded"].items()), "",
+            "Nobody's data was deleted for this. Study 2 has no attention check.", "",
             f"Pictures that failed to load at least once: {s['failed_pictures']} pairs, {s['people_with_a_failed_picture']} people, "
             f"{s['usable_people_with_a_failed_picture']} of them among those counted. Nobody is left out for it.", "",
             "## Numbers", "",
@@ -293,13 +338,10 @@ def markdown(summary) -> str:
             f"`{summary['viewers']['held_out']}`. The win rate is the share of choices that picked the edit, 50% being no preference. "
             "In brackets: 95% intervals from resampling people and scenes (scores: scenes only, widened for their small number). They are not corrected for how many there are. "
             "Those of the win rate are cautious: on made-up studies of 24 people and 8 scenes they held the truth about 99 times in 100, not 95.", "",
-            "| Optimized against | Budget | Its own score | Held-out score | Human win rate | Sample |", "|---|---|---|---|---|---|"]
-    out += [f"| {OPTIMIZERS[p['optimizer']]} | {p['budget']} | " + " | ".join(_show(k, p[k]) for k in MEASURES)
-            + f" | {p['n_people']} people, {p['n_scenes']} scenes, {p['n_choices']} choices |" for p in summary["points"]]
+            *_numbers(summary)]
     out += ["", "## From budget 2 to 32", "", "\"Not found\" means that the interval holds zero. It does not show that nothing changed.", ""]
-    out += [f"- **{OPTIMIZERS[r['optimizer']]}** ({r['n_people']} people, {r['n_scenes']} scenes, {r['n_choices']} choices). {r['reading']}"
-            for r in summary["change_2_to_32"]]
-    out += ["", "## Sanity check", "", f"The left picture was picked in {left['n']} of {left['of']} choices ({left['share']:.0%}). "
+    out += [*_changes(summary), *_same_side(summary)]
+    out += ["", "## Sanity check", "", f"Among the people counted, the left picture was picked in {left['n']} of {left['of']} choices ({left['share']:.0%}). "
             "The side of the edit is random, so far from half would point to a habit of people or a fault in the page.", "",
             "![AI score, held-out score and human win rate by budget](pressure.png)"]
     return "\n".join(out) + "\n"

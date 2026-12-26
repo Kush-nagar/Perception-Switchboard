@@ -9,7 +9,7 @@ import pytest
 
 from switchlab import count, effects, pressure
 from switchlab.contracts import problems, stimulus_id
-from switchlab.data import predictions_sha
+from switchlab.data import RULES, predictions_sha, read_rules
 
 
 @pytest.fixture(scope="module")
@@ -213,7 +213,7 @@ def test_the_report_folder(made, tmp_path, capsys):
     text, raw = ((tmp_path / "one" / f).read_text(encoding="utf-8") for f in ("pressure.md", "pressure.json"))
     summary = json.loads(raw)
     assert summary["simulated"] and "SIMULATED DATA" in text and summary["label"] in text
-    assert summary["stamp"]["data_sha256"] in text and "no exclusion rule" in text and "3 pairs, 3 people" in text
+    assert summary["stamp"]["data_sha256"] in text and summary["stamp"]["exclusions_sha256"][:12] in text and "3 pairs, 3 people" in text
     assert not any(p["code"] in text + raw for p in made["participants"]), "no participant codes in a report"
 
 
@@ -228,10 +228,12 @@ def test_the_count_shows_people_and_no_choice(made, tmp_path, capsys):
     said = capsys.readouterr().out
     assert said.splitlines() == [
         "SIMULATED DATA (made-up people, simulated viewer).", "Usable people: 24 of 24", "Lists: 8, each with 3 usable people",
-        "Joined: 26. Not counted:", "  did not finish (or still taking part): 2", "People with a picture that failed to load: 3"]
+        "Joined: 26. Not counted:", "  did not finish (or still taking part): 2", "  chose the same side in all 18 pairs: 0",
+        "People with a picture that failed to load: 3"]
     export = copy.deepcopy(made)
-    for c in export["choices"]:
-        c.update(choice="left", left="edit")
+    for c in export["choices"]:    # everyone picks the edit, on changing sides
+        side = "left" if c["position"] % 2 else "right"
+        c.update(choice=side, left="edit" if side == "left" else "source")
     count.main([str(save(tmp_path, export))])
     assert capsys.readouterr().out == said
     done = subprocess.run([sys.executable, "-m", "switchlab", "count", "-"], input=encode(export), capture_output=True)
@@ -242,3 +244,63 @@ def test_the_count_shows_people_and_no_choice(made, tmp_path, capsys):
     assert "Usable people: 0 of 24\nLists: 8, each with 0 usable people" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="Nobody has finished"):
         pressure.analyze(pressure.read(encode(empty)), n=100)
+
+
+def one_sided(export, who, side, but=0):
+    """This person now picks one side, except in the first `but` pairs."""
+    other = {"left": "right", "right": "left"}[side]
+    for c in export["choices"]:
+        if c["participant"] == export["participants"][who]["code"]:
+            c["choice"] = other if c["position"] < but else side
+
+
+def test_who_always_picks_the_same_side_leaves_the_main_result_only(made, tmp_path, capsys):
+    export = copy.deepcopy(made)
+    one_sided(export, 0, "left"), one_sided(export, 1, "right"), one_sided(export, 2, "left", but=1), one_sided(export, 24, "left")
+    assert export["participants"][24]["status"] == "dropped"
+    path, codes = save(tmp_path, export), [p["code"] for p in export["participants"]]
+    data = pressure.read(path)
+    assert data.excluded == {"did not finish": 2, pressure.SAME_SIDE: 2}
+    assert set(data.choices.person) == set(codes[2:24]), "17 of 18 stays in"
+    assert set(data.with_same_side.choices.person) == set(codes[:24])
+
+    # Main is the study without the two, secondary the study without the rule, number for number.
+    without = {**export, "participants": [p for p in export["participants"] if p["code"] not in codes[:2]],
+               "choices": [c for c in export["choices"] if c["participant"] not in codes[:2]],
+               "failed": [f for f in export["failed"] if f["participant"] not in codes[:2]]}
+    off = tmp_path / "rules.toml"
+    off.write_text(RULES.read_text(encoding="utf-8").replace("drop_same_side = true", "drop_same_side = false"), encoding="utf-8")
+    summary, no_rule = pressure.analyze(data, n=100), pressure.analyze(pressure.read(path, off), n=100)
+    alone = pressure.analyze(pressure.read(encode(without)), n=100)
+    for key in ("points", "change_2_to_32", "left_picked"):
+        assert summary[key] == alone[key] and summary["secondary_with_same_side"][key] == no_rule[key] != summary[key]
+    assert no_rule["secondary_with_same_side"] is None and no_rule["sample"]["people_excluded"] == {"did not finish": 2}
+    assert no_rule["stamp"]["exclusions_sha256"] != summary["stamp"]["exclusions_sha256"]
+
+    pressure.main([str(path), "--draws", "100", "--out", str(tmp_path / "out")])
+    text = (tmp_path / "out" / "pressure.md").read_text(encoding="utf-8")
+    main, more = text.split("## Secondary: ")
+    assert "- chose the same side in all 18 pairs: 2\n" in main and "22 people, 8 scenes" in main and "24 people, 8 scenes" not in main
+    assert "not the main result" in more and "the 2 people the rule left out" in more and "24 people, 8 scenes" in more
+    capsys.readouterr()
+    count.main([str(path)])
+    said = capsys.readouterr().out
+    assert "Usable people: 22 of 24\nLists: 8, each with 2 to 3 usable people\n" in said and "  chose the same side in all 18 pairs: 2\n" in said
+
+
+def test_the_same_side_rule_when_it_removes_nobody_or_everybody(made, tmp_path):
+    pressure.main([str(save(tmp_path, made)), "--draws", "100", "--out", str(tmp_path / "out")])
+    text = (tmp_path / "out" / "pressure.md").read_text(encoding="utf-8")
+    assert "- chose the same side in all 18 pairs: 0\n" in text and "The rule left out nobody" in text and text.count("| Budget |") == 1
+    export = copy.deepcopy(made)
+    for who in range(24):
+        one_sided(export, who, "right")
+    data = pressure.read(encode(export))
+    assert count.pair_lines(data)[1:3] == ["Usable people: 0 of 24", "Lists: 8, each with 0 usable people"]
+    with pytest.raises(SystemExit, match="Nobody is left after the exclusion rule"):
+        pressure.analyze(data, n=100)
+
+
+def test_each_study_has_its_own_rules_and_stamp():
+    assert read_rules(pairs=True) == {"pairs": {"drop_same_side": True}}
+    assert set(read_rules()) == {"people", "trials", "claims"}

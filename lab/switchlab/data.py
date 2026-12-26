@@ -15,7 +15,7 @@ from .contracts import canonical, problems
 RULES = Path(__file__).with_name("exclusions.toml")
 ROOT = Path(__file__).resolve().parents[2]
 KEYS = {"people": {"status", "min_trials", "drop_failed_attention", "drop_constant"}, "trials": {"need_audio_ok", "min_ms", "max_ms"},
-        "claims": {"min_ratings_per_picture"}}
+        "claims": {"min_ratings_per_picture"}, "pairs": {"drop_same_side"}}
 
 
 @dataclass
@@ -50,13 +50,14 @@ def predictions_sha(predictions) -> str:
     return hashlib.sha256(canonical(order).encode()).hexdigest()
 
 
-def read_rules(path=RULES) -> dict:
+def read_rules(path=RULES, pairs=False) -> dict:
+    """The rules of a pair study (Study 2), or those of every other study. Neither shows up in the stamp of the other."""
     rules = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     if {k: set(v) for k, v in rules.items()} != KEYS:
         raise SystemExit(f"{path}: the exclusion rules must be exactly {KEYS}")
     if rules["claims"]["min_ratings_per_picture"] < 20:
         raise SystemExit(f"{path}: min_ratings_per_picture can't go below 20")
-    return rules
+    return {k: v for k, v in rules.items() if (k == "pairs") == pairs}
 
 
 def _check(kind, values):
