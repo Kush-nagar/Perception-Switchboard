@@ -2,7 +2,7 @@
 
     python -m switchlab pressure_power [--runs 2000] [--seed 1] [--workers 6] [--out data/reports/simulated-pressure-power]
 
-Design A has all 9 versions of docs/PLAN.md section 6, design B only 4: rules baseline and one AI viewer at budgets 2 and 32.
+Design A has all 9 versions, design B, the plan of docs/PLAN.md section 6, only 4: rules baseline and one AI viewer at budgets 2 and 32.
 Both get the same planted win rates, the same noise and 18 pairs per person. Every made-up study goes through the
 functions of pressure.py that make the real intervals, with the same draws, so there is no shortcut that could differ.
 Writes power.md for people and power.csv with every number.
@@ -219,7 +219,7 @@ def markdown(t: pd.DataFrame, seed) -> str:
            "- That lead is for the question about the one viewer. If the question may be about AI viewers in general, and the panel is fooled as much as the viewer, "
            f"A can take both together and is about as good: B minus A is then {min(pooled):+.0f} to {max(pooled):+.0f} points.",
            "- What the study loses with B: the budget of 8, so whether the change is steady or comes early, and the panel, so whether several viewers are harder to fool than one.",
-           "- The tools take both designs: `node tools/pressure.mjs --design A` or `--design B`. A is the default until the choice is made.", "",
+           "- The tools take both designs: `node tools/pressure.mjs --design A` or `--design B`. B is the default since it was chosen on 26 December 2026, for 60 people and 12 scenes.", "",
            f"## The {middle}-point effect", "", *compared(),
            f"## The {middle}-point effect, compared with the rules baseline", "",
            "The change for the AI viewer minus the same change for the rules baseline, which is planted as no change. "

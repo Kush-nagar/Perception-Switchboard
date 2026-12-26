@@ -213,7 +213,9 @@ test('a silent study says so on the host too',async t=>{
 /** A study of pairs from the same made-up library. */
 const ofPairs=places=>frozen(places,(_,library)=>{
  const {pairs,files}=madeUpPairs(library);
- return /** @type {any} */(buildPairs({pairs,load:sha=>files.get(sha),library,places,seed:48729365}));
+ const bundle=buildPairs({pairs,load:sha=>files.get(sha),library,places,seed:48729365});
+ // The first 24 lists are balanced by themselves and enough here.
+ return /** @type {any} */({...bundle,study:{...bundle.study,lists:bundle.study.lists.slice(0,24)}});
 });
 
 test('pairs: the public key learns no budget, optimizer, score or scene, and can only add valid choices',async()=>{

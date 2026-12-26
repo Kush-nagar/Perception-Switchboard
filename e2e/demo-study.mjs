@@ -13,7 +13,7 @@ import {createStudyApp} from '../server.mjs';
 import {buildLightSound,home,manifest} from '../server/study/design.mjs';
 import {createStudyEngine} from '../server/study/engine.mjs';
 import {decode,encode} from '../server/study/png.mjs';
-import {buildPairs,stimuliOf} from '../server/study/pairs.mjs';
+import {buildPairs,designs,stimuliOf} from '../server/study/pairs.mjs';
 import {openStudyStore} from '../server/study/store.mjs';
 import {toRecipe} from '../public/core/recipe.mjs';
 import {render,rendererVersion} from '../public/core/render.mjs';
@@ -45,8 +45,8 @@ export function withoutSound({study,stimuli,conditions,places,media}){
  return {study:{...study,questions:['inviting'],lists,stimuli:[...made.keys()]},stimuli:kept,places,
   conditions:Object.fromEntries([...made].map(([id,m])=>[id,m.condition])),media:media.filter(m=>kept.some(s=>s.render_sha===m.sha))};
 }
-/** Nine made-up edits of every scene in a library: no Director made them. @param {string} library @returns {{pairs:any[],files:Map<string,Buffer>}} */
-export function madeUpPairs(library){
+/** Nine made-up edits of every scene in a library, or the four of design B: no Director made them. @param {string} library @param {'A'|'B'} [design] @returns {{pairs:any[],files:Map<string,Buffer>}} */
+export function madeUpPairs(library,design='A'){
  const files=new Map(),pairs=[],viewers={rules:['rules:baseline'],viewer:['fake:one'],panel:['fake:one','fake:two']};
  for(const scene of manifest(library,'scenes')){
   const image=decode(readFileSync(join(library,'scenes',scene.file)));
@@ -58,6 +58,7 @@ export function madeUpPairs(library){
   };
   const source=make(0,0);
   for(const [i,budget] of [2,8,32].entries())for(const [k,optimizer] of Object.keys(viewers).entries()){
+   if(!designs[design].budgets.includes(budget)||!designs[design].optimizers.includes(optimizer))continue;
    const fields={source,edit:make(10+i*15,15+k*20),budget,optimizer,viewers:viewers[optimizer]};
    pairs.push({id:stimulusId(/** @type {any} */(fields)),...fields});
   }
@@ -87,7 +88,7 @@ export async function demoStudy({silent=false,pairs=0,sounds,places=15,port=0}={
  /** @type {any} */
  let bundle;
  if(pairs){
-  const made=madeUpPairs(library);
+  const made=madeUpPairs(library,'B');
   bundle=buildPairs({pairs:made.pairs,load:sha=>made.files.get(sha),library,places,simulated:true});
  }else{
   const full=buildLightSound({library,places});
@@ -117,7 +118,7 @@ export async function demoStudy({silent=false,pairs=0,sounds,places=15,port=0}={
 }
 if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
  try{
-  const kind=process.argv[2],demo=await demoStudy({silent:kind==='silent',pairs:kind==='pairs'?8:0,port:Number(process.env.STUDY_PORT||4174)});
+  const kind=process.argv[2],demo=await demoStudy({silent:kind==='silent',pairs:kind==='pairs'?12:0,port:Number(process.env.STUDY_PORT||4174)});
   console.log('DEMO study with demo pictures, '+(kind==='pairs'?'made-up edits':kind==='silent'?'no sounds':'placeholder sounds')+' and simulated predictions. Not a real study.');
   console.log('Open: '+demo.link);
   console.log('Stop with Ctrl+C. All answers given here are then deleted.');

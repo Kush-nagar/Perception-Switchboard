@@ -6,15 +6,19 @@ import {isStudyReady} from '../../library/ready.mjs';
 import {home,manifest,shuffle} from './design.mjs';
 
 const {budget:{enum:budgets},optimizer:{enum:optimizers}}=schemas['pair.schema.json'].properties;
-/** The two designs of Study 2: which versions of a scene people see. A is the plan. B asks more often about fewer versions, see docs/study-2-power/power.md. */
+/** The two designs of Study 2: which versions of a scene people see. B is the plan. A is optional: it asks about more versions, each less often, see docs/study-2-power/power.md. */
 export const designs={A:{budgets,optimizers},B:{budgets:[2,32],optimizers:['rules','viewer']}};
 /** The smallest design that has every version in these pairs. Whether it is complete is another question. @param {any[]} pairs @returns {'A'|'B'} */
 export const designOf=pairs=>pairs.every(p=>designs.B.budgets.includes(p.budget)&&designs.B.optimizers.includes(p.optimizer))?'B':'A';
 export const question=schemas['pair-view.schema.json'].properties.question.const;
 /** Pairs per person. */
 export const perPerson=schemas['pair-study.schema.json'].properties.lists.items.minItems;
-/** The plan's number of people. There are at least this many lists, so that hardly anyone shares an order. */
-const people=24;
+/**
+ * Places in a study: the plan's 60 usable people, and 12 more (one in six) because someone who finishes and is then left out keeps the place.
+ * Who stops halfway frees theirs after an hour. There is at least one list per place, so nobody shares an order. With 12 scenes 72 is also
+ * a whole number of double blocks (24 lists), so a full study shows every pair equally often.
+ */
+const people=72;
 export const leastScenes=8;
 const compare=(a,b)=>a<b?-1:a>b?1:0;
 /** Every source and edit once. @param {any[]} pairs @returns {any[]} */
@@ -70,7 +74,7 @@ function arrange(table,kinds,seed){
  }
 }
 /** How often one person sees the same scene, in words. @param {number} scenes @param {keyof typeof designs} [design] */
-export function repeatsText(scenes,design='A'){
+export function repeatsText(scenes,design='B'){
  const least=Math.floor(perPerson/scenes),more=perPerson%scenes,times=n=>n===0?'never':n===1?'once':n===2?'twice':n+' times';
  const text=more?`${more} of the ${scenes} scenes ${times(least+1)}, the other ${scenes-more} ${times(least)}`:`all ${scenes} scenes ${times(least)}`;
  // Every scene has one place per optimizer. What does not fit comes back with the same optimizer and another budget.
@@ -82,7 +86,7 @@ export function repeatsText(scenes,design='A'){
  * @param {{pairs:any, load:(sha:string)=>Uint8Array, design?:string, library?:string|URL, seed?:number, places?:number, simulated?:boolean}} options
  *  design: A or B. Without it the versions in the pairs decide. places: people per list. simulated: the edits are made up, which every export then says
  */
-export function buildPairs({pairs,load,design,library=home,seed=7,places=2,simulated=false}){
+export function buildPairs({pairs,load,design,library=home,seed=7,places=1,simulated=false}){
  if(!Array.isArray(pairs)||!pairs.length)throw Error('The pairs file has no pairs');
  pairs.forEach((p,i)=>{const wrong=problems('pair',p);if(wrong.length)throw Error(`Pair ${i+1}: ${wrong.join('; ')}`)});
  design??=designOf(pairs);
