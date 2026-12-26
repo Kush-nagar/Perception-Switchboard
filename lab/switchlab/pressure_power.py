@@ -223,7 +223,8 @@ def markdown(t: pd.DataFrame, seed) -> str:
             "## Can A use its other versions?", "",
             f"Chance of the {middle}-point effect. For a steady fall the best straight line through budgets 2, 8 and 32 gives budget 8 no weight, so there it adds nothing. "
             "It helps only if most of the fall has happened by budget 8 (\"early\", here all of it). The panel helps only if it is fooled as much as the single viewer, as planted here, "
-            "and the question then is about AI viewers in general, no longer about one.", ""]
+            "and the question then is about AI viewers in general, no longer about one. "
+            "This is the best case for A: the luck of the panel's edits is planted as unrelated to the viewer's, though the viewer sits on the panel.", ""]
     out += _table(["People", "Scenes", "B", "A", *(f"A, {EXTRA[k]}, {shape} fall" for shape in SHAPES for k in EXTRA)],
                   [[str(p), str(s), chance("B", p, s), chance("A", p, s), *(chance("A", p, s, line=k, shape=shape) for shape in SHAPES for k in EXTRA)] for p, s in sizes])
     out += ["## Is the comparison fair to A?", "",
