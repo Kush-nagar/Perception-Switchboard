@@ -5,6 +5,7 @@ import {isStudyReady} from '../../library/ready.mjs';
 import {HttpError} from '../http.mjs';
 import {cleanAudio} from '../viewers/media.mjs';
 import {home,manifest,shuffle} from './design.mjs';
+import {leftOf,pairView,scoreErrors,stimuliOf} from './pairs.mjs';
 
 const staleTime=60*60*1000,alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // The attention check of docs/PLAN.md section 6. Pages show the instruction as it is, with the numbers 1 to 10.
@@ -20,9 +21,16 @@ const key=p=>canonical([p.stimulus,p.viewer,p.question,p.repeat]);
 const compare=(a,b)=>a<b?-1:a>b?1:0;
 const sorted=list=>list.slice().sort((a,b)=>compare(a.viewer,b.viewer)||compare(a.question,b.question)||compare(a.stimulus,b.stimulus)||a.repeat-b.repeat);
 const hash=list=>sha256(canonical(sorted(list)));
+/** A study of pairs (Study 2) instead of single scenes. */
+const paired=study=>'pairs' in study;
+const contract=study=>paired(study)?'pair-study':'study';
+/** What viewers are asked. People see another question in a study of pairs. */
+const asked=study=>paired(study)?['inviting']:study.questions;
 const questions=(study,p)=>shuffle(study.questions,study.seed,p.code+':questions');
 function order(study,p){
  const list=study.lists[p.list];
+ // Lists of pairs already have the order in which a scene comes back as late as possible.
+ if(paired(study))return list;
  return shuffle(list.map((_,i)=>i),study.seed,p.code).map(i=>list[i]);
 }
 /** How many scenes come before the attention check: never the first or the last thing a person sees. */
@@ -47,22 +55,25 @@ function readiness(entry,library){
    if(kind==='tracks'&&item&&item.cue!==conditions[s.id].sound)errors.push(name+' is now marked '+item.cue+'. Create the study again.');
   }
  }
- if(!predictions.some(p=>p.question===study.questions[0]))errors.push('Missing predictions for '+study.questions[0]);
+ if(!predictions.some(p=>p.question===asked(study)[0]))errors.push('Missing predictions for '+asked(study)[0]);
+ if(paired(study))errors.push(...scoreErrors(entry.pairs,predictions));
+ const ids=study.stimuli??stimuli.map(s=>s.id);
  for(const viewer of unique(predictions.map(p=>p.viewer))){
   const rows=predictions.filter(p=>p.viewer===viewer);
   if(unique(rows.map(p=>p.prompt_version)).length>1)errors.push(viewer+' mixes prompt versions');
   for(const q of unique(rows.map(p=>p.question))){
    // A half finished repeat would give some stimuli a different average than others.
    for(const repeat of unique(rows.filter(p=>p.question===q).map(p=>p.repeat))){
-    const have=new Set(rows.filter(p=>p.question===q&&p.repeat===repeat).map(p=>p.stimulus)),missing=study.stimuli.filter(id=>!have.has(id));
+    const have=new Set(rows.filter(p=>p.question===q&&p.repeat===repeat).map(p=>p.stimulus)),missing=ids.filter(id=>!have.has(id));
     if(missing.length)errors.push(`${viewer} ${q} repeat ${repeat} is missing stimuli: ${missing.join(', ')}`);
    }
   }
  }
  return unique(errors);
 }
+const statusOf=(study,{list,dropped,answered})=>dropped?'dropped':answered===study.lists[list].length?'complete':'started';
 /** All that the pages may know about a study before its first scene. Every list is equally long. */
-const facts=({study,stimuli})=>({total:study.lists[0].length,sound:stimuli.some(s=>s.track),questions:study.questions});
+const facts=({study,stimuli})=>paired(study)?{total:study.lists[0].length,sound:false,pairs:true}:({total:study.lists[0].length,sound:stimuli.some(s=>s.track),questions:study.questions});
 /** @param {import('./store.mjs').StudyStore} store @param {{library?:URL|string,now?:()=>number}} [options] */
 export function createStudyEngine(store,{library=home,now=Date.now}={}){
  async function get(id){
@@ -93,9 +104,31 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   if(saved==='conflict')fail(409,'Conflicting answer');
   return saved;
  }
+ /** The place of a pair in this person's list. */
+ async function pairOf(p,id){
+  const {handle,position}=trialId(id),{study}=await get(p.study);
+  if(handle!==p.handle)fail(404,'Unknown trial');
+  if(!paired(study))fail(422,'Invalid answer');
+  return {position,study};
+ }
+ async function createPairs({study,pairs,places,media}){
+  check(problems('pair-study',study));
+  if(!Array.isArray(pairs)||!Array.isArray(media))fail(422,'Expected pairs and media lists');
+  check(pairs.flatMap(p=>problems('pair',p)));
+  const errors=[],stimuli=stimuliOf(pairs);
+  if(study.status!=='draft'||!study.lists.length)errors.push('Expected a draft with lists');
+  if(!Number.isInteger(places)||places<1)errors.push('Places must be a positive integer');
+  if(pairs.length!==study.pairs.length||study.pairs.some(id=>!pairs.some(p=>p.id===id)))errors.push('Pairs mismatch');
+  for(const m of media)if(!(m?.data instanceof Uint8Array)||sha256(m.data)!==m.sha)errors.push('Media hash mismatch');
+  for(const s of stimuli)if(!media.some(m=>m.sha===s.render_sha))errors.push('Missing media');
+  check(errors);
+  if(!await store.createStudy({study,pairs,stimuli,conditions:{},places,media}))fail(409,'Study already exists');
+  return study.id;
+ }
  return {
   list:async()=>await store.listStudies(),
   async create(bundle){
+   if(bundle.pairs)return createPairs(bundle);
    const {study,stimuli,conditions,places,media}=bundle;
    check(problems('study',study));
    if(!Array.isArray(stimuli)||!Array.isArray(media))fail(422,'Expected stimuli and media lists');
@@ -116,17 +149,17 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    if(!Array.isArray(list)||!list.length)fail(422,'Expected a list of predictions');
    check(list.flatMap((p,i)=>problems('viewer-result',p).map(error=>`Entry ${i+1}: ${error}`)));
    if(id===undefined){
-    const matches=(await store.listStudies()).filter(s=>s.status==='draft'&&list.every(p=>s.stimuli.includes(p.stimulus)));
+    const matches=(await store.listStudies()).filter(s=>s.status==='draft'&&list.every(p=>s.stimuli?.includes(p.stimulus)));
     if(matches.length!==1)fail(422,'Expected one matching draft. Specify the study.');
     id=matches[0].id;
    }
-   const {study,predictions}=await get(id);
+   const {study,stimuli,predictions}=await get(id),ids=study.stimuli??stimuli.map(s=>s.id);
    if(study.status!=='draft')fail(409,'Study is no longer a draft');
    const errors=[],merged=new Map();
    for(const p of predictions)merged.set(key(p),p);
    list.forEach((p,i)=>{
-    if(!study.stimuli.includes(p.stimulus))errors.push(`Entry ${i+1}: unknown stimulus`);
-    if(!study.questions.includes(p.question))errors.push(`Entry ${i+1}: unknown question`);
+    if(!ids.includes(p.stimulus))errors.push(`Entry ${i+1}: unknown stimulus`);
+    if(!asked(study).includes(p.question))errors.push(`Entry ${i+1}: unknown question`);
     merged.set(key(p),p);
    });
    check(errors);
@@ -138,7 +171,7 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    check(readiness(entry,library));
    const predictions=sorted(entry.predictions);
    const study={...entry.study,status:'frozen',predictions_sha:hash(predictions),frozen_at:new Date(now()).toISOString()};
-   check(problems('study',study));
+   check(problems(contract(study),study));
    if(!await store.freeze(study,predictions,entry.predictions))fail(409,'The study was changed at the same moment. Try again.');
    return unique(predictions.map(p=>p.viewer));
   },
@@ -162,6 +195,10 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    active(p,study);
    await store.seen(p.code,now());
    const ids=order(study,p);
+   if(paired(study)){
+    const pair=position=>position<ids.length?pairView(p.handle+'-'+position):null;
+    return {done:p.answered,total:ids.length,pair:pair(p.answered),upcoming:pair(p.answered+1)};
+   }
    function trial(position){
     if(position>=ids.length)return null;
     const id=p.handle+'-'+position,path='/api/study/media/'+id;
@@ -178,10 +215,18 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   async media(id,kind){
    const {handle,position}=trialId(id),p=await store.participant({handle});
    if(!p||position>p.answered+1)fail(404,'Unknown trial');
-   const {study,stimuli}=await get(p.study);
+   const {study,stimuli,pairs}=await get(p.study);
    active(p,study);
-   const s=stimuli.find(x=>x.id===order(study,p)[position]);
-   const sha=kind==='image'?s?.render_sha:kind==='audio'?s?.track_sha:null;
+   const shown=order(study,p)[position];
+   let sha;
+   if(paired(study)){
+    const pair=pairs.find(x=>x.id===shown),left=pair&&leftOf(study.seed,p.code,shown);
+    const which=kind==='left'?left:kind==='right'&&left?(left==='edit'?'source':'edit'):null;
+    sha=which&&stimuli.find(x=>x.id===pair[which].id)?.render_sha;
+   }else{
+    const s=stimuli.find(x=>x.id===shown);
+    sha=kind==='image'?s?.render_sha:kind==='audio'?s?.track_sha:null;
+   }
    const media=sha&&await store.getMedia(sha);
    if(!media)fail(404,'Media unavailable');
    // The library tool removes titles from tracks. This makes sure of it.
@@ -192,6 +237,7 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    const p=await person(body.code),{handle,position}=trialId(body.id);
    if(handle!==p.handle)fail(404,'Unknown trial');
    const {study}=await get(p.study);
+   if(paired(study))fail(422,'Invalid answer');
    const {answers,audio_ok,ms}=body,stimulus=order(study,p)[position];
    if(!stimulus)fail(409,'Wrong order');
    const response={participant:p.code,study:p.study,list:p.list,position,stimulus,answers,audio_ok,ms};
@@ -204,6 +250,7 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   async attention(body){
    if(!body||typeof body.code!=='string'||Object.keys(body).length!==2||!(Object.hasOwn(body,'choice')?Number.isInteger(body.choice):body.technical_error===true))fail(422,'Invalid answer');
    const p=await person(body.code),{study}=await get(p.study),answer=body.choice??null;
+   if(paired(study))fail(422,'Invalid answer');
    const record={study:p.study,participant:p.code,position:checkAfter(study,p),expected,answer,outcome:attentionOutcome(answer,expected)};
    if(problems('attention',record).length)fail(422,'Invalid answer');
    return told(await store.saveAttention(record,now()),p);
@@ -213,23 +260,58 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    if(!body||typeof body.id!=='string'||typeof body.code!=='string'||Object.keys(body).length!==3||!recognitionAnswers.includes(body.recognized))fail(422,'Invalid answer');
    const p=await person(body.code),{handle,position}=trialId(body.id);
    if(handle!==p.handle)fail(404,'Unknown trial');
+   if(paired((await get(p.study)).study))fail(422,'Invalid answer');
    return told(await store.saveRecognized({participant:p.code,position,recognized:body.recognized},now()),p);
+  },
+  /** One answered pair: {code,id,choice,ms}. */
+  async choose(body){
+   if(!body||typeof body.id!=='string'||typeof body.code!=='string'||Object.keys(body).length!==4)fail(422,'Invalid answer');
+   const p=await person(body.code),{position,study}=await pairOf(p,body.id),pair=order(study,p)[position];
+   if(!pair)fail(409,'Wrong order');
+   const record={study:p.study,participant:p.code,list:p.list,position,pair,left:leftOf(study.seed,p.code,pair),choice:body.choice,ms:body.ms};
+   if(problems('choice',record).length)fail(422,'Invalid answer');
+   return told(await store.saveChoice(record,now()),p);
+  },
+  /** The page could not show the pair that is due: {code,id}. Noted once. The person can try again, but not skip it. */
+  async failed(body){
+   if(!body||typeof body.id!=='string'||typeof body.code!=='string'||Object.keys(body).length!==2)fail(422,'Invalid answer');
+   const p=await person(body.code),{position}=await pairOf(p,body.id);
+   return told(await store.saveFailed({participant:p.code,position},now()),p);
   },
   async withdraw(value){
    if(!await store.withdraw(value.trim().toUpperCase()))fail(404,'Unknown code');
    return true;
   },
+  /** @returns {Promise<any>} */
   async export(id){
-   const {study,places,stimuli,conditions,predictions}=await get(id);
+   const {study,places,stimuli,conditions,predictions,pairs}=await get(id);
    if(study.status!=='draft'&&hash(predictions)!==study.predictions_sha)fail(409,'Prediction hash mismatch');
-   const {participants,responses,attention}=await store.results(id);
+   const {participants,responses,attention,failed}=await store.results(id);
+   if(paired(study))return {study,places,pairs,stimuli:stimuli.map(s=>({...s,predictions:predictions.filter(p=>p.stimulus===s.id)})),
+    participants:participants.map(({code,list,dropped,answered})=>({code,list,answered,status:statusOf(study,{list,dropped,answered})})),choices:responses,failed};
    return {study,places,stimuli:stimuli.map(s=>({...s,...conditions[s.id],predictions:predictions.filter(p=>p.stimulus===s.id)})),
     participants:participants.map(({code,list,dropped,answered})=>({code,list,answered,questions:questions(study,{code}),
-     status:dropped?'dropped':answered===study.lists[list].length?'complete':'started'})),responses,attention};
+     status:statusOf(study,{list,dropped,answered})})),responses,attention};
   }
  };
 }
-export function csv({study,stimuli,participants,responses,attention}){
+const table=rows=>rows.map(row=>row.map(value=>{
+  const field=String(value??'');
+  return /[",\r\n]/.test(field)?'"'+field.replaceAll('"','""')+'"':field;
+ }).join(',')).join('\r\n')+'\r\n';
+/** One row per answered pair. The scores are only in the JSON export. */
+function pairCsv({study,pairs,participants,choices,failed}){
+ return table([['study','participant','status','list','position','pair','scene','optimizer','budget','left','choice','picked','ms','picture_failed'],
+  ...choices.map(c=>{
+   const pair=pairs.find(p=>p.id===c.pair),right=c.left==='edit'?'source':'edit';
+   return [study.id,c.participant,participants.find(p=>p.code===c.participant).status,c.list,c.position,c.pair,pair.source.scene,pair.optimizer,pair.budget,c.left,c.choice,
+    c.choice==='left'?c.left:right,c.ms,failed.some(f=>f.participant===c.participant&&f.position===c.position)];
+  })]);
+}
+/** @param {any} result what `export` returns */
+export function csv(result){
+ if(paired(result.study))return pairCsv(result);
+ const {study,stimuli,participants,responses,attention}=result;
  const viewers=unique(stimuli.flatMap(s=>s.predictions.map(p=>p.viewer))).sort();
  const rows=[['study','participant','status','attention_check','list','position','stimulus','scene','light','sound','track','question','first_question','rating','audio_ok','ms','recognized',
   ...viewers.flatMap(v=>[v+' mean',v+' sd'])]];
@@ -249,8 +331,5 @@ export function csv({study,stimuli,participants,responses,attention}){
    rows.push(row);
   }
  }
- return rows.map(row=>row.map(value=>{
-  const field=String(value??'');
-  return /[",\r\n]/.test(field)?'"'+field.replaceAll('"','""')+'"':field;
- }).join(',')).join('\r\n')+'\r\n';
+ return table(rows);
 }

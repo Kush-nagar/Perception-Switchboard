@@ -20,7 +20,7 @@ import {createSqliteStore} from '../server/study/sqlite.mjs';
 import {keys,openPostgres,schema} from './postgres.mjs';
 import {storeSuite} from './study-store-suite.mjs';
 
-const guestFunctions=['ps_media','ps_open_study','ps_participant','ps_save_answer','ps_save_attention','ps_save_recognized','ps_seen','ps_start','ps_withdraw'];
+const guestFunctions=['ps_media','ps_open_study','ps_participant','ps_save_answer','ps_save_attention','ps_save_choice','ps_save_failed','ps_save_recognized','ps_seen','ps_start','ps_withdraw'];
 /** @type {Awaited<ReturnType<typeof openPostgres>>} */
 let pg;
 let dir;
@@ -52,7 +52,7 @@ test('postgres: no rating or start is lost or doubled when everything arrives at
  await Promise.all([store.saveAnswer({...response,position:1,stimulus:stimuli[1]},3),store.claim(id,{code:'PARALLEL2',handle:'f'.repeat(32),now:3,stale:0}),store.close(id)]);
 });
 
-test('the public role may call nine functions and touch nothing else',async()=>{
+test('the public role may call eleven functions and touch nothing else',async()=>{
  const {rows}=await pg.owner.query(`select r.name as role, p.proname from pg_proc p cross join (values('anon'),('authenticated')) r(name)
   where (p.pronamespace='study'::regnamespace or p.proname like 'ps\\_%') and has_function_privilege(r.name,p.oid,'execute') order by 2`);
  assert.deepEqual(rows,guestFunctions.map(proname=>({role:'anon',proname})));
@@ -64,7 +64,7 @@ test('the public role may call nine functions and touch nothing else',async()=>{
   and not coalesce(proconfig::text like '%search_path=%',false)`);
  assert.deepEqual(loose.rows,[]);
  const {rows:tables}=await pg.owner.query("select relname from pg_class where relnamespace='study'::regnamespace and relkind='r'");
- assert.equal(tables.length,8);
+ assert.equal(tables.length,9);
  for(const {relname} of tables)for(const sql of [`select * from study.${relname}`,`delete from study.${relname}`])
   await assert.rejects(pg.as('anon',c=>c.query(sql)),{code:'42501'},sql);
  // Every operator function of the store, called with the public key.
@@ -139,7 +139,7 @@ test('the packed site has the participant pages and routes, and nothing of the o
  const token=tokenOf(await tool('publish',id));
  // Only these server files can go online. A new one must be added here on purpose.
  assert.deepEqual(files.filter(f=>!f.startsWith('contracts/')).sort(),['deploy/index.mjs','deploy/site.mjs','library/ready.mjs','public/core/recipe.mjs','public/core/render.mjs','public/study',
-  'server/http.mjs','server/routes/participant.mjs','server/static.mjs','server/study/design.mjs','server/study/engine.mjs','server/study/png.mjs','server/study/postgres.mjs','server/viewers/media.mjs']);
+  'server/http.mjs','server/routes/participant.mjs','server/static.mjs','server/study/design.mjs','server/study/engine.mjs','server/study/pairs.mjs','server/study/png.mjs','server/study/postgres.mjs','server/viewers/media.mjs']);
  const packed=readdirSync(home,{recursive:true}).map(String);
  assert.ok(!packed.some(f=>/manifest|tracks|scenes|\.db|\.env|operator|sqlite/.test(f)));
  // Every address of the Studio, read from its own route files, and every address of the server's folders.
@@ -153,7 +153,7 @@ test('the packed site has the participant pages and routes, and nothing of the o
   const status=await new Promise((done,fail)=>http.request(origin,{path,method,headers:{'Content-Type':'application/json'}},r=>{r.resume();done(r.statusCode)}).on('error',fail).end(/^P/.test(method)?'{}':undefined));
   assert.equal(status,404,method+' '+path);
  }
- for(const action of ['about','claim','next','answer','attention','recognize','withdraw'])assert.equal((await fetch(origin+'/api/study/'+action)).status,404);
+ for(const action of ['about','claim','next','answer','attention','recognize','choose','failed','withdraw'])assert.equal((await fetch(origin+'/api/study/'+action)).status,404);
  const page=await fetch(origin+'/study/?from=chat');
  assert.equal(page.status,200);
  assert.match(page.headers.get('content-security-policy'),/default-src 'self'/);

@@ -15,7 +15,7 @@ const usage=`Usage (PS_STORE_URL and PS_STORE_KEY, the secret key, must be set):
   node deploy/study.mjs publish ID [--per-hour 30]   copy a frozen study to the host. The invite starts switched off.
   node deploy/study.mjs invite ID [on|off|new] [--per-hour N] [--site https://...]   new: another link, the old one stops working
   node deploy/study.mjs check ID --site https://...   before sending invitations. Also needs PS_PUBLIC_KEY.
-  node deploy/study.mjs count ID    usable people against the target of 40. Shows no ratings and no results.
+  node deploy/study.mjs count ID    usable people against the target. Shows no ratings and no results.
   node deploy/study.mjs backup ID | restore ID FILE
   node deploy/study.mjs export ID | close ID`;
 const token=()=>'i'+randomBytes(16).toString('hex');
@@ -86,7 +86,9 @@ export async function main(argv,{data=join(root,'data'),url=process.env.PS_STORE
     media.push({sha,...file});
    }
    const stimuli=entry.stimuli.map(s=>({id:s.id,render_sha:s.render_sha,track_sha:s.track_sha,track:s.track&&'yes'}));
-   if(!await remote.createStudy({study:entry.study,stimuli,conditions:{},places:entry.places,media}))log('Was already published.');
+   // Of a pair the host learns only which picture is the edit.
+   const pairs=entry.pairs?.map(p=>({id:p.id,source:{id:p.source.id},edit:{id:p.edit.id}}));
+   if(!await remote.createStudy({study:entry.study,stimuli,pairs,conditions:{},places:entry.places,media}))log('Was already published.');
    // Again after an interrupted run: only a missing invite is made.
    const old=await remote.rpc('ps_invite',{p_study:id});
    return say(old??await remote.rpc('ps_invite',{p_study:id,p_token:token(),p_hourly:hourly??30,p_open:false}));

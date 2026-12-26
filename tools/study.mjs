@@ -3,11 +3,12 @@ import {DatabaseSync} from 'node:sqlite';
 import {parseArgs} from 'node:util';
 import {spawnSync} from 'node:child_process';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openStudyStore} from '../server/study/store.mjs';
 import {createStudyEngine,csv} from '../server/study/engine.mjs';
 import {buildLightSound} from '../server/study/design.mjs';
+import {buildPairs,repeatsText} from '../server/study/pairs.mjs';
 import {buildPicks} from '../server/study/picks.mjs';
 import {readSet} from './score.mjs';
 
@@ -15,9 +16,11 @@ const usage=`Usage:
   node tools/study.mjs create --design light-sound [--scenes a,b,...] [--tracks a,b,...] [--seed N] [--places 15]
   node tools/study.mjs create --design picks [--picks data/scout/picks.json] [--set data/scout/set.json] [--seed N] [--places 3]
                            a later study from the picks of tools/scout.mjs. Never Study 1.
+  node tools/study.mjs create --design pairs [--pairs data/pressure/pairs.json] [--seed N] [--places 2]
+                           Study 2: a scene next to its edit. The file: {"pairs":[Pair, ...],"media":{"<render_sha>":"path from the file"}}
   node tools/study.mjs import-predictions <file> [--study ID]
   node tools/study.mjs freeze ID | close ID | export ID | list
-  node tools/study.mjs count ID    usable people against the target of 40. Shows no ratings and no results.`;
+  node tools/study.mjs count ID    usable people against the target. Shows no ratings and no results.`;
 /** Asks the lab, which owns the exclusion rules. The export goes through a pipe, so no file with ratings is written. */
 function countPeople(text){
  const run=spawnSync('uv',['run','--quiet','python','-m','switchlab','count','-'],{input:text,encoding:'utf8',maxBuffer:1e8,cwd:fileURLToPath(new URL('../',import.meta.url))});
@@ -28,7 +31,7 @@ function countPeople(text){
 export async function main(argv,{data=fileURLToPath(new URL('../data/',import.meta.url)),db=join(data,'sessions.db'),library=undefined,log=console.log,counter=countPeople}={}){
  const {values:v,positionals:[command,id,...rest]}=parseArgs({args:argv,allowPositionals:true,options:{
   design:{type:'string'},scenes:{type:'string'},tracks:{type:'string'},seed:{type:'string'},places:{type:'string'},study:{type:'string'},
-  picks:{type:'string'},set:{type:'string'}
+  picks:{type:'string'},set:{type:'string'},pairs:{type:'string'}
  }});
  if(rest.length||!['create','import-predictions','freeze','close','list','export','count'].includes(command)||
   Boolean(id)===['create','list'].includes(command))throw Error(usage);
@@ -39,15 +42,27 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
   if(picks.simulated)log('SIMULATED predictions chose these picks. This draft is for testing only.');
   return bundle;
  }
+ /** @param {typeof v} o */
+ function paired(o){
+  const file=o.pairs??join(data,'pressure','pairs.json'),{pairs,media,simulated}=JSON.parse(readFileSync(file,'utf8'));
+  const load=sha=>{
+   if(!Object.hasOwn(media??{},sha))throw Error('The pairs file names no media for '+sha);
+   return readFileSync(resolve(dirname(file),media[sha]));
+  };
+  const bundle=buildPairs({pairs,load,library,seed:Number(o.seed??7),places:Number(o.places??2)});
+  if(simulated)log('SIMULATED edits. This draft is for testing only.');
+  return bundle;
+ }
  mkdirSync(data,{recursive:true});
  const connection=new DatabaseSync(db);
  try{
   const engine=createStudyEngine(openStudyStore(connection),{library});
   if(command==='create'){
-   const scout=v.design==='picks',other=scout?['scenes','tracks']:['picks','set'];
-   if(!scout&&v.design!=='light-sound')throw Error('Use --design light-sound or --design picks');
+   const own={'light-sound':['scenes','tracks'],picks:['picks','set'],pairs:['pairs']},scout=v.design==='picks';
+   if(!Object.hasOwn(own,v.design??''))throw Error('Use --design light-sound, --design picks or --design pairs');
+   const other=Object.entries(own).flatMap(([design,options])=>design===v.design?[]:options);
    if(other.some(k=>v[k]!==undefined))throw Error(`--${other.join(' and --')} do not belong to --design ${v.design}`);
-   const bundle=scout?picked(v):buildLightSound({library,scenes:v.scenes?.split(','),tracks:v.tracks?.split(','),seed:Number(v.seed??7),places:Number(v.places??15)});
+   const bundle=scout?picked(v):v.design==='pairs'?paired(v):buildLightSound({library,scenes:v.scenes?.split(','),tracks:v.tracks?.split(','),seed:Number(v.seed??7),places:Number(v.places??15)});
    const study=await engine.create(bundle),dir=join(data,'studies',study),file=join(dir,'set.json'),media={};
    mkdirSync(dir,{recursive:true});
    for(const m of bundle.media){
@@ -57,6 +72,11 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
    writeFileSync(file,JSON.stringify({stimuli:bundle.stimuli,media}));
    log(study);
    if(scout)log('A draft from the picks of the Scout, for a study after Study 1. Study 1 keeps its own design. The reason of each pick stays on the server.');
+   if(v.design==='pairs'){
+    log(repeatsText(new Set(bundle.stimuli.map(s=>s.scene)).size));
+    log(`${bundle.study.lists.length} lists of ${bundle.study.lists[0].length} pairs, places for ${bundle.study.lists.length*bundle.places} people.`);
+    log('Before the freeze it needs scores from every viewer the edits were made for and from the held-out viewer. Import them with --study '+study+'.');
+   }
    log('node tools/score.mjs --set "'+file+'" --viewers <names>'+(scout?' --questions '+bundle.study.questions.join(','):''));
   }else if(command==='import-predictions'){
    log(await engine.importPredictions(JSON.parse(readFileSync(id,'utf8')),v.study));

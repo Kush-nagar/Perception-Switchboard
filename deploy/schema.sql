@@ -32,6 +32,9 @@ create table if not exists study.attention(
 create table if not exists study.recognized(
  code text not null references study.participants on delete cascade, position integer not null,
  answer text not null check(answer in ('yes','no','not_sure')), primary key(code, position));
+-- Pairs whose pictures did not load at first. The answers of a study of pairs are in study.answers.
+create table if not exists study.failed(
+ code text not null references study.participants on delete cascade, position integer not null, primary key(code, position));
 
 -- No policy means no row for anyone but the owner, even if a table were ever opened by mistake.
 alter table study.studies enable row level security;
@@ -42,6 +45,7 @@ alter table study.participants enable row level security;
 alter table study.answers enable row level security;
 alter table study.attention enable row level security;
 alter table study.recognized enable row level security;
+alter table study.failed enable row level security;
 
 -- Helpers -----------------------------------------------------------------------------------------------------------
 
@@ -94,11 +98,14 @@ $$;
 -- For the participant site --------------------------------------------------------------------------------------------
 
 -- What the site needs to run a study: never a scene name, a condition or a prediction. Found by its invite while that is on,
--- or by its id, which no participant ever gets.
+-- or by its id, which no participant ever gets. Of a pair the site must know which picture is the edit, to save what was on the left.
+-- It never tells the browser, and does not know the budget or what the edit was made for.
 create or replace function public.ps_open_study(p_ref text) returns jsonb language sql stable security definer set search_path='' as $$
  select jsonb_build_object('study',s.study-'predictions_sha','places',(s.bundle->'places'),'conditions','{}'::jsonb,'predictions','[]'::jsonb,
   'stimuli',(select jsonb_agg(jsonb_build_object('id',x->'id','render_sha',x->'render_sha','track_sha',x->'track_sha',
    'track',case when x->>'track' is not null then 'yes' end)) from jsonb_array_elements(s.bundle->'stimuli') x))
+  ||case when s.study ? 'pairs' then jsonb_build_object('pairs',(select jsonb_agg(jsonb_build_object('id',x->'id',
+   'source',jsonb_build_object('id',x->'source'->'id'),'edit',jsonb_build_object('id',x->'edit'->'id'))) from jsonb_array_elements(s.bundle->'pairs') x)) else '{}'::jsonb end
  from study.studies s
  where s.study->>'status'<>'draft' and (s.id=p_ref or s.id=(select i.study from study.invites i where i.token=p_ref and i.open))
 $$;
@@ -171,9 +178,60 @@ begin
  return 'created';
 end $$;
 
+-- The next answer in a study of pairs.
+create or replace function public.ps_save_choice(p_record jsonb, p_now bigint default null) returns text
+language plpgsql security definer set search_path='' as $$
+declare v_code text:=p_record->>'participant'; v_position integer; p study.participants; s jsonb; prior jsonb;
+begin
+ if not study.has_keys(p_record,array['study','participant','list','position','pair','left','choice','ms'])
+  or not study.whole(p_record->'position',0,1000) then raise exception 'Invalid answer'; end if;
+ v_position:=(p_record->>'position')::integer;
+ p:=study.hold(v_code);
+ if p.code is null then return 'gone'; end if;
+ select data into prior from study.answers where code=v_code and position=v_position;
+ if found then
+  if prior->'choice' is distinct from p_record->'choice' then return 'conflict'; end if;
+  perform study.touch(v_code,p_now);
+  return 'same';
+ end if;
+ if p.dropped then return 'gone'; end if;
+ select study into s from study.studies where id=p.study;
+ if s->>'status'<>'frozen' then return 'closed'; end if;
+ if v_position<>p.answered or v_position>=jsonb_array_length(s->'lists'->p.list) then return 'order'; end if;
+ -- Lists of pairs are in the order in which they are shown, so the pair is known here too.
+ if not s ? 'pairs' or p_record->>'study' is distinct from p.study or p_record->'list'<>to_jsonb(p.list)
+  or p_record->'pair'<>s->'lists'->p.list->v_position or p_record->'left' not in ('"source"','"edit"')
+  or p_record->'choice' not in ('"left"','"right"') or not study.whole(p_record->'ms',0,9007199254740991)
+ then raise exception 'Invalid answer'; end if;
+ insert into study.answers(code,position,data) values(v_code,v_position,p_record);
+ update study.participants set answered=answered+1 where code=v_code;
+ perform study.touch(v_code,p_now);
+ return 'created';
+end $$;
+
+create or replace function public.ps_save_failed(p_code text, p_position integer, p_now bigint default null) returns text
+language plpgsql security definer set search_path='' as $$
+declare p study.participants; s jsonb;
+begin
+ p:=study.hold(p_code);
+ if p.code is null then return 'gone'; end if;
+ if exists(select 1 from study.failed where code=p_code and position=p_position) then
+  perform study.touch(p_code,p_now);
+  return 'same';
+ end if;
+ if p.dropped then return 'gone'; end if;
+ select study into s from study.studies where id=p.study;
+ if s->>'status'<>'frozen' then return 'closed'; end if;
+ if not s ? 'pairs' then raise exception 'Invalid answer'; end if;
+ if p_position is distinct from p.answered or p_position>=jsonb_array_length(s->'lists'->p.list) then return 'order'; end if;
+ insert into study.failed values(p_code,p_position);
+ perform study.touch(p_code,p_now);
+ return 'created';
+end $$;
+
 create or replace function public.ps_save_attention(p_record jsonb, p_now bigint default null) returns text
 language plpgsql security definer set search_path='' as $$
-declare v_code text:=p_record->>'participant'; p study.participants; prior jsonb; a jsonb:=p_record->'answer';
+declare v_code text:=p_record->>'participant'; p study.participants; prior jsonb; a jsonb:=p_record->'answer'; s jsonb;
 begin
  if not study.has_keys(p_record,array['study','participant','position','expected','answer','outcome'])
   or not study.whole(p_record->'position',0,1000) or not study.whole(p_record->'expected',1,10)
@@ -189,9 +247,11 @@ begin
   return 'same';
  end if;
  if p.dropped then return 'gone'; end if;
- if (select study->>'status' from study.studies where id=p.study)<>'frozen' then return 'closed'; end if;
+ select study into s from study.studies where id=p.study;
+ if s->>'status'<>'frozen' then return 'closed'; end if;
  if (p_record->>'position')::integer<>p.answered then return 'order'; end if;
- if p_record->>'study' is distinct from p.study then raise exception 'Invalid answer'; end if;
+ -- A study of pairs has no attention check.
+ if p_record->>'study' is distinct from p.study or s ? 'pairs' then raise exception 'Invalid answer'; end if;
  insert into study.attention(code,data) values(v_code,p_record);
  perform study.touch(v_code,p_now);
  return 'created';
@@ -212,6 +272,7 @@ begin
  if p.dropped then return 'gone'; end if;
  select study into s from study.studies where id=p.study;
  total:=jsonb_array_length(s->'lists'->p.list);
+ if s ? 'pairs' then raise exception 'Invalid answer'; end if;
  if s->>'status'<>'frozen' then return 'closed'; end if;
  if p.answered<total or p_position>=total or p_position<>(select count(*) from study.recognized where code=p_code) then return 'order'; end if;
  insert into study.recognized values(p_code,p_position,p_answer);
@@ -280,7 +341,9 @@ create or replace function public.ps_results(p_id text) returns jsonb language s
   'responses',(select coalesce(jsonb_agg(a.data||case when r.answer is null then '{}'::jsonb else jsonb_build_object('recognized',r.answer) end order by a.n),'[]')
    from study.answers a join study.participants p using(code) left join study.recognized r using(code,position) where p.study=p_id),
   'attention',(select coalesce(jsonb_agg(a.data order by a.n),'[]')
-   from study.attention a join study.participants p using(code) where p.study=p_id))
+   from study.attention a join study.participants p using(code) where p.study=p_id),
+  'failed',(select coalesce(jsonb_agg(jsonb_build_object('participant',f.code,'position',f.position) order by p.n,f.position),'[]')
+   from study.failed f join study.participants p using(code) where p.study=p_id))
 $$;
 
 -- Reads the invite, and changes what is given. The first call for a study needs a token.
@@ -299,7 +362,8 @@ create or replace function public.ps_dump(p_id text) returns jsonb language sql 
   'participants',(select coalesce(jsonb_agg(to_jsonb(p) order by p.n),'[]') from study.participants p where p.study=s.id),
   'answers',(select coalesce(jsonb_agg(to_jsonb(a) order by a.n),'[]') from study.answers a join study.participants p using(code) where p.study=s.id),
   'attention',(select coalesce(jsonb_agg(to_jsonb(a) order by a.n),'[]') from study.attention a join study.participants p using(code) where p.study=s.id),
-  'recognized',(select coalesce(jsonb_agg(to_jsonb(r)),'[]') from study.recognized r join study.participants p using(code) where p.study=s.id))
+  'recognized',(select coalesce(jsonb_agg(to_jsonb(r)),'[]') from study.recognized r join study.participants p using(code) where p.study=s.id),
+  'failed',(select coalesce(jsonb_agg(to_jsonb(f)),'[]') from study.failed f join study.participants p using(code) where p.study=s.id))
  from study.studies s where s.id=p_id
 $$;
 
@@ -315,6 +379,8 @@ begin
   select code,position,data from jsonb_populate_recordset(null::study.answers,p_dump->'answers') order by n;
  insert into study.attention(code,data) select code,data from jsonb_populate_recordset(null::study.attention,p_dump->'attention') order by n;
  insert into study.recognized select * from jsonb_populate_recordset(null::study.recognized,p_dump->'recognized');
+ -- Backups from before there were studies of pairs have no `failed`.
+ insert into study.failed select * from jsonb_populate_recordset(null::study.failed,coalesce(p_dump->'failed','[]'));
  if jsonb_typeof(p_dump->'invite')='object' then
   delete from study.invites where study=v_id;
   insert into study.invites select * from jsonb_populate_record(null::study.invites,p_dump->'invite');
@@ -334,7 +400,7 @@ do $$
 declare f record;
 begin
  for f in select p.oid::regprocedure as name, p.proname in ('ps_open_study','ps_start','ps_participant','ps_seen','ps_media',
-   'ps_save_answer','ps_save_attention','ps_save_recognized','ps_withdraw') as guest
+   'ps_save_answer','ps_save_attention','ps_save_recognized','ps_save_choice','ps_save_failed','ps_withdraw') as guest
   from pg_catalog.pg_proc p where p.pronamespace='public'::regnamespace and p.proname like 'ps\_%'
  loop
   execute format('revoke all on function %s from public, anon, authenticated, service_role',f.name);
