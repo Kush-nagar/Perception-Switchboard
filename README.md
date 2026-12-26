@@ -1,14 +1,14 @@
 # Perception Switchboard
 
-**The first critic in this project gave a blank beige rectangle 10 out of 10 for how inviting it looks. It gave the picture of a corner shop 5.55.**
+**My first critic gave a blank beige rectangle 10 out of 10 for how inviting it looks. It gave the picture of a corner shop 5.55.**
 
 ![Results page of the app. A blank beige rectangle scores 10 out of 10, a corner shop on a rainy evening scores 5.55. A banner at the top says: Simulated data. The charts hold no real people or AI answers yet.](docs/images/results-rectangle.jpg)
 
 *The two scores are a real run. The "Simulated data" banner is about the charts further down that page. The shop picture is AI-generated.*
 
-That critic was not an AI model. It was the project's own hand-written rules, which score average color and never look at the scene. Shuffle the pixels of the shop into noise and it still gives 5.55. The 10 is simply what its formula gives for that color. The result is the same every time, and a [test](test/blindness.test.mjs) keeps it that way.
+That critic was not an AI model. It was my own set of hand-written rules, which score average color and never look at the scene. Shuffle the pixels of the shop into noise and it still gives 5.55. The 10 is simply what its formula gives for that color. The result is the same every time, and a [test](test/blindness.test.mjs) keeps it that way.
 
-An AI critic could be just as blind without anyone noticing. So the project became two things:
+An AI critic could be just as blind without anyone noticing. So I built two things:
 
 - **A blindness suite.** An AI viewer has to show that it can tell a place from junk before it may judge anything. The first one [has passed](#blindness-suite-results).
 - **A study tool.** It will test whether AI viewers can predict how people's ratings of a place change when only the light or only the sound changes. No human study has run yet.
