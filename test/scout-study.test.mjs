@@ -57,7 +57,8 @@ test('candidates: repeatable, approved scenes only, past the Guard, and no call 
  }
  // 108 pictures, 3 repeats, two viewers of 18 calls a day.
  assert.equal(w.lines.filter(l=>/^[ab] .*: 324 calls to send, .* 18 days/.test(l)).length,2,w.lines.join('\n'));
- await w.make();
+ await w.make('--questions','inviting,bright');
+ assert.equal(w.lines.filter(l=>/^[ab] .*: 648 calls to send/.test(l)).length,2);
  assert.equal(readFileSync(w.set,'utf8'),text);
  await assert.rejects(w.make('--seed','8'),/already holds another set/);
  await w.make('--seed','8','--out',join(w.data,'other.json'));
@@ -102,6 +103,12 @@ test('the whole chain: candidates, picks, draft, simulated answers, error estima
  await study(['create','--design','picks'],w.options);
  const id=w.lines.find(l=>/^s[0-9a-f]{12}$/.test(l));
  assert.ok(w.lines.some(l=>l.startsWith('SIMULATED'))&&w.lines.some(l=>/after Study 1/.test(l)));
+ assert.ok(w.lines.some(l=>/still promises 12 pictures with sound/.test(l))&&w.lines.at(-1).endsWith(' --questions inviting'));
+ // A scene that got another picture meanwhile.
+ const manifest=join(w.library,'scenes','manifest.json'),before=readFileSync(manifest,'utf8'),scene=Object.keys(picks.sources)[0];
+ write(manifest,{version:1,items:read(manifest).items.map(x=>x.id===scene?{...x,sha256:sha256('new')}:x)});
+ await assert.rejects(study(['create','--design','picks'],w.options),/new picture since/);
+ writeFileSync(manifest,before);
 
  const db=new DatabaseSync(join(w.data,'sessions.db'));
  w.open.push(db);

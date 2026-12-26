@@ -1,6 +1,6 @@
 // Writes the candidate edits that tools/scout.mjs picks from, and the unedited silent picture of every scene. Asks no viewer anything.
 //
-//   node tools/candidates.mjs [--edits 8] [--seed 7] [--out data/scout/set.json] [--viewers gemini,groq] [--repeats 3]
+//   node tools/candidates.mjs [--edits 8] [--seed 7] [--out data/scout/set.json] [--viewers gemini,groq] [--questions inviting] [--repeats 3]
 //
 // Only approved scenes are used. The edits are drawn from the seed: the same seed, scenes and renderer give the same set.
 // An edit that the Guard vetoes, or that looks like another one or like the unedited picture, is replaced by the next draw.
@@ -59,7 +59,7 @@ export function buildCandidates({library=home,edits=8,seed=7}={}){
 /** @param {string[]} argv @param {{data?:string,library?:string|URL,viewers?:any,log?:(line:string)=>void}} [options] */
 export async function main(argv,{data=fileURLToPath(new URL('../data/',import.meta.url)),library=home,viewers=undefined,log=console.log}={}){
  const {values:o}=parseArgs({args:argv,options:{edits:{type:'string',default:'8'},seed:{type:'string',default:'7'},out:{type:'string'},
-  viewers:{type:'string',default:'gemini,groq'},repeats:{type:'string',default:'3'}}});
+  viewers:{type:'string',default:'gemini,groq'},questions:{type:'string',default:'inviting'},repeats:{type:'string',default:'3'}}});
  const {scenes,stimuli,media}=buildCandidates({library,edits:Number(o.edits),seed:Number(o.seed)});
  const out=o.out??join(data,'scout','set.json'),dir=join(dirname(out),'media');
  const text=JSON.stringify({stimuli,media:Object.fromEntries([...media.keys()].map(sha=>[sha,`media/${sha}.png`]))},null,1)+'\n';
@@ -72,9 +72,9 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
  const least=leastTrials();
  if(scenes<least)log(`Warning: a study needs picks from at least ${least} scenes. Approve more scenes before you spend viewer calls on this set.`);
  log('Nothing was sent to a viewer. Scoring this set would need:');
- const asked=['--set',out,'--viewers',o.viewers,'--repeats',o.repeats];
+ const asked=['--set',out,'--viewers',o.viewers,'--questions',o.questions,'--repeats',o.repeats];
  await score([...asked,'--dry-run'],{viewers,log});
- log(`node tools/score.mjs --set "${out}" --viewers ${o.viewers} --repeats ${o.repeats}`);
+ log(`node tools/score.mjs --set "${out}" --viewers ${o.viewers} --questions ${o.questions} --repeats ${o.repeats}`);
  return stimuli;
 }
 if(import.meta.main)try{await main(process.argv.slice(2))}catch(e){console.error(e.message);process.exitCode=1}

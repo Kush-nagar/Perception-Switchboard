@@ -41,6 +41,9 @@ export function buildPicks({picks,stimuli,load,library=home,seed=7,places=3}){
  const waiting=scenes.filter(x=>!isStudyReady(items.find(i=>i.id===x)));
  if(waiting.length)throw Error('Not ready for a study (incomplete, placeholder or not approved): '+waiting.join(', '));
  const byScene=scenes.map(x=>shuffle([picks.sources[x],...picks.picks.filter(p=>p.scene===x).map(p=>p.stimulus)],seed,'pick-list:'+x));
+ // The engine would refuse it too, but only at the freeze, after the draft has been scored.
+ const old=scenes.filter(x=>stimuli.some(s=>s.scene===x&&s.source_sha!==items.find(i=>i.id===x).sha256));
+ if(old.length)throw Error('The library has a new picture since the candidates were made: '+old.join(', ')+'. Make and score new candidates.');
  // Enough lists to show every picture, and to show those of one scene about equally often.
  const lists=Array.from({length:Math.max(24,...byScene.map(own=>own.length))},(_,k)=>byScene.map(own=>own[k%own.length]));
  const shown=new Set(byScene.flat()),used=stimuli.filter(s=>shown.has(s.id));
