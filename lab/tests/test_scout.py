@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
 
-from switchlab import scout
+from switchlab import count, data, scout
 
 
 @pytest.fixture(scope="module")
@@ -121,3 +121,15 @@ def test_the_command_labels_every_part(picks, export, tmp_path, capsys):
     assert out.count("IN GENERAL, from the random picks only") == 2 and out.count("not an estimate for the viewer in general") == 4
     with pytest.raises(SystemExit):
         scout.main([str(files[0])])
+
+
+def test_a_study_of_picks_can_be_counted_but_not_analyzed(export, tmp_path, capsys):
+    made = copy.deepcopy(export)
+    for s in made["stimuli"]:
+        s |= {"light": None, "sound": None, "reason": "random"}
+    file = tmp_path / "picks-study.json"
+    file.write_text(json.dumps(made), encoding="utf-8")
+    count.main([str(file)])
+    assert "Usable people: 96 of 40\n" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="needs a light and sound study"):
+        data.load(file)

@@ -17,7 +17,7 @@ def lines(data) -> list[str]:
     each = TARGET / len(s["people_per_list"])
     return [*(["SIMULATED DATA. These are not real people."] if data.simulated else []),
             f"Usable people: {s['people']} of {TARGET}",
-            *(f"  list {i}: {n} of about {each:g}" for i, n in enumerate(s["people_per_list"])),
+            *(f"  list {i}: {n} of about {each:.3g}" for i, n in enumerate(s["people_per_list"])),
             f"Joined: {s['people_joined']}. Not counted:",
             *(f"  {reason}{' (or still taking part)' if reason == 'did not finish' else ''}: {n}" for reason, n in s["people_excluded"].items()),
             f"Counted, although a technical error left them without an attention check: {s['attention_missing']}"]
@@ -28,6 +28,6 @@ def main(argv: list[str]) -> None:
     p.add_argument("export", help="study export, or - for standard input")
     path = p.parse_args(argv).export
     try:
-        print("\n".join(lines(read(path))))
+        print("\n".join(lines(read(path, picks=True))))
     except OSError as e:
         raise SystemExit(f"Can't read {e.filename}: {e.strerror}") from None
