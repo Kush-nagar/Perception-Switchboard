@@ -12,7 +12,7 @@ export default {
   },
   "stamp": {
    "data_sha256": "847fe767c42c42215a1e03adca9007ee2d59554996fd1fc564ed0361a6f14208",
-   "commit": "58eaf9fe2daae5907871c522117383dd0c06a0ec",
+   "commit": "36af1e03462e1724e1e55143202072e20a697c12",
    "uncommitted_changes": false
   },
   "notes": [],
@@ -871,16 +871,15 @@ export default {
       }
      }
     },
-    "failure_kept_back": false,
     "failure": {
      "viewer": "fake:sim-hears",
      "effect": "sound",
-     "picked_from": 36,
      "scene": "sim-scene-05",
      "predicted": 0.24,
      "actual": 2.245833,
      "n_people": 40,
      "n_ratings": 40,
+     "picked_from": 36,
      "stimuli": [
       {
        "stimulus": "beaf900d716749f14c0bbc7f174202975390b5c8a3adb91879eddfc29a2f453a",
@@ -1781,16 +1780,15 @@ export default {
       }
      }
     },
-    "failure_kept_back": false,
     "failure": {
      "viewer": "fake:sim-hears",
      "effect": "light",
-     "picked_from": 36,
      "scene": "sim-scene-06",
      "predicted": 2.5,
      "actual": 0.833333,
      "n_people": 40,
      "n_ratings": 40,
+     "picked_from": 36,
      "stimuli": [
       {
        "stimulus": "0d6b6ae0ce9be169937ac64755130bb3912711571098cb864063ff80ba2dce57",
@@ -2150,7 +2148,7 @@ export default {
    "id": "rules:baseline",
    "role": "rules",
    "card": {
-    "started": "2026-12-26T01:27:31.082Z",
+    "started": "2026-12-26T01:38:37.611Z",
     "status": "failed",
     "simulated": false,
     "blank": {
