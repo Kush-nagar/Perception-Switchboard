@@ -46,22 +46,22 @@ function opening(data,photo,level){
   const s=c.blank?.status;
   return [s==='pass'?'✓ Yes':s==='fail'?'✕ No':'Not finished',h('small',null,{passed:'passed all checks',failed:'failed the checks',open:'checks not finished'}[c.status])];
  };
- const rows=data.viewers.map(({id,role,card})=>{
+ const rows=data.viewers.map(({id,role,card,outdated})=>{
   const who=[nameOf(id),h('small',null,role==='rules'?'average color, no AI':role==='held-out'?'AI, kept aside as a check':'AI',card?.simulated?', simulated answers':'')];
-  if(!card)return [who,h('td',{colspan:3,class:'none'},role==='held-out'?'Not shown here, so that the AI that edits the light can’t learn from it':'Not run yet')];
+  if(!card)return [who,h('td',{colspan:3,class:'none'},role==='held-out'?'Not shown here, so that the AI that edits the light can’t learn from it':outdated?'Not run yet with the current questions':'Not run yet')];
   return [who,...['blank','photo'].map(p=>{const x=rated(card,p);return x===null?'No usable score':score(x)}),said(card)];
  });
  return [
   h('div',{class:'hero'},
    h('h'+level,{class:'claim'},`My first automatic critic gave a blank beige rectangle ${score(empty)} out of 10 for how inviting it looks.`),
-   h('p',{class:'lead'},`It gave this shop ${score(store)}. It only measured average color and never saw a place. So I built a test that every AI viewer has to take first, and a study that ${data.report.made_up.people?'will compare':'compares'} their predictions with the ratings of real people.`),
+   h('p',{class:'lead'},`It gave this shop ${score(store)}. It only measured average color and never saw a place. So I built a test that shows whether an AI viewer looks at the scene at all, and a study that ${data.report.made_up.people?'will compare':'compares'} their predictions with the ratings of real people.`),
    h('div',{class:'pair'},
     picture(data.blank,'A plain beige rectangle with nothing in it',empty,'Blank rectangle'),
     picture(photo,'A corner shop on a rainy evening, its windows lit',store,'Photo of a shop')),
    h('p',{class:'note'},`Both scores are a real run of the rules baseline on ${day(rules.started)}, ${rules.blank.ratings.length} answers per picture.`)),
   h('div',{class:'part'},
    h('h'+(level+1),null,'Does the viewer notice that nothing is there?'),
-   h('p',null,'Each viewer rates the same two pictures. One that sees a place in the rectangle is not allowed to predict people.'),
+   h('p',null,'Each viewer rates the same two pictures. One that sees a place in the rectangle does not join the panel of AI viewers.'),
    grid('Score of each viewer for the two pictures',['Viewer','Rectangle','Shop','Noticed it is blank'],rows))
  ];
 }
@@ -149,7 +149,7 @@ function miss(f,question,level,made){
     :`People: ${s.n_ratings} ratings${s.people.refused?`, ${s.people.refused}, too few for an average of this one picture`:''}`));
  };
  return [
-  h('p',{class:'lead'},`${nameOf(f.viewer)} predicted that the ${f.effect} would move the rating of `,h('b',null,f.scene),' by ',h('b',null,change(f.predicted)),crowd==='people'?' points. People moved by ':' points. The made-up people moved by ',h('b',null,change(f.actual)),'.'),
+  h('p',{class:'lead'},`${nameOf(f.viewer)} predicted that the ${f.effect} would move the “${question}” rating of `,h('b',null,f.scene),' by ',h('b',null,change(f.predicted)),crowd==='people'?' points. People moved by ':' points. The made-up people moved by ',h('b',null,change(f.actual)),'.'),
   h('p',null,`This is the largest of ${f.picked_from} misses, so part of it is chance. The four versions of the scene:`),
   h('div',{class:'versions'},f.stimuli.map(card)),
   h('p',{class:'size'},`${f.n_people} ${crowd}, 1 scene, ${f.n_ratings} ratings`),
@@ -178,10 +178,12 @@ function story(data,photo,level){
     ...viewers.map(([id,v])=>[nameOf(id)+' predicted',change(v.shift.light.predicted),[change(v.shift.sound.predicted),v.hears?'':h('small',null,'gets no sound')]])])),
    h('p',{class:'size'},size(sound))));
   if(viewers.length){
-   out.push(part('Predicted against actual change',h('p',null,'Dots on the line are right. Dots above it: the viewer expected too much. Below it: too little.'),...shifts(q,main,level+2)));
+   out.push(part('Predicted against actual change',h('p',null,'Dots on the line are right. Dots above it: the viewer expected too much. Below it: too little. The gray band is a rough guide; the fair comparison is the table under the charts.'),...shifts(q,main,level+2)));
    out.push(part('Do viewers know how much people disagree?',h('p',null,'Predicted spread of the answers divided by the spread among people. Below 1, the viewer thinks people agree more than they do. The bar is the 95% interval.'),...spreads(q,main)));
   }else out.push(part('Predicted against actual change',h('p',null,'This report has no AI viewer that predicted every scene, so there is nothing to compare yet.')));
-  if(q.failure)out.push(part('One miss, in full',...miss(q.failure,main,level+1,made)));
+  // The lab writes one miss per question. If that one is kept back, another question may have one to show.
+  const asked=[main,...others].find(k=>r.questions[k].failure);
+  if(asked)out.push(part('One miss, in full',q.failure_kept_back&&h('p',null,`The largest miss on “${main}” belongs to the viewer that is kept aside. This is the largest on “${asked}”.`),...miss(r.questions[asked].failure,asked,level+1,made)));
   else if(q.failure_kept_back)out.push(part('One miss, in full',h('p',null,'The largest miss belongs to the viewer that is kept aside, so it is not shown here.')));
  }else out.push(part('Can AI viewers predict how people react?',h('p',null,'The report has no ratings of how inviting the places feel.')));
  const left=[...Object.entries(r.sample.people_excluded).map(([k,v])=>['People: '+k,String(v)]),...Object.entries(r.sample.trials_excluded).map(([k,v])=>['Ratings: '+k,String(v)])];

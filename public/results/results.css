@@ -24,7 +24,7 @@ html:has(.story){scroll-padding:90px 0 20px}
 .story .viewer>:first-child,.story details h3,.story details h4,.story .part>:is(h3,h4):not(:first-child){font:600 16px/1.4 "Segoe UI",Arial,sans-serif;letter-spacing:0;margin:22px 0 6px}
 /* tables */
 .story table{white-space:normal;margin:8px 0;font-size:15px;font-variant-numeric:tabular-nums}
-.story .scroll{border-radius:4px;
+.story .scroll{
  /* A shadow at an edge that hides more columns. */
  background:linear-gradient(90deg,var(--bg) 30%,transparent) left/40px 100% no-repeat local,linear-gradient(-90deg,var(--bg) 30%,transparent) right/40px 100% no-repeat local,
   linear-gradient(90deg,#6a6b67,transparent) left/14px 100% no-repeat scroll,linear-gradient(-90deg,#6a6b67,transparent) right/14px 100% no-repeat scroll}

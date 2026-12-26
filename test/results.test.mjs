@@ -50,7 +50,7 @@ test('the newest closed real report wins, an open study stays hidden, a broken f
  assert.equal(body.report.study.id,'new');
  assert.deepEqual(body.report.made_up,{people:false,viewers:false});
  assert.equal(body.problems.length,2);
- assert.match(body.problems.join(),/bad could not be read/);assert.match(body.problems.join(),/open is still open/);
+ assert.match(body.problems.join(),/bad could not be read/);assert.match(body.problems.join(),/open was still open/);
  assert.doesNotMatch(JSON.stringify(body),/secret-person/);
 });
 test('a report without a clear "simulated: false" counts as simulated',()=>{
@@ -63,7 +63,7 @@ test('a scorecard replaces "not run yet" with its two picture probes; an unfinis
  assert.deepEqual(of([card('gemini:g',{probes}),card('gemini:g',{started:'2',status:'open'})]),
   {started:'1',status:'passed',simulated:true,blank:{status:'pass',ratings:[2]},photo:{status:'pass',ratings:[7]}});
  assert.equal(of([card('gemini:g',{status:'open'})]).status,'open');
- assert.equal(of([card('gemini:g',{prompt_version:'old'})]),null);
+ assert.deepEqual(panelOf([card('gemini:g',{prompt_version:'old'})]).scores()[0],{id:'gemini:g',card:null,outdated:true});
 });
 test('nothing of the held-out viewer but its name reaches the browser',async t=>{
  const dir=place(t),out=ids[heldOutViewer],old=heldOutViewer+':older-model';

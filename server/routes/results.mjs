@@ -73,7 +73,7 @@ function newest(folder,heldOut){
   try{report=pickReport(JSON.parse(readFileSync(join(folder,'reports',name,'summary.json'),'utf8')),heldOut)}
   catch(e){if(e.code!=='ENOENT')problems.push('The report '+name+' could not be read, so it is not shown.');continue}
   // Nobody looks at the main result while people can still take part.
-  if(!report.made_up.people&&report.study.status!=='closed')problems.push('Study '+report.study.id+' is still open. Its results appear here after it is closed.');
+  if(!report.made_up.people&&report.study.status!=='closed')problems.push('Study '+report.study.id+' was still open when its report was made. Close it, then export it and make the report again.');
   else found.push(report);
  }
  const time=r=>r.study.frozen_at??'';

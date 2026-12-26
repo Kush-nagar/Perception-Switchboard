@@ -70,10 +70,15 @@ export default async function results({page,origin}){
  assert.equal(await page.locator('.simulated').count(),0);
  assert.doesNotMatch(await page.locator('.size').first().innerText(),/made-up/);
  assert.equal(await page.locator('.story img[src="x"]').count(),0,'Text of a viewer is never read as HTML');
+ // The largest miss on the main question belongs to the held-out viewer: the other question has one to show.
+ const first=/** @type {any} */(body.report.questions.inviting);
+ first.failure=null;first.failure_kept_back=true;
+ await open();
+ assert.match(await text(),/kept aside\. This is the largest on “bright”/);assert.equal(await page.locator('.version').count(),4);
  // A study without viewers, without a miss, and a note.
  for(const k of Object.keys(body.report.questions)){
   const x=/** @type {any} */(body.report.questions[k]);
-  x.failure=null;x.scores={};
+  x.failure=null;x.failure_kept_back=false;x.scores={};
  }
  /** @type {any[]} */(body.problems).push('Study x is still open.');
  await open();

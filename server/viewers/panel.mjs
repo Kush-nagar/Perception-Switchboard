@@ -70,10 +70,12 @@ export function createPanel(viewers,{heldOut=heldOutViewer,cards=()=>readCards()
    return {members:members.map(({viewer,...m})=>m),refused,ready:makersOf(members)>1,
     held_out:out&&{id:out,maker:maker(out),note:same.length?'From the same maker as '+same.join(', ')+', so not fully independent.':null}};
   },
-  /** For the Results page. Goes over the candidates only, so nothing of the held-out viewer is in it. card is null when the suite was not run. */
+  /** For the Results page. Goes over the candidates only, so nothing of the held-out viewer is in it. card is null when the suite was not run with today's questions, outdated says that there is an older run. */
   scores(){
    const all=cards();
-   return candidates.map(v=>{const {current,card}=runsOf(v,all),shown=card??current.at(-1);return {id:v.id,card:shown?pictureScores(shown):null}});
+   return candidates.map(v=>{const {mine,current,card}=runsOf(v,all),shown=card??current.at(-1);
+    return {id:v.id,card:shown?pictureScores(shown):null,outdated:!shown&&mine.length>0};
+   });
   },
   /**
    * Every viewer's own answers, then the combined distribution and how far they disagree.

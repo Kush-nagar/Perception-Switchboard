@@ -12,7 +12,7 @@ export default {
   },
   "stamp": {
    "data_sha256": "847fe767c42c42215a1e03adca9007ee2d59554996fd1fc564ed0361a6f14208",
-   "commit": "d6d46b3fe7d87cbf978bd8c8a1f9fa693698a8ba",
+   "commit": "58eaf9fe2daae5907871c522117383dd0c06a0ec",
    "uncommitted_changes": false
   },
   "notes": [],
@@ -2150,7 +2150,7 @@ export default {
    "id": "rules:baseline",
    "role": "rules",
    "card": {
-    "started": "2026-12-25T22:20:59.418Z",
+    "started": "2026-12-26T01:27:31.082Z",
     "status": "failed",
     "simulated": false,
     "blank": {
@@ -2174,11 +2174,13 @@ export default {
   {
    "id": "gemini:gemini-helium",
    "card": null,
+   "outdated": false,
    "role": "panel"
   },
   {
    "id": "groq:qwen/qwen3.8-27b",
    "card": null,
+   "outdated": false,
    "role": "panel"
   },
   {
