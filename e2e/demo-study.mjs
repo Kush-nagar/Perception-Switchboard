@@ -30,7 +30,7 @@ function pictures(){
  });
 }
 /** Ten scenes, warm or cold, without sound and with one question, like a study made from the Scout's picks. @param {any} bundle */
-function withoutSound({study,stimuli,conditions,places,media}){
+export function withoutSound({study,stimuli,conditions,places,media}){
  const scenes=[...new Set(stimuli.map(s=>s.scene))].slice(0,10),made=new Map(),now=new Map();
  for(const s of stimuli)if(scenes.includes(s.scene)){
   const fields={...s,track:null,track_sha:null},id=stimulusId(fields);

@@ -385,8 +385,10 @@ export default async function participant({page:studio,origin}){
   };
   assert.equal(await p.current(),'practice');
   // Also after a refresh, when the page knows the study only from this browser.
+  await p.context.route('**/api/study/next',route=>route.abort());
   await p.page.reload();
   await p.view('resume');
+  await p.context.unroute('**/api/study/next');
   await p.page.locator('#continue').click();
   await p.view('practice');
   await rate(5);
@@ -473,6 +475,15 @@ export default async function participant({page:studio,origin}){
   await gone.page.locator('#delete-old').click();
   await gone.page.locator('#olddone',{hasText:'Your answers are deleted.'}).waitFor();
   assert.equal((await rowsOf(demo,code)).person,undefined);
+  // Someone whose place was deleted elsewhere, while the next request fails too.
+  await gone.context.route('**/api/study/about',route=>route.abort());
+  await gone.page.evaluate(([key,code])=>localStorage.setItem(key,JSON.stringify({code,ready:true,finished:false})),['study:'+demo.id,code]);
+  await gone.page.goto('about:blank');
+  await gone.page.goto(demo.link);
+  await gone.view('retry');
+  await gone.context.unroute('**/api/study/about');
+  await gone.page.locator('#retry').click();
+  await gone.view('welcome');
   await gone.clean();
   console.log('PASS 15. Participant: a failed first request can be tried again, and a dead link still deletes answers');
  }

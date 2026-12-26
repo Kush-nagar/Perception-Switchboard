@@ -14,6 +14,7 @@ let person=null;
 /** A study without any sound: no sound check, no waiting, and the sound output stays untouched. */
 const silent=()=>(person??about)?.sound===false;
 try{person=JSON.parse(localStorage.getItem(key))}catch{}
+total=person?.total??total;
 function remember(changes){
  person={...person,...changes};
  try{localStorage.setItem(key,JSON.stringify(person))}catch{}
@@ -395,16 +396,17 @@ function over(ending){
 
 async function open(){
  if(!study)return view('over','<h1>This study is not open yet.</h1><p>Please use the link you were given.</p>',{leave:false});
- if(!person?.code){
-  if(await welcome()!==false)return;
+ /** @param {any} shown */
+ const first=async shown=>{
+  if(await shown!==false)return;
   view('retry','<h1>The page did not load</h1><p>Please check your connection.</p><button class="primary" id="retry">Try again</button>',{leave:false});
   $('#retry').onclick=event=>sending(event.currentTarget,welcome);
-  return;
- }
+ };
+ if(!person?.code)return first(welcome());
  const reply=await post('next',{code:person.code});
  if(lost(reply))return resume();
  // A finished person goes straight on. Everyone else clicks first, so that sound may play.
- if(reply.status!==200||reply.data.done===reply.data.total)return follow(reply);
+ if(reply.status!==200||reply.data.done===reply.data.total)return first(follow(reply));
  total=reply.data.total;
  resume(reply.data.done);
 }
