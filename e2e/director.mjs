@@ -8,8 +8,8 @@ const hostile = 'Made-up: the street is dark. <img src=x onerror="window.pwned=1
 
 /** Plays /api/viewers. score(route, body, count) answers one question.
  * @param {import('playwright-core').Page} page
- * @param {{list?:any[], refused?:any[], score?:(route:any, body:any, count?:number)=>any, start?:(route:any, count:number)=>any}} [options] */
-async function fakeViewers(page, { list = members, refused = [], score = answer(), start } = {}) {
+ * @param {{list?:any[], refused?:any[], score?:(route:any, body:any, count?:number)=>any, start?:(route:any, count:number)=>any, stop?:(route:any)=>any}} [options] */
+async function fakeViewers(page, { list = members, refused = [], score = answer(), start, stop } = {}) {
   const sent = { start: [], score: [], stop: [] };
   await page.route('**/api/viewers**', async (route) => {
     const path = new URL(route.request().url()).pathname.slice('/api/viewers'.length);
@@ -17,7 +17,7 @@ async function fakeViewers(page, { list = members, refused = [], score = answer(
     const body = route.request().postDataJSON();
     sent[path.slice(1)].push(body);
     if (path === '/score') return score(route, body, sent.score.length);
-    if (path === '/stop') return route.fulfill({ json: { calls: 7 } });
+    if (path === '/stop') return stop ? stop(route) : route.fulfill({ json: { calls: 7 } });
     if (start) return start(route, sent.start.length);
     const ids = body.engine === 'panel' ? list.map((m) => m.id) : [list.find((m) => m.name === body.viewer).id];
     return route.fulfill({ json: { run: 'fake-run', viewers: ids, margin: 0.5, budget: Math.floor((12 / ids.length - 1) / body.directors), calls: 12 } });
@@ -177,17 +177,39 @@ export default async function director({ browser, page, origin }) {
   const { run: solo } = await runJSON(page);
   let saved;
   await page.route('**/api/sessions', (route) => { saved = route.request().postDataJSON(); return route.fulfill({ status: 201, json: { id: saved.id } }); });
-  await page.locator('#start').click();
-  await page.locator('#begin').click();
-  for (const n of [3, 8]) {
-    await page.locator('#scale button').nth(n - 1).click();
-    await page.locator('#advance').click();
-  }
-  await page.locator('#done').click();
-  await page.unroute('**/api/sessions');
-  await duel(page);
+  const practice = async () => {
+    await page.locator('#start').click();
+    await page.locator('#begin').click();
+    for (const n of [3, 8]) {
+      await page.locator('#scale button').nth(n - 1).click();
+      await page.locator('#advance').click();
+    }
+    await page.locator('#done').click();
+  };
+  const newest = () => page.locator('#stats section', { has: page.locator('h2', { hasText: 'Session log' }) }).locator('tbody tr').first().locator('td').allTextContents();
+  await practice();
   assert.deepEqual(saved.arms.map((x) => x.score), [solo[1].source.score, solo[1].best.score]);
   assert.deepEqual(saved.arms.map((x) => x.judged_by), [solo[1].engine.viewers, solo[1].engine.viewers]);
+  await page.locator('#results').click();
+  assert.deepEqual((await newest()).slice(6, 8), [`${solo[1].source.score} / ${solo[1].best.score}`, 'groq:fake']);
+  // An edit set as A was never shown to the viewer of the next run: its prediction is missing, not one of the rules baseline.
+  await page.locator('#studio').click();
+  await page.locator('#pin').click();
+  await page.locator('#goal').selectOption('Eerie');
+  await page.locator('#run').click();
+  await finished(page);
+  const eerie = (await runJSON(page)).run[1];
+  await practice();
+  await page.locator('#results').click();
+  assert.deepEqual((await newest()).slice(6, 8), [`– / ${eerie.best.score}`, 'groq:fake']);
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.locator('#csv').click()]);
+  const lines = readFileSync(await csv.path(), 'utf8').split('\r\n');
+  assert.match(lines[0], /"judged_by","regions"$/);
+  assert.ok(lines.at(-1).endsWith(`"groq:fake","${JSON.stringify(eerie.best.recipe.regions).replaceAll('"', '""')}"`), lines.at(-1));
+  await page.locator('#studio').click();
+  await page.unroute('**/api/sessions');
+  await page.locator('#goal').selectOption('Welcoming');
+  await duel(page);
   console.log('PASS D4. Panel: both reasons as text, no goal in any request; a practice test saves who predicted');
 
   // g. An imported picture
@@ -233,6 +255,7 @@ export default async function director({ browser, page, origin }) {
   assert.match(await info(p), /^Cancelled/);
   assert.deepEqual(silent.stop, [{ run: 'fake-run' }]);
   assert.equal(await p.locator('#callsNote').innerText(), '7 of at most 12 calls were sent');
+  assert.match(await p.locator('#log .side').first().innerText(), /· \d calls? answered, not counting any still under way at Cancel ·/);
   for (const side of [0, 1]) {
     assert.equal(await passes(p, side).count(), done[side]);
     assert.equal(await p.locator('#log .side').nth(side).locator('.problem').innerText(), `Cancelled: ${done[side]} of 5 proposals finished.`);
@@ -283,9 +306,30 @@ export default async function director({ browser, page, origin }) {
   assert.deepEqual(mixed.map((r) => r.status).sort(), ['finished', 'incomplete']);
   assert.equal(await p.locator('#log .problem:visible').count(), 1);
   assert.ok(mixed.every((r) => r.trace.length >= 1));
+
+  // One director fails while the other still waits: told at once. Then Cancel, and the server does not say what was spent.
+  p = await fresh();
+  await fakeViewers(p, { score: (route, body, n) => (n > 3 ? undefined : failOn(3)(route, body, n)), stop: (route) => route.fulfill({ status: 500, json: { error: 'Made-up' } }) });
+  await open(p, origin);
+  await p.locator('#engine').selectOption('viewer:groq');
+  await duel(p);
+  await p.locator('#run').click();
+  await p.locator('#toast', { hasText: /^Incomplete: (Welcoming|Eerie): groq gave no answer: made-up failure$/ }).waitFor();
+  assert.match(await info(p), /^Incomplete: (Welcoming|Eerie): groq gave no answer/);
+  assert.equal(await p.locator('#log .problem:visible').count(), 1);
+  assert.equal(await p.locator('#run').innerText(), 'Cancel', 'the other director still runs');
+  await p.locator('#run').click();
+  await finished(p);
+  assert.equal(await p.locator('#callsNote').innerText(), 'The server did not say how many calls were sent. At most 12.');
+
+  // Masks that do not load are not the same as a scene without masks.
+  p = await fresh();
+  await p.route('**/library/masks/**', (route) => route.abort());
+  await open(p, origin);
+  assert.match(await p.locator('#regions').innerText(), /^The masks of this scene did not load, so only the whole picture can be edited\.$/);
   await context.close();
   assert.deepEqual(errors, []);
-  console.log('PASS D3. A failing viewer leaves an incomplete story with its passes; a refused or silent start is survivable');
+  console.log('PASS D3. A failing viewer leaves an incomplete story with its passes; a refused or silent start is survivable; an early failure and missing masks are told');
 
   // h. The portable file, built by the caller
   const portable = await browser.newContext({ offline: true });

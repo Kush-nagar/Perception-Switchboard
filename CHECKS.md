@@ -2,7 +2,7 @@
 
 ## Verified on the delivered version
 
-Node 24.11.1 on Windows. Run `node --test` from the project root. The 12 tests include real local HTTP requests against a temporary server and reopening a SQLite database. The workflow test uses simulated DOM, canvas and audio objects. The vision adapter test uses mock JSON. These tests do not substitute for browser and model checks.
+Node 24.11.1 on Windows. Run `node --test` from the project root. The tests include real local HTTP requests against a temporary server and reopening a SQLite database. The workflow test uses simulated DOM, canvas and audio objects. `test/viewers.test.mjs` checks the AI viewers with made-up answers. These tests do not substitute for browser and model checks.
 
 `test/director.test.mjs` checks the Director and the Guard with the rules baseline and made-up viewers. `npm run e2e` drives the Studio in a real browser, again with made-up viewers. Scores of the rules baseline are a search objective. They do not show that a person experienced the requested mood.
 

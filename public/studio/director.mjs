@@ -53,6 +53,7 @@ export async function execute(){
  const {signal}=abort=new AbortController();
  state.active=true;lock(true);$('run').textContent='Cancel';
  let outcome,calls='';
+ const problems=[];
  stopped=null;
  try{
   /** @type {(i:number)=>any} */
@@ -76,16 +77,24 @@ export async function execute(){
     state.run[i]=run;
     if(run.trace.length)state.recipes[i]=run.trace.at(-1).recipe;
     display();update[n](run);
-    if(pending)$('info').textContent=goal+' · '+(run.source?'proposal '+(run.trace.length+1)+' of '+run.budget:'judging the original')+' · '+(ai?'waiting for the viewers':'scoring');
+    if(pending)$('info').textContent=problems.map(p=>p+' · ').join('')+goal+' · '+(run.source?'proposal '+(run.trace.length+1)+' of '+run.budget:'judging the original')+' · '+(ai?'waiting for the viewers':'scoring');
     return paint();
-   }}).then(run=>{update[n](run);return run})));
-  const spent=(await stopped)?.calls;
-  if(spent!==undefined)state.calls=spent+' of at most 12 calls were sent';
+   }}).then(run=>{
+    update[n](run);
+    // The other director may go on for minutes, so a failure is told now.
+    if(run.status==='incomplete'){
+     problems.push('Incomplete: '+(duel?goal+': ':'')+run.problem);
+     tell(problems.join(' '));$('info').textContent=problems.join(' ');
+    }
+    return run;
+   })));
+  if(stopped){
+   const spent=(await stopped)?.calls;
+   state.calls=spent===undefined?'The server did not say how many calls were sent. At most 12.':spent+' of at most 12 calls were sent';
+  }
   sides.forEach(([i],n)=>{state.run[i]=runs[n];state.recipes[i]=runs[n].best?.recipe??toRecipe(neutral);update[n](runs[n])});
   show('split');
-  const failed=runs.find(r=>r.status==='incomplete');
-  if(failed)tell('Incomplete: '+failed.problem);
-  outcome=failed?'Incomplete: '+failed.problem:runs.some(r=>r.status==='cancelled')?'Cancelled. The finished passes stay.':'Finished. The story is below.';
+  outcome=problems.length?problems.join(' '):runs.some(r=>r.status==='cancelled')?'Cancelled. The finished passes stay.':'Finished. The story is below.';
  }catch(e){
   outcome=signal.aborted?'Cancelled before the first proposal.':e.message;
   abort.abort();tell(outcome);
