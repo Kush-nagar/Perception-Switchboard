@@ -1,10 +1,10 @@
 // Results of the practice sessions.
 import {$,el,fmt,saveFile,saveJSON,table,tell} from '../dom.mjs';
 import {remove} from '../storage.mjs';
-import {axes} from '../core/recipe.mjs';
-import {benchmark,summarize} from '../core/ratings.mjs';
+import {benchmark,csvRows,pairKey,predictions,summarize} from '../core/ratings.mjs';
 import {audio,refresh,sceneList,state} from '../studio/state.mjs';
 import {clearRun,sync} from '../studio/controls.mjs';
+import {who} from '../studio/story.mjs';
 import {renderStory} from './story.mjs';
 function showReport(open){
  audio.pause();$('lab').hidden=open;$('report').hidden=!open;
@@ -19,11 +19,11 @@ function showReport(open){
   const go=el('button','Back to studio',b);go.onclick=()=>showReport(false);return;
  }
  const b=box('How did the audience split?');
- el('p','Each row groups identical scene, control and track pairs. Δ is B minus A. Sessions can include repeat viewers. MAE is the mean absolute gap between recorded predictions and ratings.',b);
+ el('p','Each row groups identical scene, control and track pairs. Δ is B minus A. Sessions can include repeat viewers. MAE is the mean absolute gap between recorded predictions and ratings, separately for each judge.',b);
  const groups=new Map();
- for(const r of state.records){const k=JSON.stringify([r.scene,r.condition,r.arms.map(a=>[a.g,a.track])]);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+ for(const r of state.records){const k=pairKey(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
  const rows=[...groups.values()].map((group,i)=>{
-  const s=summarize(group);return [i+1,sceneList[group[0].scene]?.title||group[0].scene.slice(0,8),group[0].condition,s.n,fmt(s.mean),s.down,s.same,s.up,s.mae];
+  const s=summarize(group);return [i+1,sceneList[group[0].scene]?.title||group[0].scene.slice(0,8),group[0].condition,s.n,fmt(s.mean),s.down,s.same,s.up,s.mae.map(m=>m.mae+' ('+who(m.judge)+')').join(', ')];
  });
  table(b,['Pair','Scene','Change','Sessions','Mean Δ','A higher','Tie','B higher','MAE'],rows);
  const bench=benchmark(state.records),c=box('Unseen-scene evaluation');
@@ -31,21 +31,20 @@ function showReport(open){
  if(bench.n)table(c,['Scored ratings','Train mean','Rules baseline, visual','Rules baseline, cues','Ridge'],[[bench.n,...bench.mae]]);
  else el('p','Collect four pairs on one scene and at least one on another to see the first eligible fold.',c);
  const d=box('Session log');
- table(d,['Date','Pair','Order','A','B','Δ','Predicted A / B',''],state.records.slice().reverse().map(r=>{
-  const [a,b]=r.arms,del=el('button','Delete');del.onclick=async()=>{
+ el('p','Both predictions of a row come from the same judge. A dash means that this judge did not score that side.',d);
+ table(d,['Date','Pair','Order','A','B','Δ','Predicted A / B','Judged by',''],state.records.slice().reverse().map(r=>{
+  const [a,b]=r.arms,said=predictions(r),del=el('button','Delete');del.onclick=async()=>{
    if(!confirm('Delete just this pair of ratings?'))return;
    const next=state.records.filter(x=>x.id!==r.id);
    try{await remove(r.id,next);
     state.records=next;refresh();clearRun();sync();showReport(true)}catch(e){tell(e.message)}
   };
-  return [new Date(r.time).toLocaleString(),[...groups.values()].findIndex(g=>g.includes(r))+1,r.order,a.y,b.y,fmt(b.y-a.y),a.score+' / '+b.score,del];
+  return [new Date(r.time).toLocaleString(),[...groups.values()].findIndex(g=>g.includes(r))+1,r.order,a.y,b.y,fmt(b.y-a.y),said.map(p=>p?.score??'–').join(' / '),who(said.find(Boolean).judge),del];
  }));
 }
 function exportCsv(){
- const rows=[['session','time','scene','condition','order','arm','goal','track_hash','cue_tag',...axes,'prediction','rating']];
- for(const r of state.records)r.arms.forEach((a,i)=>rows.push([r.id,r.time,r.scene,r.condition,r.order,i?'B':'A',a.goal,a.track,a.x[5],...axes.map(k=>a.g[k]),a.score,a.y]));
  const cell=x=>'"'+(typeof x==='string'?x.replace(/^[=+@-]/,"'$&").replaceAll('"','""'):x)+'"';
- saveFile('ratings.csv',rows.map(row=>row.map(cell).join(',')).join('\r\n'),'text/csv');
+ saveFile('ratings.csv',csvRows(state.records).map(row=>row.map(cell).join(',')).join('\r\n'),'text/csv');
 }
 export function initResults(){
  $('results').onclick=()=>showReport(true);$('studio').onclick=()=>showReport(false);

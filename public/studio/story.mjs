@@ -11,7 +11,7 @@ import {drawPixels} from './stage.mjs';
 const points=x=>x.toFixed(2).replace(/0$/,'');
 const time=ms=>ms<1000?ms+' ms':(ms/1000).toFixed(1)+' s';
 const calls=n=>n+(n===1?' call':' calls');
-const who=id=>id==='rules:baseline'?'rules baseline':id;
+export const who=id=>id==='rules:baseline'?'rules baseline':id;
 const judge=({kind,viewers})=>kind==='rules'?'rules baseline, does not see the scene':(kind==='panel'?'panel of AI viewers: ':'one AI viewer: ')+viewers.join(', ');
 const changeText=({mask,axis,from,to})=>names[axis][0].toUpperCase()+names[axis].slice(1)+' of '+(mask?placeName(mask):'the whole picture')+' '+fmt(from)+' → '+fmt(to);
 function line(text,parent,kind=''){const p=el('p',text,parent);p.className=kind;return p}
@@ -68,7 +68,7 @@ function column(parent,title){
  const said=line('',s,'verdict'),meta=line('',s,'fine'),problem=line('',s,'problem'),passes=el('div','',s),source=el('div','',s),shown=[];
  return run=>{
   said.textContent=verdict(run);
-  meta.textContent='Judged by: '+judge(run.engine)+' · '+calls(run.calls)+(run.status==='running'?'':' · '+time(run.ms));
+  meta.textContent='Judged by: '+judge(run.engine)+' · '+calls(run.calls)+(run.status==='cancelled'&&run.engine.kind!=='rules'?' answered, not counting any still under way at Cancel':'')+(run.status==='running'?'':' · '+time(run.ms));
   const done=run.trace.length+' of '+run.budget+' proposals finished.';
   problem.textContent=run.status==='cancelled'?'Cancelled: '+done:run.status==='incomplete'?'Incomplete: '+done+' '+run.problem:'';
   problem.hidden=!problem.textContent;

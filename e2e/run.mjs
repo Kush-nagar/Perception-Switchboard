@@ -117,7 +117,7 @@ async function assertNoOverflow(page, label, checkDialog = false) {
 
 const browser = await launchBrowser();
 const tmpDir = mkdtempSync(join(tmpdir(), 'ps-e2e-'));
-const server = createApp(join(tmpDir, 'sessions.db'), '');
+const server = createApp(join(tmpDir, 'sessions.db'));
 const study = createStudyApp(join(tmpDir, 'sessions.db'));
 const issues = [];
 

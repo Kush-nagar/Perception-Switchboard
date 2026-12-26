@@ -3,7 +3,7 @@
 // A route group is one file in server/routes/. Its default export takes the app context and returns a handler:
 //   context => async ({method,url,send,json}) => send(...) when it answered, nothing when the request is not its own.
 /**
- * @typedef {{model:string, sessions:any, study:any, viewers:any, panel:any}} Context
+ * @typedef {{sessions:any, study:any, viewers:any, panel:any}} Context
  * @typedef {(status:number, data:any, type?:string)=>true} Send
  * @typedef {{method:string, url:string, send:Send, json:(limit?:number)=>Promise<any>}} Call
  * @typedef {(call:Call)=>Promise<true|void>|true|void} Handler
