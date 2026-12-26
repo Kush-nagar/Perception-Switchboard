@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {createGuard} from '../public/core/guard.mjs';
 import {axes,legalRecipe,neutral,toRecipe} from '../public/core/recipe.mjs';
 import {render} from '../public/core/render.mjs';
+import {averages} from '../public/core/rules.mjs';
 import {direct,goals,readReason,rulesEngine} from '../public/core/search.mjs';
 import {problems} from '../contracts/index.mjs';
 import {openScene,viewerEngine} from '../server/director.mjs';
@@ -64,6 +65,8 @@ test('the first proposal claims no critique; later ones quote what the viewer sa
 });
 test('reasons: the place in the same clause counts, a negation does not',()=>{
  assert.deepEqual(readReason('The windows glow, but the pavement looks cold').map(h=>[h.axis,h.level,h.mask]),[['light',1,'lights'],['heat',-1,'near']]);
+ assert.deepEqual(readReason('Warm light glows from the windows onto the dark pavement').map(h=>[h.word,h.mask]),[['dark','near'],['glows','lights'],['warm','lights']]);
+ assert.deepEqual(readReason(averages([1,0,0,0,0])),[],'an average picture gives no hint');
  assert.deepEqual(readReason('It is not dark and there is no warm light'),[]);
  assert.deepEqual(readReason('Shelves full of food'),[]);
 });
@@ -91,6 +94,19 @@ test('locks hold in every pass, for the picture and its regions',async()=>{
 test('a scene without masks gets global proposals only',async()=>{
  const {src,width}=store.small,run=await direct({src,width,goal:'Welcoming',budget:32,engine:made(r=>5+sum(r)/200,()=>'The lamps are dark.')});
  assert.ok(run.trace.every(t=>!t.recipe.regions.length));assert.match(run.trace[1].because,/called it "dark"/);
+});
+test('one control and no masks: every proposal still differs, and the run ends',async()=>{
+ for(const goal of Object.keys(goals))for(const feedback of [true,false])for(const budget of [32,200]){
+  const {src,width}=store.small,run=await direct({src,width,goal,allowed:['light'],budget,feedback});
+  assert.equal(new Set(run.trace.map(t=>t.recipe.global.light)).size,budget);
+ }
+ await assert.rejects(direct({...store.small,goal:'Eerie',budget:201}),/1 to 200/);
+});
+test('a step back after a turnaround is not called going on',async()=>{
+ for(const scene of [store,coast])for(const goal of Object.keys(goals))for(const allowed of [axes,['light']]){
+  const {trace}=await direct({...scene.small,goal,allowed,budget:60});
+  for(const t of trace)assert.ok(!/turn around.*goes on/.test(t.because),t.because);
+ }
 });
 test('cancel in the middle keeps the finished passes, also while a viewer is still answering',async()=>{
  const stop=new AbortController();

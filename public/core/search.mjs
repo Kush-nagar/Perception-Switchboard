@@ -36,16 +36,19 @@ const hints=/** @type {[string,number,RegExp][]} */([
   ['contrast',-1,/\b(flat|hazy|soft\w*)\b/],['contrast',1,/\b(harsh\w*|stark\w*)\b/]
 ]);
 const spots={
-  lights:/\b(lamps?|windows?|neon|signs?|lanterns?|headlights?|lights|streetlights?)\b/,
-  far:/\b(sky|sea|ocean|water|horizon|distance|distant|background|street|clouds?)\b/,
-  near:/\b(foreground|pavement|sidewalk|ground|path|grass|sand|front)\b/
+  lights:/\b(lamps?|windows?|neon|signs?|lanterns?|headlights?|lights|streetlights?)\b/g,
+  far:/\b(sky|sea|ocean|water|horizon|distance|distant|background|street|clouds?)\b/g,
+  near:/\b(foreground|pavement|sidewalk|ground|path|grass|sand|front)\b/g
 };
 /** What a reason names: [{axis, level, word, mask}]. mask is null when it names no part of the picture. @param {string} reason */
 export function readReason(reason){
   return String(reason).toLowerCase().split(/[,.;:]|\b(?:and|but|while|although|with)\b/).filter(c=>!/\b(not|no|never|without|lacks?|hardly|isn't|less)\b/.test(c))
     .flatMap(c=>hints.flatMap(([axis,level,word])=>{
       const hit=c.match(word);
-      return hit?[{axis,level,word:hit[0],mask:Object.keys(spots).find(m=>spots[m].test(c))??null}]:[];
+      // "Warm windows above the dark pavement": each word belongs to the place nearest to it.
+      const far=place=>Math.max(place.index-hit.index-hit[0].length,hit.index-place.index-place[0].length);
+      const near=hit&&Object.entries(spots).flatMap(([mask,spot])=>[...c.matchAll(spot)].map(place=>({mask,gap:far(place)}))).sort((a,b)=>a.gap-b.gap)[0];
+      return hit?[{axis,level,word:hit[0],mask:near?.mask??null}]:[];
     }));
 }
 
@@ -70,7 +73,8 @@ const signed=x=>x>0?'+'+x:String(x);
  */
 export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,engine=rulesEngine(),feedback=true,seed=7,signal,progress=()=>{},now=()=>performance.now()}){
   if(!Object.hasOwn(goals,goal))throw Error('Unknown goal');
-  if(!Number.isInteger(budget)||budget<1)throw Error('budget must be a whole number above 0');
+  // One unlocked control has 200 values besides 0, and no proposal is made twice.
+  if(!Number.isInteger(budget)||budget<1||budget>200)throw Error('budget must be a whole number from 1 to 200');
   if(!allowed.length||!allowed.every(k=>axes.includes(k)))throw Error('Nothing the Director may change');
   const {sense,wish,start}=goals[goal],guard=createGuard({src,width,masks,allowed});
   /** Which way a control should go for this goal, until the scores say otherwise. */
@@ -95,13 +99,18 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
   const began=now(),key=r=>JSON.stringify(r),used=new Set([key(plain)]),random=dice(seed);
   let base=null,last=null,step=24;
 
+  /** A random recipe near another one that was not proposed yet. The range grows with every miss, so a run with one control finds the values that are left. */
+  function vary(from,range){
+    for(;;range++){
+      const recipe=knobs.reduce((r,k)=>set(r,k,value(from,k)+(random()*2-1)*range),from);
+      if(!used.has(key(recipe)))return recipe;
+    }
+  }
   /** @returns {{recipe:any, because:string, move?:any, retreat?:boolean}} */
   function propose(){
     if(!run.trace.length)return {recipe:look,because:'The first proposal is a hand-written starting look. No edit has been judged yet.'};
     if(!feedback){
-      let recipe;
-      do recipe=knobs.reduce((r,k)=>set(r,k,value(look,k)+random()*80-40),look);while(used.has(key(recipe)));
-      return {recipe,because:'Feedback is off. This variation was fixed before any score came in.'};
+      return {recipe:vary(look,40),because:'Feedback is off. This variation was fixed before any score came in.'};
     }
     const {move}=last,lead=[];
     if(last.veto){
@@ -120,7 +129,7 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
       if(used.has(key(recipe))){k.open=false;return null}
       return {recipe,move:k,because:[...lead,why(from,value(recipe,k))].join(' ')};
     };
-    for(;;){
+    for(let turned=false;;turned=true){
       // First what stands in the way of the goal, then what already helps it. "It is warm" alone is no reason to go warmer, "warm lamps" are.
       const said=base.viewers.flatMap(v=>readReason(v.reason).map(h=>({...h,viewer:v.viewer})));
       for(const against of [true,false])for(const h of said)if((h.level!==wanted(h.axis))===against&&(against||h.mask)){
@@ -129,7 +138,7 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
         const next=push(k,(a,b)=>`${h.viewer==='rules:baseline'?'The rules baseline':h.viewer} called ${h.mask&&k.mask?placeName(k.mask):'it'} "${h.word}", which ${against?'works against':'helps'} the goal: ${called(k)} goes from ${signed(a)} to ${signed(b)}.`);
         if(next)return next;
       }
-      if(last===base&&last.move?.open){
+      if(!turned&&last===base&&last.move?.open){
         const next=push(last.move,(a,b)=>`The last change helped by ${last.gain} points, so it goes on: ${called(last.move)} from ${signed(a)} to ${signed(b)}.`);
         if(next)return next;
       }
@@ -140,9 +149,7 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
       // Every control had its turn at this step size: finer steps, and the other way round.
       if(step>3){step/=2;lead.push('Every control was tried, so the steps get smaller and turn around.');for(const k of knobs){k.dir=-k.dir;k.open=true}}
       else{
-        let recipe;
-        do recipe=knobs.reduce((r,k)=>set(r,k,value(r,k)+random()*20-10),base.recipe);while(used.has(key(recipe)));
-        return {recipe,because:'No single step is left to try. A small random variation of the best edit.'};
+        return {recipe:vary(base.recipe,10),because:'No single step is left to try. A small random variation of the best edit.'};
       }
     }
   }

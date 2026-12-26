@@ -68,6 +68,12 @@ test('portable controller runs a duel with a cancel, collects two answers and ex
  const [a,b]=data()[1].arms;assert.deepEqual(a.g,b.g);assert.notEqual(a.track,b.track);
  assert.equal(a.critics.palette,b.critics.palette);assert.notEqual(a.critics.cues,b.critics.cues);
  get('done').onclick();get('start').onclick();get('cancel').onclick();assert.equal(data().length,2);
+ // Solo with two opposite track labels: each prediction goes by the label of its own side.
+ controls['[data-mode]'][0].onclick();get('condition').value='Combined';get('condition').onchange();
+ await get('run').onclick();get('start').onclick();get('begin').onclick();
+ for(let i=0;i<2;i++){player.onended();get('scale').children[4].onclick();await get('advance').onclick()}
+ assert.ok(data()[2].arms[0].x[5]===1&&data()[2].arms[1].x[5]===-1);
+ for(const {score,critics:c} of data()[2].arms)assert.ok(Math.abs(score-(c.brightness+c.palette+c.cues)/3)<.01,'score '+score);
 });
 
 

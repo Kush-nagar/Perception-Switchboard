@@ -22,6 +22,7 @@ export function rate(pixels,sound,model){
 export const evaluate=(src,g,sound,model)=>({g,...rate(grade(src,g),sound,model)});
 /** What the baseline goes by, in words. It has no idea where anything is, or whether there is a place at all. */
 export function averages(x){
+  // The words in between must not read as a hint to the Director, see readReason in search.mjs.
   const say=(v,low,high,none)=>v<-.1?low:v>.1?high:none;
-  return [say(x[1],'dark','bright','medium bright'),say(x[2],'cold','warm','neutral in color'),say(x[3],'grey','colorful','moderately colorful'),say(x[4],'flat','harsh','medium in contrast')].join(', ');
+  return [say(x[1],'dark','bright','medium exposure'),say(x[2],'cold','warm','neutral in color'),say(x[3],'grey','colorful','medium saturation'),say(x[4],'flat','harsh','medium contrast')].join(', ');
 }

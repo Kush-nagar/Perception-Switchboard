@@ -1,4 +1,4 @@
-// The build 0.1 bridge to one local Ollama model, used by the Vision engine of the Studio.
+// The build 0.1 bridge to one local Ollama model, answers only when PS_MODEL is set. The Studio no longer uses it since Director v2.
 import {axes,legal} from '../../public/core/recipe.mjs';
 import {goals} from '../../public/core/search.mjs';
 const gradeSchema={type:'object',properties:Object.fromEntries(axes.map(k=>[k,{type:'integer',minimum:-100,maximum:100}])),required:axes,additionalProperties:false};
