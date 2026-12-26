@@ -1,6 +1,6 @@
 # Status
 
-Updated 26 December 2026, about 00:30. Nothing has been pushed. No paid calls were made.
+Updated 26 December 2026, about 01:25. All planned code (T01 to T14) is merged into local `main`. Nothing has been pushed, nothing is online, and no paid calls were made. All checks passed on `34be437`: build, type check, 170 app tests, 117 lab tests and the browser tests.
 
 ## Merged into local `main`
 
@@ -29,18 +29,15 @@ Updated 26 December 2026, about 00:30. Nothing has been pushed. No paid calls we
 | T10 Director v2 | `8a36ce6` |
 | Studio clean-up | `9b2b446` |
 | Study 2 power (simulated, `docs/study-2-power/power.md`) | `f5c58bf` |
+| T11, second half: Pressure tool, for both designs | `34be437` |
 
 Try the participant flow with `node e2e/demo-study.mjs`, or `node e2e/demo-study.mjs pairs` for Study 2. It uses demo material and deletes the answers when stopped with Ctrl+C.
 
-## In progress
-
-| Task | Branch |
-|---|---|
-| T11, second half: Pressure tool, for the 9-version or the 4-version design | in progress |
-
 ## Next
 
-T15 Report, when there is real study data.
+T15 Report, README and demo. The final report needs real study data.
+
+No live viewer has passed the blindness suite yet, no scene is approved, and every human rating shown is simulated.
 
 ## Still open
 
@@ -50,6 +47,7 @@ T15 Report, when there is real study data.
 
 **Gate G1**
 - Groq passed the live check. Retry Gemini (HTTP 503) and OpenRouter (provider rate limit) with `node tools/live-check.mjs gemini,openrouter`, after setting the keys in that window.
+- Then run the blindness suite: `node tools/blindness.mjs --viewers rules,gemini,groq`. Groq needs 9 calls, Gemini 27 (two days).
 - Confirm the Gemini model. No Study 1 Gemini scoring before that.
 
 **Gate G2**
@@ -61,7 +59,7 @@ T15 Report, when there is real study data.
 - Decide whether the AI viewers also predict "bright". At 18 calls a day, Gemini needs at least 8 days for "inviting" alone and 16 for both.
 
 **Before Study 2 is frozen**
-- Choose the design: 9 versions (A, the current plan) or 4 (B). In the simulation B finds a 20-point effect far more often, but has no budget of 8 and no panel.
+- Choose the design: 9 versions (A, the current plan) or 4 (B). In the simulation B finds a 20-point effect far more often, but has no budget of 8 and no panel. With 12 scenes, Groq needs about 8 days for B. A needs about 15 days on Groq and 29 on Gemini.
 - Choose the number of scenes. With 18 pairs from 8 scenes the original keeps coming back; 12 or more is recommended.
 - Choose the number of people. 24 can probably not show even a large effect clearly; see Study 2 in `docs/PLAN.md`.
 - Decided on 26 December: anyone who picks the same side all 18 times is left out of the main analysis. Their data stays, and the result is shown with and without them.
