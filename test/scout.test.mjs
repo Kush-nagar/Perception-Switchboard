@@ -83,6 +83,24 @@ test('a viewer that did not hear a track has no vote on it, and one maker is one
  assert.throws(()=>pick({stimuli:w.stimuli,predictions:family,n:3}),/at least two makers/);
 });
 
+test('a rating of a viewer that can\'t see a place is never used',()=>{
+ const w=world(),at=(predictions,id)=>pick({stimuli:w.stimuli,predictions,n:3,seed:1}).pool.find(c=>c.stimulus===id);
+ const [s,other]=w.stimuli.filter(x=>x.scene==='one'&&w.kind.get(x.id)==='differ'),source=w.stimuli.find(x=>x.scene==='one'&&w.kind.get(x.id)==='source');
+ const blind=(viewer,id)=>w.predictions.map(p=>p.viewer===viewer&&p.stimulus===id?{...p,place_visible:false}:p);
+ assert.equal(at(w.predictions,s.id).disagreement,4);
+ // In the edit: no vote on this edit. In the unedited picture: no vote on any edit of the scene.
+ assert.deepEqual([at(blind('fake:a',s.id),s.id).effect,at(blind('fake:a',s.id),s.id).disagreement,at(blind('fake:a',s.id),other.id).disagreement],[null,null,4]);
+ assert.deepEqual([s,other].map(x=>at(blind('fake:b',source.id),x.id).disagreement),[null,null]);
+ // One "no" in several repeats is enough.
+ const twice=w.predictions.flatMap(p=>[p,{...p,repeat:1,place_visible:!(p.viewer==='fake:a'&&p.stimulus===s.id)}]);
+ assert.deepEqual([at(twice,s.id).effect,at(twice,other.id).disagreement],[null,4]);
+ // Two others still disagree without it, and it never counts as a reason to pick.
+ const third=w.stimuli.map(x=>says('fake:c',x,{source:5,agree:7,differ:6,dull:5}[w.kind.get(x.id)]));
+ assert.equal(at([...blind('fake:a',s.id),...third],s.id).disagreement,3);
+ const none=pick({stimuli:w.stimuli,predictions:w.predictions.map(p=>({...p,place_visible:p.stimulus!==source.id})),n:6});
+ assert.ok(none.picks.filter(p=>p.reason!=='random').every(p=>p.scene!=='one'));
+});
+
 test('ratings of people, gaps and wrong input are refused',()=>{
  const w=world(),n=9;
  const rating={study:'s',participant:'made-up',list:0,position:0,stimulus:w.stimuli[1].id,answers:{inviting:6},audio_ok:true,ms:16000};

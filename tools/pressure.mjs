@@ -215,15 +215,17 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
  for(const {stimulus,repeat} of wanted)predictions.push(await rulesViewer.ask({stimulus,image:image(stimulus.render_sha),question,repeat}));
  const done=await Promise.all(scorers.map(v=>score(v,wanted,image,{retryFailed:retry,log})));
  const all=[...predictions,...done.flatMap(d=>d.results)],blind=blindScores(pairs,all);
- if(blind.length)log(`These pairs have no valid score:\n${blind.join('\n')}\nNo study can use them. Leave the scenes out with --scenes and name another folder with --out. All other answers are kept.`);
+ if(blind.length){
+  // One of an earlier start, with fewer repeats, would hide this. It goes at once, also while other scores are still missing.
+  rmSync(at('predictions.json'),{force:true});
+  log(`These pairs have no valid score:\n${blind.join('\n')}\nNo study can use them. Leave the scenes out with --scenes and name another folder with --out. All other answers are kept.`);
+ }
  if(done.some(d=>d.failed||d.missing)){
   done.forEach((d,i)=>log(`${scorers[i].name}: ${d.results.length} of ${wanted.length} final scores${d.stopped?'. Stopped: '+d.stopped:''}`));
   log('The final scores are not complete. '+again);
   return false;
  }
  if(blind.length){
-  // One of an earlier start with fewer repeats would hide this.
-  rmSync(at('predictions.json'),{force:true});
   log('No predictions.json was written.');
   return false;
  }

@@ -209,6 +209,16 @@ test('a viewer finds no place: never a chosen edit, never an original, and no fi
  const calls=w.asked.length,rest=w.items.map(s=>s.id).filter(id=>id!=='made-up-3').join();
  assert.equal((await w.run(...live,'--scenes',rest,'--out',join(w.data,'second'))).done,true);
  assert.equal(w.asked.length,calls,'nothing is asked twice');
+ // Also while other scores are missing: a complete file of one repeat, then a second repeat that finds no place and hits a daily cap.
+ const more=world(t);
+ await more.run(...live);
+ assert.ok(existsSync(join(more.out,'predictions.json')));
+ more.blind=(name,call)=>name==='openrouter'&&call.repeat===2;
+ let finals=0;
+ more.fault=(name,call)=>{if(name==='openrouter'&&call.repeat===2&&++finals>1)throw new ViewerError('budget','the daily cap is reached')};
+ const half=await more.run(...live,'--repeats','2');
+ assert.match(half.said,/can't see a place in the [^]*The final scores are not complete/);
+ assert.ok(!existsSync(join(more.out,'predictions.json')));
  // Said at once, also while other final scores are still missing: here the last ones hit a daily cap.
  const early=world(t,{cap:20});
  early.blind=name=>name==='openrouter';
