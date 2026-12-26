@@ -16,9 +16,10 @@ const usage=`Usage:
   node tools/study.mjs create --design light-sound [--scenes a,b,...] [--tracks a,b,...] [--seed N] [--places 15]
   node tools/study.mjs create --design picks [--picks data/scout/picks.json] [--set data/scout/set.json] [--seed N] [--places 3]
                            a later study from the picks of tools/scout.mjs. Never Study 1.
-  node tools/study.mjs create --design pairs [--pairs data/pressure/pairs.json] [--seed N] [--places 2]
-                           Study 2: a scene next to its edit. The file is the one tools/pressure.mjs writes:
-                           {"design":"A" or "B","pairs":[Pair, ...],"media":{"<render_sha>":"path from the file"}}
+  node tools/study.mjs create --design pairs [--pairs data/pressure/pairs.json] [--seed N] [--places 1]
+                           Study 2: a scene next to its edit. Places are per list. With 12 scenes there are 72 lists,
+                           so 72 places for the 60 usable people of the plan. The file is the one tools/pressure.mjs writes:
+                           {"design":"B" or "A","pairs":[Pair, ...],"media":{"<render_sha>":"path from the file"}}
   node tools/study.mjs import-predictions <file> [--study ID]
   node tools/study.mjs freeze ID | close ID | export ID | list
   node tools/study.mjs count ID    usable people against the target. Shows no ratings and no results.`;
@@ -50,7 +51,7 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
    if(!Object.hasOwn(media??{},sha))throw Error('The pairs file names no media for '+sha);
    return readFileSync(resolve(dirname(file),media[sha]));
   };
-  const bundle=buildPairs({design,pairs,load,library,seed:Number(o.seed??7),places:Number(o.places??2),simulated:!!simulated});
+  const bundle=buildPairs({design,pairs,load,library,seed:Number(o.seed??7),places:Number(o.places??1),simulated:!!simulated});
   if(simulated)log('SIMULATED edits. This draft is for testing only.');
   return bundle;
  }

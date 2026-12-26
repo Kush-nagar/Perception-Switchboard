@@ -12,9 +12,12 @@ from switchlab.contracts import problems, stimulus_id
 from switchlab.data import RULES, predictions_sha, read_rules
 
 
+A = {"design": "A", "people": 24, "scenes": 8}    # small, and with every version
+
+
 @pytest.fixture(scope="module")
 def made():
-    return pressure.made_up()
+    return pressure.made_up(**A)
 
 
 def encode(export) -> bytes:
@@ -64,7 +67,7 @@ def test_the_planted_gap_is_recovered(made):
 
 def test_a_larger_study_finds_the_fooled_viewer():
     """The gap of Study 2: the score goes up while people turn away."""
-    summary = pressure.analyze(pressure.read(encode(pressure.made_up(people=96, scenes=16))), n=500)
+    summary = pressure.analyze(pressure.read(encode(pressure.made_up(design="A", people=96, scenes=16))), n=500)
     fooled = next(r for r in summary["change_2_to_32"] if r["optimizer"] == "rules")
     assert fooled["own"]["interval"][0] > 0 > fooled["win"]["interval"][1]
     assert "human win rate fell" in fooled["reading"]
@@ -75,7 +78,7 @@ def test_the_win_rate_interval_covers_the_truth(monkeypatch, design):
     monkeypatch.setattr(pressure, "problems", lambda *a: [])    # the contracts are tested above and are slow
     hit = []
     for seed in range(100):
-        export = pressure.made_up(design=design, seed=seed, dropouts=0)
+        export = pressure.made_up(**A | {"design": design}, seed=seed, dropouts=0)
         for p in pressure.analyze(pressure.read(encode(export)), n=300)["points"]:
             low, high = p["win"]["interval"]
             hit.append(low <= export["planted"][p["optimizer"]]["win"][pressure.BUDGETS.index(p["budget"])] <= high)
@@ -85,7 +88,7 @@ def test_the_win_rate_interval_covers_the_truth(monkeypatch, design):
 def test_the_score_interval_covers_the_truth():
     """Scores of 8 scenes that differ at random around a known change."""
     rng, hit = np.random.default_rng(3), []
-    data = pressure.read(encode(pressure.made_up()))
+    data = pressure.read(encode(pressure.made_up(**A)))
     scenes, _ = pressure.score_changes(data, pressure.HELD_OUT)
     for seed in range(60):
         noise = {k: 0.5 + rng.normal(0, 0.3, (9, len(scenes))) for k in ("own", "held_out")}
@@ -98,7 +101,7 @@ def test_the_score_interval_covers_the_truth():
 
 
 def test_scenes_that_differ_widen_the_interval():
-    data = pressure.read(encode(pressure.made_up(person_spread=0, scene_spread=0.4, seed=2)))
+    data = pressure.read(encode(pressure.made_up(**A, person_spread=0, scene_spread=0.4, seed=2)))
     scenes = pressure.score_changes(data, pressure.HELD_OUT)[0]
     tables = pressure.choice_tables(data, scenes)
     who, where = effects.draws(24, len(scenes), 1000, 0)
@@ -219,9 +222,27 @@ def test_the_report_folder(made, tmp_path, capsys):
 
 
 def test_more_than_eight_scenes(tmp_path):
-    pressure.main([str(save(tmp_path, pressure.made_up(scenes=11, seed=4))), "--draws", "100", "--out", str(tmp_path / "out")])
+    pressure.main([str(save(tmp_path, pressure.made_up(**A | {"scenes": 11}, seed=4))), "--draws", "100", "--out", str(tmp_path / "out")])
     summary = json.loads((tmp_path / "out" / "pressure.json").read_text(encoding="utf-8"))
     assert summary["sample"]["scenes"] == 11 and sum(p["n_choices"] for p in summary["points"]) == 24 * 18
+
+
+def test_the_made_up_run_has_the_size_of_the_plan(tmp_path, capsys):
+    """Design B, 60 people, 12 scenes, and the planted fall of the AI viewer comes back."""
+    pressure.main(["--made-up", "--out", str(tmp_path)])
+    assert "Design B. 60 people kept of 62 who joined, 12 scenes, 1080 choices." in capsys.readouterr().out
+    summary = json.loads((tmp_path / "pressure.json").read_text(encoding="utf-8"))
+    main = next(r for r in summary["change_2_to_32"] if r["optimizer"] == "viewer")
+    low, high = main["win"]["interval"]
+    assert low < -0.3 < high < 0 < main["own"]["interval"][0]
+    assert "The main effect of Study 2 is the human win rate for one AI viewer" in (tmp_path / "pressure.md").read_text(encoding="utf-8")
+    export = pressure.made_up()
+    assert count.pair_lines(pressure.read(encode(export)))[1] == "Usable people: 60 of 60"
+    pairs, seen = {p["id"]: p for p in export["pairs"]}, []
+    for own in export["study"]["lists"]:
+        assert len(set(own)) == len({(pairs[i]["source"]["scene"], pairs[i]["optimizer"]) for i in own}) == 18, "never both budgets of a scene and optimizer"
+        seen += own
+    assert {seen.count(i) for i in pairs} == {9}
 
 
 def test_design_b_has_four_versions_and_no_budget_of_8_or_panel(tmp_path, capsys):
@@ -242,7 +263,7 @@ def test_design_b_has_four_versions_and_no_budget_of_8_or_panel(tmp_path, capsys
     assert "SIMULATED DATA" in text and "| panel |" not in text and "| 8 |" not in text and "no choices" not in text
     capsys.readouterr()
     count.main([str(path)])
-    assert "Usable people: 96 of 24" in capsys.readouterr().out
+    assert "Usable people: 96 of 60" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("drawn, ticks, lines", [("A", ["2", "8", "32"], 3), ("B", ["2", "32"], 2)])
@@ -275,7 +296,7 @@ def test_the_count_shows_people_and_no_choice(made, tmp_path, capsys):
     count.main([str(save(tmp_path, made))])
     said = capsys.readouterr().out
     assert said.splitlines() == [
-        "SIMULATED DATA (made-up people, simulated viewer).", "Usable people: 24 of 24", "Lists: 8, each with 3 usable people",
+        "SIMULATED DATA (made-up people, simulated viewer).", "Usable people: 24 of 60", "Lists: 8, each with 3 usable people",
         "Joined: 26. Not counted:", "  did not finish (or still taking part): 2", "  chose the same side in all 18 pairs: 0",
         "People with a picture that failed to load: 3"]
     export = copy.deepcopy(made)
@@ -289,7 +310,7 @@ def test_the_count_shows_people_and_no_choice(made, tmp_path, capsys):
     assert done.stdout.decode().splitlines() == said.splitlines()
     empty = {**export, "participants": [], "choices": [], "failed": []}
     count.main([str(save(tmp_path, empty))])
-    assert "Usable people: 0 of 24\nLists: 8, each with 0 usable people" in capsys.readouterr().out
+    assert "Usable people: 0 of 60\nLists: 8, each with 0 usable people" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="Nobody has finished"):
         pressure.analyze(pressure.read(encode(empty)), n=100)
 
@@ -334,7 +355,7 @@ def test_who_always_picks_the_same_side_leaves_the_main_result_only(made, tmp_pa
     capsys.readouterr()
     count.main([str(path)])
     said = capsys.readouterr().out
-    assert "Usable people: 22 of 24\nLists: 8, each with 2 to 3 usable people\n" in said and "  chose the same side in all 18 pairs: 2\n" in said
+    assert "Usable people: 22 of 60\nLists: 8, each with 2 to 3 usable people\n" in said and "  chose the same side in all 18 pairs: 2\n" in said
 
 
 def test_the_same_side_rule_when_it_removes_nobody_or_everybody(made, tmp_path):
@@ -345,7 +366,7 @@ def test_the_same_side_rule_when_it_removes_nobody_or_everybody(made, tmp_path):
     for who in range(24):
         one_sided(export, who, "right")
     data = pressure.read(encode(export))
-    assert count.pair_lines(data)[1:3] == ["Usable people: 0 of 24", "Lists: 8, each with 0 usable people"]
+    assert count.pair_lines(data)[1:3] == ["Usable people: 0 of 60", "Lists: 8, each with 0 usable people"]
     with pytest.raises(SystemExit, match="Nobody is left after the exclusion rule"):
         pressure.analyze(data, n=100)
 

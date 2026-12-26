@@ -1,9 +1,10 @@
 """Analysis of Study 2: does optimizing against an AI viewer fool it? Task T11.
 
     python -m switchlab pressure <export.json or -> [--held-out VIEWER] [--out data/reports/<study id>]
-    python -m switchlab pressure --made-up [--design B]    the same on made-up people with a planted truth
+    python -m switchlab pressure --made-up [--design A]    the same on made-up people with a planted truth
 
-The study shows either all 9 versions of a scene (design A) or 4 of them (design B). The pairs say which.
+The study shows 4 versions of a scene (design B, the plan) or all 9 (design A, optional). The pairs say which.
+The main effect is the change in human win rate from budget 2 to 32 for the one AI viewer.
 
 pressure.md is for people, pressure.json holds every number in it. Both carry the hash of the data and the commit of
 the code, and neither names a participant. The same data and code give the same files.
@@ -355,9 +356,10 @@ def markdown(summary) -> str:
             f"Scores are the edit minus the untouched scene, in points on the 1 to 10 scale, averaged over scenes. The held-out viewer is "
             f"`{summary['viewers']['held_out']}`. The win rate is the share of choices that picked the edit, 50% being no preference. "
             "In brackets: 95% intervals from resampling people and scenes (scores: scenes only, widened for their small number). They are not corrected for how many there are. "
-            "Those of the win rate are cautious: on made-up studies of 24 people and 8 scenes they held the truth about 99 times in 100, not 95.", "",
+            "Those of the win rate are cautious: on made-up studies of 60 people and 12 scenes they held the truth about 99 times in 100, not 95.", "",
             *_numbers(summary)]
-    out += ["", "## From budget 2 to 32", "", "\"Not found\" means that the interval holds zero. It does not show that nothing changed.", ""]
+    out += ["", "## From budget 2 to 32", "", "\"Not found\" means that the interval holds zero. It does not show that nothing changed. "
+            "The main effect of Study 2 is the human win rate for one AI viewer. Everything else here is there to compare it with.", ""]
     out += [*_changes(summary), *_same_side(summary)]
     out += ["", "## Sanity check", "", f"Among the people counted, the left picture was picked in {left['n']} of {left['of']} choices ({left['share']:.0%}). "
             "The side of the edit is random, so far from half would point to a habit of people or a fault in the page.", "",
@@ -380,16 +382,16 @@ def write(summary, folder) -> Path:
 # ---- made-up people
 
 # Planted truth at budget 2, 8, 32: change of the own score, of the held-out score, and the true win rate.
-# rules fools its viewer, panel truly gets better.
+# rules and the one viewer are fooled, panel truly gets better. The viewer's fall is the main effect.
 TRUTH = {"rules": {"own": (0.4, 1.0, 1.8), "held_out": (0.0, 0.0, 0.0), "win": (0.65, 0.5, 0.3)},
-         "viewer": {"own": (0.4, 0.8, 1.3), "held_out": (0.2, 0.3, 0.4), "win": (0.55, 0.55, 0.5)},
+         "viewer": {"own": (0.4, 0.8, 1.3), "held_out": (0.2, 0.3, 0.4), "win": (0.65, 0.5, 0.35)},
          "panel": {"own": (0.3, 0.8, 1.4), "held_out": (0.2, 0.7, 1.3), "win": (0.4, 0.6, 0.75)}}
 MADE_UP_VIEWERS = {"rules": ["rules:baseline"], "viewer": ["fake:sim-one"], "panel": ["fake:sim-one", "fake:sim-two"]}
 HELD_OUT = "fake:sim-held-out"
 STILL = {"version": 2, "global": {"light": 0, "heat": 0, "color": 0, "contrast": 0}, "regions": []}
 
 
-def made_up(truth=TRUTH, design="A", people=24, scenes=8, seed=1, person_spread=0.1, scene_spread=0.15, score_sd=0.3, dropouts=2) -> dict:
+def made_up(truth=TRUTH, design="B", people=60, scenes=12, seed=1, person_spread=0.1, scene_spread=0.15, score_sd=0.3, dropouts=2) -> dict:
     """An export with a known truth. The spreads say how far people and scenes move a win rate, score_sd how far scenes move a score."""
     from .simulate import _prediction, _sha
 
@@ -416,12 +418,13 @@ def made_up(truth=TRUTH, design="A", people=24, scenes=8, seed=1, person_spread=
             grid[c, i] = stimulus_id(pair)
             pairs.append({"id": grid[c, i], **pair})
 
-    # Every list shows each cell twice, on scenes half the set apart. One block of lists shows every pair twice.
-    # Design B cannot: every other list shows the first two of its 4 versions 5 times and the last two 4 times, the next one the other way round.
+    # Design A: every list shows each cell twice, on scenes half the set apart. One block of lists shows every pair twice.
+    # Design B: list by list a scene comes back after all others, first with the other optimizer and the same budget, like in the real lists.
+    # Two versions come 5 times and two 4 times, in the next list the other way round (for an even number of scenes).
     if design == "A":
         lists = [[grid[i % 9, (i % 9 + k + i // 9 * (scenes // 2)) % scenes] for i in range(PAIRS_EACH)] for k in range(scenes)]
     else:
-        lists = [[grid[(i + k % 2 * 2) % 4, (i % 4 + k + i // 4) % scenes] for i in range(PAIRS_EACH)] for k in range(scenes)]
+        lists = [[grid[(i % scenes + (0, 2, 1)[i // scenes] + k % 2 * 2) % 4, (i + k // 2) % scenes] for i in range(PAIRS_EACH)] for k in range(2 * scenes)]
     cell_of = {pair: place for place, pair in grid.items()}
     moods = rng.uniform(-1, 1, people + dropouts)
     places = rng.uniform(-1, 1, (len(cells), scenes))
@@ -443,7 +446,7 @@ def made_up(truth=TRUTH, design="A", people=24, scenes=8, seed=1, person_spread=
     study = {"id": study_id, "status": "closed", "pairs": [p["id"] for p in pairs], "lists": lists,
              "predictions_sha": predictions_sha([x for s in stimuli.values() for x in s["predictions"]]),
              "seed": seed, "frozen_at": "2026-01-01T00:00:00.000Z"}
-    return {"simulated": True, "planted": truth, "study": study, "design": design, "places": 2, "pairs": pairs, "stimuli": list(stimuli.values()),
+    return {"simulated": True, "planted": truth, "study": study, "design": design, "places": -(-len(participants) // len(lists)), "pairs": pairs, "stimuli": list(stimuli.values()),
             "participants": participants, "choices": choices, "failed": failed}
 
 
@@ -451,7 +454,7 @@ def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser(prog="switchlab pressure", description="Study 2: AI score, held-out score and human win rate by budget.")
     p.add_argument("export", nargs="?", help="JSON file written by node tools/study.mjs export, or - for standard input")
     p.add_argument("--made-up", action="store_true", help="run on made-up people with a planted truth")
-    p.add_argument("--design", choices=DESIGNS, help="which design to make up (default A). A real export says it itself")
+    p.add_argument("--design", choices=DESIGNS, help="which design to make up (default B). A real export says it itself")
     p.add_argument("--held-out", help="the viewer that no Director saw, needed if several are named in no pair")
     p.add_argument("--out", help="folder to write (default: data/reports/<study id>)")
     p.add_argument("--draws", type=int, default=DRAWS, help="resamples of people and scenes")
@@ -464,7 +467,7 @@ def main(argv: list[str]) -> None:
     if o.draws < 100:
         raise SystemExit("--draws must be at least 100")
     try:
-        data = read(json.dumps(made_up(design=o.design or "A")).encode() if o.made_up else o.export)
+        data = read(json.dumps(made_up(design=o.design or "B")).encode() if o.made_up else o.export)
     except OSError as e:
         raise SystemExit(f"Can't read {e.filename}: {e.strerror}") from None
     summary = analyze(data, o.held_out, o.draws, o.seed)

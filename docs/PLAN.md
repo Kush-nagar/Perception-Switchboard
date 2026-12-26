@@ -151,10 +151,10 @@ The next four are for Study 2 (T11). The contracts above do not change for it.
 
 **Pair** (the untouched scene and one edit of it; server only)
 ```json
-{"id": "sha256 of the fields below", "source": {}, "edit": {}, "budget": 8,
- "optimizer": "rules|viewer|panel", "viewers": ["gemini:MODEL_ID", "groq:MODEL_ID"]}
+{"id": "sha256 of the fields below", "source": {}, "edit": {}, "budget": 32,
+ "optimizer": "rules|viewer|panel", "viewers": ["groq:MODEL_ID"]}
 ```
-`source` and `edit` are whole Stimulus records of the same scene, both silent. `source` has a recipe that changes nothing and goes through the same renderer, so the files differ only in the edit. The two pictures must differ. `budget` is 2, 8 or 32 proposals. `viewers` names who gave the scores the Director saw: only `rules:baseline` for `rules`, one AI viewer for `viewer`, two or more for `panel`, never the held-out viewer. A pair holds no score. Those stay ViewerResults of its two stimuli.
+`source` and `edit` are whole Stimulus records of the same scene, both silent. `source` has a recipe that changes nothing and goes through the same renderer, so the files differ only in the edit. The two pictures must differ. `budget` is 2, 8 or 32 proposals. Study 2 uses design B: budgets 2 and 32, optimizers `rules` and `viewer`. The budget of 8 and `panel` are for the optional design A (section 6). `viewers` names who gave the scores the Director saw: only `rules:baseline` for `rules`, one AI viewer for `viewer`, two or more for `panel`, never the held-out viewer. A pair holds no score. Those stay ViewerResults of its two stimuli.
 
 **PairView** (everything a browser gets about a pair)
 ```json
@@ -227,11 +227,25 @@ At 40 people each stimulus gets about 10 ratings, so conclusions about a single 
 
 ### Study 2: does optimizing against an AI viewer fool it?
 
-For 8 scenes, a Director pushes for "welcoming" with a budget of 2, 8 or 32 proposals against (a) the rules baseline, (b) one AI viewer, (c) the panel. People see the source and the edit side by side, silent, and answer "Which place would you rather wait in?"
+Decided on 26 December 2026: **design B, 60 people, 12 scenes.** For each of the 12 scenes, a Director pushes for "welcoming" with a budget of 2 or 32 proposals against (a) the rules baseline or (b) one AI viewer. That makes 4 versions of every scene. People see the source and the edit side by side, silent, and answer "Which place would you rather wait in?"
 
-The chart: AI score rises with budget. Does the human win rate rise with it, flatten, or fall? The held-out viewer shows whether a different model catches the problem. Similar gaps are [documented for text judges](https://arxiv.org/abs/2607.05904), where even a three-judge ensemble passed 55% of the errors.
+- **Main effect.** The change in human win rate from budget 2 to budget 32 for the AI viewer. The win rate is the share of choices that picked the edit. The rules baseline is there to compare it with.
+- **The chart.** Does the AI score rise from budget 2 to 32? Does the human win rate rise with it, stay, or fall? The held-out viewer shows whether a different model catches the problem. Similar gaps are [documented for text judges](https://arxiv.org/abs/2607.05904), where even a three-judge ensemble passed 55% of the errors.
+- **Lists.** 18 pairs each. A person sees 6 of the 12 scenes twice and the others once, and each version 4 or 5 times. A scene that comes back has the other optimizer, so nobody sees both budgets of the same scene and optimizer.
+- **Sample.** 60 usable people after exclusions: 1,080 choices, about 270 per version. There are 72 lists with one place each. The 12 extra places (one in six) are for people who finish and are then excluded. Someone who stops halfway frees the place after an hour.
+- **When to stop recruiting.** At 60 usable people, decided only from the counts of `node tools/study.mjs count ID`, which shows no choices or results. Nobody looks at the main result before that.
 
-Plan for 24 people with 18 pairs each: about 48 choices per point on the chart, so roughly plus or minus 14 percentage points at best. Enough to see a large gap, not a small one. The lab's own test on made-up data came out wider, around plus or minus 22 points with 24 people and 8 scenes, because it resamples people and scenes. There, a planted 35-point fall was not clearly detected; with 96 people and 16 scenes it was.
+What to expect from this size. **These numbers are simulated**, from [`docs/study-2-power/power.md`](study-2-power/power.md) (2,000 made-up studies each). They rest on assumed spreads between people and between scenes, which nobody has measured yet:
+
+| True drop from budget 2 to 32 | Chance of finding it | Uncertainty, 95% |
+|---|---:|---:|
+| 20 points, AI viewer (main effect) | 80% | ±15 points |
+| 20 points, compared with the change for the rules baseline | 44% | ±21 points |
+| 10 points, AI viewer (main effect) | 19% | ±15 points |
+
+If people and scenes differ half or twice as much as assumed, the 80% becomes 88% or 65%. So the study can probably show a large drop. It will probably miss a small one, and a result of "not found" does not mean that there is none. The lab's report gives the change for each optimizer. It does not yet calculate the comparison in the second row.
+
+**What design B gives up.** It has no budget of 8, so it can't say whether a change is steady or comes early. It has no panel, so it can't say whether several viewers are harder to fool than one. The report makes no claim about either. The optional design A has both (9 versions of every scene, `--design A` in `tools/pressure.mjs`), but at this size it finds the 20-point drop in only 44% of the simulated studies.
 
 **Exclusion.** Anyone who finishes all 18 pairs and picks the same side every time leaves the main analysis. Their data stays, except when they withdraw. The report says how many people that removed and shows the main result without them (main) and with them (secondary). The rule is in `lab/switchlab/exclusions.toml`.
 
@@ -260,7 +274,7 @@ One task is one branch, reviewed before it is merged. "Type" is the kind of work
 | T08 | Participant pages | ui | T05 | 3 |
 | T09 | Region light with depth masks | feature | T03 | 3 |
 | T10 | Director v2 and Contrarian | feature | T07, T09 | 4 |
-| T11 | Optimization-pressure runner (Study 2) | feature | T06, T10 | 5 |
+| T11 | Optimization-pressure runner (Study 2, design B) | feature | T06, T10 | 5 |
 | T12 | Scout | feature | T06, T07 | 4 |
 | T13 | Results and story page | ui | T06, T07, T08 | 4 |
 | T14 | Hosted study | backend | T08 | 5 |
@@ -293,7 +307,7 @@ Never upload participant responses to any AI model. Free Gemini usage is [used t
 
 Families for the panel: Gemini and Qwen. Held-out viewer: Gemma. Gemma and Gemini come from the same company, so report the held-out result with that caveat, or swap in a different family if a free one is available.
 
-Study 1 needs 24 images x 3 repeats = 72 calls for each vision-only viewer, and 48 x 3 = 144 for the one that hears. On Groq at 60 a day that is two days. The cache must survive restarts.
+Study 1 needs 24 images x 3 repeats = 72 calls for each vision-only viewer, and 48 x 3 = 144 for the one that hears. On Groq at 60 a day that is two days. Study 2 (design B, 12 scenes) needs at most 456 calls to its one AI viewer, 8 days on Groq, and 60 to the held-out viewer. The cache must survive restarts.
 
 Preview and free models change. Adapters read model names from one config file, and every result records the exact model ID.
 
