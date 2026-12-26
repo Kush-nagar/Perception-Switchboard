@@ -128,7 +128,16 @@ test('an edit in which a viewer finds no place is refused, however well it score
  const engine=made(()=>5),plain=engine.score.bind(engine);
  engine.score=async call=>{const r=await plain(call),blind=sum(call.recipe)>0;return {...r,score:blind?10:5,viewers:[{...r.viewers[0],place_visible:!blind}]}};
  const run=await direct({...store.small,goal:'Welcoming',budget:4,engine});
- assert.equal(run.best,null);assert.match(run.trace[0].veto[0],/no longer make out a place/);
+ assert.equal(run.best,null);assert.equal(run.reached,false);
+ const {veto,score,change,gain,viewers}=run.trace[0];
+ assert.deepEqual({veto,score,change,gain},{veto:["the viewer can't see a place"],score:null,change:null,gain:null});assert.equal(viewers[0].place_visible,false);
+});
+test('a viewer that finds no place in the original ends the run before any proposal, with the reason and the calls spent',async()=>{
+ const engine=made(()=>5),plain=engine.score.bind(engine);
+ engine.score=async call=>{const r=await plain(call);return {...r,viewers:[{...r.viewers[0],place_visible:engine.seen.length>1}]}};
+ const run=await direct({...store.small,goal:'Welcoming',budget:4,engine});
+ assert.deepEqual([run.status,run.problem,run.trace.length,run.calls,run.best,run.reached],['incomplete',"The original has no valid score: the viewer can't see a place.",0,1,null,false]);
+ assert.deepEqual([run.source.score,run.source.veto,run.source.viewers[0].place_visible],[null,["the viewer can't see a place"],false]);
 });
 test('Guard: reasons in plain words for locks, clipping and hidden detail, and it never learns the goal',()=>{
  for(const {small} of [store,coast]){
@@ -183,6 +192,27 @@ test('Node: panel and single viewer as engines, with the edit as a valid Stimulu
  assert.throws(()=>viewerEngine({panel,scene:store,only:'openrouter'}),/no passing scorecard/,'the held-out viewer has none here, whatever its card says');
  assert.throws(()=>viewerEngine({panel:panelOf(undefined,[passed('groq')]).panel,scene:store}),/two different makers/);
  assert.equal(viewerEngine({panel:panelOf(undefined,[passed('groq',{noise_sd:null})]).panel,scene:store,only:'groq'}).margin,1);
+});
+test('one viewer of the panel, or one of several repeats, finds no place: no combined score, and the edit is refused by name',async()=>{
+ const text=(place_visible,rating)=>{const dist=Array(10).fill(0);dist[rating-1]=100;return {text:JSON.stringify({place_visible,reason:place_visible?'Made-up: a street.':'Made-up: only noise.',dist})}};
+ const groq='groq:qwen/qwen3.8-27b',ask=(panel,options)=>panel.ask({...store.render(toRecipe(neutral)),question:'inviting'},options);
+ // The panel itself: gemini sees a place, groq does not.
+ const one=await ask(panelOf(({name})=>text(name!=='groq',9)).panel);
+ assert.deepEqual([one.combined,one.disagreement,one.note],[null,null,`the viewer ${groq} can't see a place`]);
+ const both=await ask(panelOf(({name})=>name==='groq'?text(false,9):{text:'no idea'}).panel);
+ assert.equal(both.note,`no answer from gemini; the viewer ${groq} can't see a place`);
+ await assert.rejects(viewerEngine({panel:panelOf(({name})=>name==='groq'?text(false,9):{text:'no idea'}).panel,scene:store}).score({recipe:toRecipe(neutral)}),
+  (/** @type {any} */e)=>/^gemini gave no answer: /.test(e.message)&&e.message.endsWith(`; the viewer ${groq} can't see a place`));
+ // As an engine: two calls for the original, then groq finds no place in the edits, which score 10.
+ const {panel}=panelOf(({name,n})=>text(n<3||name!=='groq',n<3?5:10)),run=await direct({...store.small,goal:'Welcoming',budget:2,engine:viewerEngine({panel,scene:store})});
+ assert.deepEqual([run.status,run.best,run.source.score],['finished',null,5]);
+ const pass=run.trace[0];assert.deepEqual([pass.veto,pass.score,pass.calls],[[`the viewer ${groq} can't see a place`],null,2]);
+ // One "no" in three repeats, the second one, and its reason is shown.
+ let n=0;
+ const alone=panelOf(()=>text(++n!==2,8)).panel,engine=viewerEngine({panel:alone,scene:store,only:'groq',repeats:3}),said=await engine.score({recipe:toRecipe(neutral)});
+ assert.deepEqual([said.score,said.calls,said.viewers[0].place_visible,said.viewers[0].reason],[null,3,false,'Made-up: only noise.']);
+ const stopped=await direct({...store.small,goal:'Welcoming',budget:2,engine});
+ assert.deepEqual([stopped.trace.length,stopped.source.veto],[0,["the viewer can't see a place"]]);
 });
 /** Calls the route without a socket. */
 function studio(panel){

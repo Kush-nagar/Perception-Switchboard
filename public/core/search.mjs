@@ -6,6 +6,7 @@
 //
 // An engine is {kind:'rules'|'viewer'|'panel', viewers:[ids], margin, score({recipe,pixels,signal})}. score answers
 //   {score, calls, viewers:[{viewer,mean,reason,place_visible}]}   or throws, with `calls` on the error if some were spent.
+// A score does not count when a viewer answers place_visible false: such an edit is refused, and such an original ends the run.
 // It is never told the goal.
 import {clamp,round} from './math.mjs';
 import {axes,neutral,toRecipe} from './recipe.mjs';
@@ -51,6 +52,12 @@ export function readReason(reason){
       return hit?[{axis,level,word:hit[0],mask:near?.mask??null}]:[];
     }));
 }
+
+/**
+ * Why the ratings of a picture do not count: one line for each viewer that can't see a place in it. Empty: all count.
+ * null is not a "no": the rules baseline can't tell. @param {{viewer:string, place_visible:boolean|null}[]} viewers @returns {string[]}
+ */
+export const noPlace=viewers=>viewers.filter(v=>v.place_visible===false).map(v=>`the viewer${viewers.length>1?' '+v.viewer:''} can't see a place`);
 
 /** Numbers from 0 to 1 that depend on the seed only (mulberry32). */
 function dice(seed){
@@ -153,12 +160,13 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
       }
     }
   }
-  /** @returns {Promise<any>} null when the run has to stop */
+  /** @returns {Promise<any>} null when the run has to stop. With veto, and without a score, when a viewer can't see a place */
   async function judge(recipe,pixels){
     try{
       const r=await engine.score({recipe,pixels,signal});
       run.calls+=r.calls;
-      return r;
+      const veto=noPlace(r.viewers);
+      return veto.length?{...r,score:null,veto}:r;
     }catch(e){
       run.calls+=e.calls??0;
       if(signal?.aborted)run.status='cancelled';
@@ -172,6 +180,8 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
   if(!stopped()){
     const at=now(),r=await judge(plain,src);
     if(r)base=run.source={recipe:plain,...r,ms:Math.round(now()-at)};
+    // Nothing to compare an edit with.
+    if(r?.veto){run.status='incomplete';run.problem='The original has no valid score: '+r.veto.join(', ')+'.'}
   }
   while(run.status==='running'&&run.trace.length<budget&&!stopped()){
     const at=now(),{recipe,because,move=null,retreat=false}=propose();
@@ -183,10 +193,10 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
     if(!veto.length){
       r=await judge(recipe,pixels);
       if(!r)break;
-      if(r.viewers.some((v,i)=>v.place_visible===false&&run.source.viewers[i]?.place_visible!==false))veto=['A viewer can no longer make out a place.'];
+      veto=r.veto??[];
     }
     const from=feedback?base:run.source,pass={step:run.trace.length+1,recipe,because,changed:changes(from.recipe,recipe),from:from===run.source?0:from.step,
-      veto:veto.length?veto:null,score:r?.score??null,change:r?round(r.score-run.source.score):null,gain:r?round((r.score-base.score)*sense):null,
+      veto:veto.length?veto:null,score:veto.length?null:r.score,change:veto.length?null:round(r.score-run.source.score),gain:veto.length?null:round((r.score-base.score)*sense),
       viewers:r?.viewers??[],calls:r?.calls??0,ms:Math.round(now()-at)};
     run.trace.push(pass);
     last={...pass,move,retreat};

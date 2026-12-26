@@ -42,6 +42,8 @@ Run `npm ci`, then `npm run build`, and open `Perception-Switchboard.html` in a 
 
 A director is a bounded search with one goal, Welcoming or Eerie: a more, or less, inviting picture than the original. It changes light and color only, on the whole picture or, through masks, on the foreground, the distance and the light sources. A Guard without a model refuses edits that clip too much or hide detail. The story shows why each proposal was made, what changed and what judged it. Cancel keeps the finished passes.
 
+A rating does not count when the viewer can't see a place in the picture. One "no" is enough, from any viewer and in any repeat. Such an edit is refused with that reason, whatever its score. If it happens with the original, the run ends before the first proposal, because there is nothing to compare with. The rules baseline can't tell, so this never applies to it. `tools/pressure.mjs` stops and names the pairs when it happens in their final scores: leave those scenes out.
+
 ## Who judges
 
 Without any key the **rules baseline** judges: hand-written scores from average color and a track label. It does not see the scene.

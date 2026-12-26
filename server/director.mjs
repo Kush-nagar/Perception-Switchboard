@@ -8,6 +8,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {sha256,stimulusId} from '../contracts/index.mjs';
 import {maskFrom,render,rendererVersion} from '../public/core/render.mjs';
+import {noPlace} from '../public/core/search.mjs';
 import {folder,home,manifest} from './study/design.mjs';
 import {decode,encode} from './study/png.mjs';
 
@@ -65,10 +66,13 @@ export function viewerEngine({panel,scene,only=null,allowance={left:Infinity,use
    try{
     const r=await panel.ask({...scene.render(recipe),question:'inviting'},{repeats,only,allowance});
     const failed=r.viewers.find(v=>v.problem);
-    if(failed)throw Error(failed.name+' gave no answer: '+failed.problem.message);
+    if(failed)throw Error([failed.name+' gave no answer: '+failed.problem.message,...noPlace(r.viewers)].join('; '));
+    // One "no" among the repeats is enough, and then its reason is the one to read.
+    const viewers=r.viewers.map(v=>({viewer:v.viewer,mean:v.mean,sd:v.sd,reason:(v.results.find(x=>!x.place_visible)??v.results[0]).reason,place_visible:v.place_visible}));
+    if(noPlace(viewers).length)return {score:null,calls:spent(),viewers};
     const total=only===null?r.combined:r.viewers[0];
     if(!total)throw Error(r.note);
-    return {score:total.mean,calls:spent(),viewers:r.viewers.map(v=>({viewer:v.viewer,mean:v.mean,sd:v.sd,reason:v.results[0].reason,place_visible:v.results.every(x=>x.place_visible)}))};
+    return {score:total.mean,calls:spent(),viewers};
    }catch(e){throw Object.assign(e,{calls:spent()})}
   }
  };

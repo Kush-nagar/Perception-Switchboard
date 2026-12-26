@@ -195,6 +195,8 @@ test('the freeze needs the scores of every viewer the edits were made for and of
  await assert.rejects(engine.freeze(id),/Missing predictions for inviting/);
  await engine.importPredictions(without('fake:held-out').filter(p=>p.viewer!=='fake:two').slice(1),id);
  await assert.rejects(engine.freeze(id),(/** @type {any} */e)=>/of fake:two/.test(e.message)&&/held-out/.test(e.message)&&/rules:baseline inviting repeat 0 is missing/.test(e.message));
+ await engine.importPredictions(scores.map(p=>p.viewer==='fake:held-out'&&p.stimulus===w.pairs[0].edit.id?{...p,place_visible:false}:p),id);
+ await assert.rejects(engine.freeze(id),/the viewer fake:held-out can't see a place in the edit/);
  await engine.importPredictions(scores,id);
  await assert.rejects(engine.claim(id),/Unknown study/);
  assert.equal((await engine.freeze(id)).length,4);

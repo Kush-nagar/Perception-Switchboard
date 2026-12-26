@@ -4,6 +4,7 @@
 //   panel.status()                                  // who is in, who is not and why
 //   await panel.ask({stimulus,image,audio,question:'inviting'},{repeats:1})
 import {spread} from '../../contracts/index.mjs';
+import {noPlace} from '../../public/core/search.mjs';
 import {ViewerError} from './index.mjs';
 import {promptVersion} from './prompt.mjs';
 import {beyondNoise,readCards,suiteVersion} from './probes/index.mjs';
@@ -70,16 +71,20 @@ export function createPanel(viewers,{heldOut=heldOutViewer,cards=()=>readCards()
    return {members:members.map(({viewer,...m})=>m),refused,ready:makersOf(members)>1,
     held_out:out&&{id:out,maker:maker(out),note:same.length?'From the same maker as '+same.join(', ')+', so not fully independent.':null}};
   },
-  /** For the Results page. Goes over the candidates only, so nothing of the held-out viewer is in it. card is null when the suite was not run with today's questions, outdated says that there is an older run. */
+  /**
+   * For the Results page. Goes over the candidates only, so nothing of the held-out viewer is in it. card is null when the suite was not run with today's questions,
+   * outdated says that there is an older run. today: the real runs with today's questions, finished or not.
+   */
   scores(){
    const all=cards();
    return candidates.map(v=>{const {mine,current,card}=runsOf(v,all),shown=card??current.at(-1);
-    return {id:v.id,card:shown?pictureScores(shown):null,outdated:!shown&&mine.length>0};
+    return {id:v.id,card:shown?pictureScores(shown):null,outdated:!shown&&mine.length>0,
+     today:current.filter(c=>c.simulated===false).map(c=>({started:c.started,finished:Boolean(c.finished)}))};
    });
   },
   /**
    * Every viewer's own answers, then the combined distribution and how far they disagree.
-   * combined is null, with the reason in `note`, when a member is missing or all members come from one maker:
+   * combined is null, with the reason in `note`, when a member is missing, can't see a place in one of its answers, or all members come from one maker:
    * the average of a smaller panel would look like the real one.
    * @param {{stimulus:any, image:Buffer, audio?:Buffer|null, question?:string}} call
    * @param {{repeats?:number, only?:string|null, allowance?:import('./index.mjs').Allowance|null}} [options] more repeats lower each viewer's noise and cost that many calls.
@@ -98,10 +103,11 @@ export function createPanel(viewers,{heldOut=heldOutViewer,cards=()=>readCards()
      catch(e){if(!e.kind)throw e;problem={kind:e.kind,message:e.message}}
     }
     const dist=results.length?average(results.map(r=>r.dist)):null;
-    return {name:m.name,viewer:m.id,maker:m.maker,noise_sd:m.noise_sd,results,problem,dist,...(dist?spread(dist):{mean:null,sd:null})};
+    return {name:m.name,viewer:m.id,maker:m.maker,noise_sd:m.noise_sd,results,problem,place_visible:results.length?results.every(r=>r.place_visible):null,dist,...(dist?spread(dist):{mean:null,sd:null})};
    }));
    const missing=viewers.filter(v=>v.problem).map(v=>v.name);
-   const note=missing.length?'no answer from '+missing.join(', '):makersOf(members)<2?'all members come from one maker':null;
+   const lacking=[...missing.length?['no answer from '+missing.join(', ')]:[],...noPlace(viewers)];
+   const note=lacking.length?lacking.join('; '):makersOf(members)<2?'all members come from one maker':null;
    if(note)return {stimulus:stimulus.id,question,viewers,combined:null,disagreement:null,note};
    const pairs=viewers.flatMap((a,i)=>viewers.slice(i+1).map(b=>{
     const points=round(Math.abs(a.mean-b.mean));

@@ -57,15 +57,16 @@ export function readFolder(folder){
  return names.filter(n=>n.endsWith('.json')).map(n=>JSON.parse(readFileSync(join(folder,n),'utf8')));
 }
 /**
- * `outdated`: this computer has only runs with earlier questions. The page then says so beside the result. A committed one is `current`: a test sees to it.
- * `running`: the panel's own card has today's questions. If it is newer than the newest finished one, it is not finished.
+ * `outdated`: the result shown, or every run if there is none, is from earlier questions. A committed one is `current`: a test sees to it.
+ * `running`: a run with today's questions is newer than the result shown and not finished.
  * The newest finished scorecard of a viewer, or how far it is. The scores of an unfinished run stay on the server.
  * The page calls these results real, so a simulated scorecard never counts.
- * @param {{id:string, card?:any, outdated?:boolean}} viewer as the panel names it @param {any[]} cards
+ * @param {{id:string, outdated?:boolean, today?:{started:string,finished:boolean}[]}} viewer as the panel names it @param {any[]} cards
  */
-export function stateOf({id,card=null,outdated=false},cards){
+export function stateOf({id,outdated=false,today=[]},cards){
  const done=cards.filter(c=>c.viewer===id&&c.finished&&c.simulated===false).sort((a,b)=>a.started<b.started?-1:1).at(-1);
- return {id,card:done?showCard(done):null,running:done?card?.started>done.started:Boolean(card)||begun.includes(id),outdated:outdated&&!done?.current};
+ return {id,card:done?showCard(done):null,running:today.some(r=>!r.finished&&(!done||r.started>done.started))||(!done&&begun.includes(id)),
+  outdated:done?!done.current&&!today.some(r=>r.started===done.started):outdated};
 }
 /**
  * One row per viewer. None of `scores` may be of the held-out viewer.
