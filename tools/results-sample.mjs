@@ -28,7 +28,7 @@ try{
  for(const q of Object.values(report.questions))for(const s of q.failure?.stimuli??[])s.image=png(readFileSync(join(dir,'sim','media',s.render_sha+'.png')));
  const {card}=await run(rulesViewer,{load:loadViewers,folder:join(dir,'cards')});
  const panel=createPanel(loadViewers({env:{}}),{cards:()=>[]});
- const viewers=viewerRows(pictureScores(card),panel.scores(),panel.heldOut);
+ const viewers=viewerRows(pictureScores(card),panel.scores().map(({today,...v})=>v),panel.heldOut);
  writeFileSync(file,'// Written by tools/results-sample.mjs, never by hand. The people and the AI viewers in `report` are SIMULATED.\nexport default '
   +JSON.stringify({report,viewers,blank:png(pictures().blank),problems:[]},null,1)+';\n');
  console.log('Wrote '+file);

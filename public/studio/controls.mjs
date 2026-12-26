@@ -59,7 +59,7 @@ function engineNote(imported,ai){
  const v=state.viewers;
  if(offline)return 'AI viewers need the local server.';
  if(v===null)return 'Could not ask the server about AI viewers, so the rules baseline is used.';
- if(v&&!v.members.length)return 'No AI viewer has passed the blindness suite yet, so the rules baseline is used.';
+ if(v&&!v.members.length)return 'No AI viewer has passed the blindness suite on this computer yet, so the rules baseline is used.';
  if(v&&imported)return 'AI viewers judge library scenes only: an imported picture never leaves your browser.';
  return ai&&hasSound()?'AI viewers judge the silent picture. They never hear the tracks.':'';
 }

@@ -81,7 +81,7 @@ export default async function director({ browser, page, origin }) {
   // a. Rules, no key
   await fakeViewers(page, { list: [], refused: [{ name: 'gemini', id: 'gemini:fake', why: 'no scorecard' }] });
   await open(page, origin);
-  assert.match(await page.locator('#engineNote').innerText(), /No AI viewer has passed the blindness suite yet, so the rules baseline is used/);
+  assert.match(await page.locator('#engineNote').innerText(), /No AI viewer has passed the blindness suite on this computer yet, so the rules baseline is used/);
   await page.locator('#refused summary').click();
   assert.match(await page.locator('#refused').innerText(), /gemini:fake: no scorecard/);
   assert.equal(await page.locator('#regions fieldset').count(), 3, 'three masks of the store');
@@ -322,6 +322,31 @@ export default async function director({ browser, page, origin }) {
   await finished(p);
   assert.equal(await p.locator('#callsNote').innerText(), 'The server did not say how many calls were sent. At most 12.');
 
+  // A viewer that finds no place: first in an edit that scores 9, then in the original.
+  for (const at of [2, 1]) {
+    p = await fresh();
+    await fakeViewers(p, { score: (route, body, n) => route.fulfill({ json: { score: n === at ? null : 5, calls: 1,
+      viewers: [{ viewer: 'groq:fake', mean: n === at ? 9 : 5, reason: 'Made-up reason.', place_visible: n !== at }] } }) });
+    await open(p, origin);
+    await p.locator('#engine').selectOption('viewer:groq');
+    await p.locator('#run').click();
+    await finished(p);
+    const story = await p.locator('#log .side').textContent(), [blind] = (await runJSON(p)).run.filter(Boolean);
+    assert.match(story, /groq:fake · 9\.0, not counted · “Made-up reason\.”/);
+    assert.doesNotMatch(story, /undefined|NaN|null/);
+    if (at === 2) {
+      const first = await passes(p, 0).last().textContent();
+      assert.match(first, /Pass 1 · Refused: no place visible/);
+      assert.match(first, /the viewer can't see a place/);
+      assert.deepEqual([blind.trace[0].veto, blind.trace[0].score, blind.best], [["the viewer can't see a place"], null, null]);
+    } else {
+      assert.match(story, /No edit was made: the viewer can't see a place in the original\./);
+      assert.match(story, /Incomplete: 0 of 11 proposals finished\. The original has no valid score: the viewer can't see a place\./);
+      assert.match(story, /The original · ✕ no valid score/);
+      assert.deepEqual([blind.trace.length, blind.calls, blind.source.veto], [0, 1, ["the viewer can't see a place"]]);
+    }
+  }
+
   // Masks that do not load are not the same as a scene without masks.
   p = await fresh();
   await p.route('**/library/masks/**', (route) => route.abort());
@@ -329,7 +354,7 @@ export default async function director({ browser, page, origin }) {
   assert.match(await p.locator('#regions').innerText(), /^The masks of this scene did not load, so only the whole picture can be edited\.$/);
   await context.close();
   assert.deepEqual(errors, []);
-  console.log('PASS D3. A failing viewer leaves an incomplete story with its passes; a refused or silent start is survivable; an early failure and missing masks are told');
+  console.log('PASS D3. A failing viewer leaves an incomplete story with its passes; a refused or silent start is survivable; an early failure, missing masks and a viewer that sees no place are told');
 
   // h. The portable file, built by the caller
   const portable = await browser.newContext({ offline: true });

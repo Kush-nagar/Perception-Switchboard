@@ -39,13 +39,14 @@ function world(t,{scenes=8,cap=100000}={}){
  t.after(()=>{store.close();rmSync(data,{recursive:true,force:true})});
  const clock={now:Date.UTC(2026,0,1)};
  /** Set to let a request go wrong. */
- const world={data,library,items,list,asked,lines,clock,store,fault:/** @type {any} */(null)};
+ const world={data,library,items,list,asked,lines,clock,store,fault:/** @type {any} */(null),/** Set to let a viewer find no place. */blind:/** @type {any} */(null)};
  const load=()=>Object.fromEntries(Object.entries(loadViewers({config,store,now:()=>clock.now,env:{}})).map(([name,v])=>[name,{...v,async ask(call){
   const stored=v.state(call);
   if(!stored||call.again){
    if(!(call.allowance?.left<1)){world.fault?.(name,call);asked.push({name,repeat:call.repeat??0,key:v.key(call)})}
   }
-  return v.ask(call);
+  const r=await v.ask(call);
+  return world.blind?.(name,call)?{...r,place_visible:false}:r;
  }}]));
  const cards=()=>['gemini','groq'].map(n=>({suite:suiteVersion,viewer:'fake:'+n,prompt_version:promptVersion,hears:false,started:'2026-01-01',status:'passed',noise_sd:.1,probes:[]}));
  const options={data,library,load,cards,log:x=>lines.push(x)};
@@ -183,6 +184,51 @@ test('an unusable answer stays recorded until --retry-failed asks once more',asy
  assert.match(bad.said,/made-up-0, viewer: 0 of 32 proposals, 0 calls.*not JSON/);
  assert.match(bad.said,/1 of 16 searches.*--retry-failed/);
  assert.equal((await w.run('--design','B','--live','--retry-failed')).done,true);
+});
+
+test('a viewer finds no place: never a chosen edit, never an original, and no final score goes unnoticed',async t=>{
+ const first=world(t),live=['--design','B','--live'];
+ await first.run(...live);
+ const at=first.read('runs.json').choices.find(c=>c.optimizer==='viewer'&&c.budget===32&&c.beat_original),edit=first.read('pairs.json').pairs.find(p=>p.id===at.pair).edit;
+ // While searching: the edit that won before is refused, although it has the highest score.
+ const w=world(t,{scenes:9});
+ const searching=w.blind=(name,call)=>name==='groq'&&call.repeat===0&&call.stimulus.render_sha===edit.render_sha;
+ assert.equal((await w.run(...live)).done,true);
+ const {run}=w.read('runs.json').runs.find(r=>r.scene===at.scene&&r.optimizer==='viewer'),pass=run.trace[at.step-1];
+ assert.deepEqual([pass.recipe,pass.veto,pass.score],[edit.recipe,["the viewer can't see a place"],null]);
+ assert.ok(w.read('pairs.json').pairs.filter(p=>p.optimizer==='viewer').every(p=>p.edit.render_sha!==edit.render_sha));
+ // In a final score, here of the held-out viewer. The file of the earlier start must not stay.
+ const bad=w.read('pairs.json').pairs.find(p=>p.source.scene==='made-up-3'&&p.optimizer==='viewer'&&p.budget===32);
+ w.blind=(name,call)=>searching(name,call)||(name==='openrouter'&&call.stimulus.render_sha===bad.edit.render_sha);
+ const final=await w.run(...live);
+ assert.equal(final.done,false);
+ assert.match(final.said,/made-up-3, viewer, budget 32: the viewer fake:openrouter can't see a place in the edit/);
+ assert.match(final.said,/No predictions\.json was written.*Leave the scenes out with --scenes and name another folder with --out/);
+ assert.ok(!existsSync(join(w.out,'predictions.json')));
+ const calls=w.asked.length,rest=w.items.map(s=>s.id).filter(id=>id!=='made-up-3').join();
+ assert.equal((await w.run(...live,'--scenes',rest,'--out',join(w.data,'second'))).done,true);
+ assert.equal(w.asked.length,calls,'nothing is asked twice');
+ // In an original, while searching: the other searches go on, then it stops, and the next start stops before any call.
+ const o=world(t,{scenes:9});
+ o.blind=(name,call)=>name==='groq'&&call.repeat===0&&call.stimulus.scene==='made-up-0'&&!call.stimulus.recipe.global.light;
+ const why=/^Error: made-up-0: The original has no valid score: the viewer can't see a place\.\nLeave this scene out with --scenes/;
+ await assert.rejects(o.run(...live),why);
+ assert.ok(!existsSync(o.out));
+ const spent=o.asked.length;
+ await assert.rejects(o.run(...live),why);
+ assert.equal(o.asked.length,spent);
+});
+
+test('it switches the waiting after an HTTP 503 on, for the search and for the held-out viewer',async t=>{
+ const w=world(t),naps=[],given=[],limits={audio:false,per_day:1000,per_minute:1000,day_zone:'UTC'};
+ const config={groq:{...limits,adapter:'groq',model:'made-up'},openrouter:{...limits,adapter:'openrouter',model:'made-up:free'}};
+ const load=options=>{given.push(options);return loadViewers({config,env:{PS_GROQ_API_KEY:'a',PS_OPENROUTER_API_KEY:'b'},store:w.store,now:()=>w.clock.now,
+  request:/** @type {any} */(async()=>new Response('{}',{status:503})),sleep:async ms=>{naps.push(ms);w.clock.now+=ms},...options})};
+ const lines=[],cards=()=>[{...w.options.cards()[1],viewer:'groq:made-up'}];
+ assert.equal(await main(['--live'],{...w.options,load,cards,log:x=>lines.push(x)}),false);
+ assert.deepEqual(naps,[1,2,5,10].map(m=>m*60000));
+ assert.ok(lines.includes('groq: HTTP 503. Try 2 of 5 in 1 minute.'));
+ assert.ok(given.length===2&&given.every(o=>o?.patient),'the held-out viewer is loaded on its own');
 });
 
 test('what it refuses, before anything is sent',async t=>{

@@ -6,9 +6,9 @@ import {display,render} from './stage.mjs';
 import {sync} from './controls.mjs';
 import {checkSound,preview} from './director.mjs';
 let selected=0,session,order,step;
-/** The predicted score of a side and who gave it. In Solo, A has no run of its own, but the viewers of B did judge the original. Not so the rules: they also go by B's track label. */
+/** The predicted score of a side and who gave it. A viewer that saw no place in the original predicted nothing. In Solo, A has no run of its own, but the viewers of B did judge the original. Not so the rules: they also go by B's track label. */
 function predicted(i,arm){
- const own=state.run[i],other=state.run[1-i],same=other?.source&&other.engine.kind!=='rules'&&JSON.stringify(other.source.recipe)===JSON.stringify(arm.recipe);
+ const [own,other]=[i,1-i].map(n=>state.run[n]?.source?.veto?null:state.run[n]),same=other?.source&&other.engine.kind!=='rules'&&JSON.stringify(other.source.recipe)===JSON.stringify(arm.recipe);
  const judged=own?.source?[own,own.best??own.source]:same?[other,other.source]:null;
  return judged?{score:judged[1].score,judged_by:judged[0].engine.viewers}:{score:arm.score,judged_by:['rules:baseline']};
 }

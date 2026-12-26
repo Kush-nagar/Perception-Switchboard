@@ -4,7 +4,7 @@ import {$,el,fmt} from '../dom.mjs';
 import {toRecipe,neutral} from '../core/recipe.mjs';
 import {render} from '../core/render.mjs';
 import {names,placeName} from '../core/guard.mjs';
-import {goals} from '../core/search.mjs';
+import {goals,noPlace} from '../core/search.mjs';
 import {state} from './state.mjs';
 import {drawPixels} from './stage.mjs';
 
@@ -21,6 +21,7 @@ function list(items,parent){const ul=el('ul','',parent);for(const item of items)
 function verdict(run){
  const running=run.status==='running';
  if(!run.source)return running?'Judging the original…':'The original was not judged, so there is no score.';
+ if(run.source.veto)return 'No edit was made: '+run.source.veto.join(', ')+' in the original.';
  if(!run.trace.length)return running?'Working…':'No proposal was finished.';
  const {best}=run,{sense}=goals[run.goal],word=sense>0?'more inviting':'less inviting';
  const step=best&&points(run.source.score)+' → '+points(best.score);
@@ -35,8 +36,10 @@ function picture(recipe,label,parent){
  drawPixels(c,render(state.small,recipe,state.smallMasks));
 }
 function opinions(viewers,parent){
- for(const v of viewers)line(who(v.viewer)+' · '+points(v.mean)+' · “'+v.reason+'”',parent,'said');
+ for(const v of viewers)line(who(v.viewer)+' · '+points(v.mean)+(v.place_visible===false?', not counted':'')+' · “'+v.reason+'”',parent,'said');
 }
+/** The Guard refuses before any viewer is asked. */
+const refusedBy=t=>noPlace(t.viewers).length?'Refused: no place visible':'Refused by the Guard';
 function passView(run,t){
  const d=el('details','');d.open=true;
  const summary=el('summary','',d);
@@ -50,14 +53,14 @@ function passView(run,t){
  list(t.changed.map(changeText),d);
  if(t.veto){
   const box=el('div','',d);box.className='refused';
-  el('b',t.score===null?'✕ Refused by the Guard':'✕ Refused: no place visible',box);
+  el('b','✕ '+refusedBy(t),box);
   list(t.veto,box);
  }else line('Score '+points(t.score)+' · '+(t.change>0?'+':'')+points(t.change)+' against the original',d,'score');
  opinions(t.viewers,d);
  line(calls(t.calls)+' · '+time(t.ms),d,'fine');
  return {d,update(){
   const best=run.best===t;
-  head.textContent='Pass '+t.step+' · '+(t.score===null?'Refused by the Guard':t.veto?'Refused, no place visible':points(t.score)+(best?' · best':''));
+  head.textContent='Pass '+t.step+' · '+(t.veto?refusedBy(t):points(t.score)+(best?' · best':''));
   d.className=best?'pass best':'pass';
  }};
 }
@@ -75,7 +78,7 @@ function column(parent,title){
   if(run.source&&!source.className){
    source.className='source';
    picture(toRecipe(neutral),'The original picture',source);
-   el('b','The original · '+points(run.source.score),source);
+   el('b','The original · '+(run.source.veto?'✕ no valid score':points(run.source.score)),source);
    opinions(run.source.viewers,source);
   }
   while(shown.length<run.trace.length){

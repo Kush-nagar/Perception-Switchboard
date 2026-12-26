@@ -30,11 +30,17 @@ export function pairView(id){
  const path='/api/study/media/'+id;
  return {id,question,left:path+'/left',right:path+'/right'};
 }
-/** What the scores need besides being complete: those the edits were made for, and one viewer that no edit was made for. */
+/** One line for each pair with a picture in which a viewer can't see a place. Its rating does not count, so the pair has no score. */
+export const blindScores=(pairs,predictions)=>{
+ const no=predictions.filter(p=>!p.place_visible);
+ return pairs.flatMap(p=>[...new Set(no.filter(x=>[p.source.id,p.edit.id].includes(x.stimulus)).map(x=>`${p.source.scene}, ${p.optimizer}, budget ${p.budget}: the viewer ${x.viewer} can't see a place in the ${x.stimulus===p.edit.id?'edit':'original'}`))]);
+};
+/** What the scores need besides being complete: those the edits were made for, one viewer that no edit was made for, and a place seen in every picture. */
 export function scoreErrors(pairs,predictions){
  const used=new Set(pairs.flatMap(p=>p.viewers)),have=new Set(predictions.map(p=>p.viewer));
  return [...[...used].filter(v=>!have.has(v)).sort().map(v=>'Missing predictions of '+v+', which edits were made for'),
-  ...[...have].some(v=>!used.has(v))?[]:['Missing predictions of the held-out viewer: one that no edit was made for']];
+  ...[...have].some(v=>!used.has(v))?[]:['Missing predictions of the held-out viewer: one that no edit was made for'],
+  ...blindScores(pairs,predictions)];
 }
 /**
  * The lists, in the order people see them. They come in blocks of as many lists as there are scenes. List k shows scene (i+k) at position i,

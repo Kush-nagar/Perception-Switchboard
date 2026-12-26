@@ -14,9 +14,12 @@
 // The final scores are new answers (repeat 1 and up), never the ones the Director chose by. Those are too high for the edit that won,
 // the more so the more proposals it had to beat, even if the edit is no better.
 //
+// A rating does not count when the viewer can't see a place. In a search such an edit is refused. When it happens with an original, or in the final scores,
+// the tool names the scene and stops without predictions.json: a pair without a valid score can't be in the study, and the scene has to be left out.
+//
 // Written to --out: pairs.json for tools/study.mjs create, media/, predictions.json for import-predictions, and runs.json with every search and
 // how each edit was chosen. All of it is for the operator and must never reach a participant.
-import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
@@ -26,7 +29,7 @@ import {neutral,toRecipe} from '../public/core/recipe.mjs';
 import {direct,goals,rulesEngine} from '../public/core/search.mjs';
 import {openScene,viewerEngine} from '../server/director.mjs';
 import {home,manifest} from '../server/study/design.mjs';
-import {designs,leastScenes,stimuliOf} from '../server/study/pairs.mjs';
+import {blindScores,designs,leastScenes,stimuliOf} from '../server/study/pairs.mjs';
 import {ViewerError,loadViewers} from '../server/viewers/index.mjs';
 import {createPanel,heldOutViewer} from '../server/viewers/panel.mjs';
 import {rulesViewer} from '../server/viewers/probes/rules.mjs';
@@ -82,10 +85,11 @@ function chosenScenes(library,wanted){
 
 /**
  * @param {string[]} argv
- * @param {{data?:string, library?:string|URL, load?:()=>Record<string,any>, cards?:()=>any[], log?:(text:string)=>void}} [options]
+ * @param {{data?:string, library?:string|URL, load?:typeof loadViewers, cards?:()=>any[], log?:(text:string)=>void}} [options]
  * @returns {Promise<boolean>} true when all edits and scores are made
  */
-export async function main(argv,{data=fileURLToPath(new URL('../data/',import.meta.url)),library=home,load=()=>loadViewers({patient:console.log}),cards,log=console.log}={}){
+export async function main(argv,{data=fileURLToPath(new URL('../data/',import.meta.url)),library=home,load:loader=loadViewers,cards,log=console.log}={}){
+ const load=()=>loader({patient:log});
  const {values:o}=parseArgs({args:argv,options:{design:{type:'string',default:'B'},viewer:{type:'string',default:'groq'},scenes:{type:'string'},
   repeats:{type:'string',default:'1'},out:{type:'string',default:join(data,'pressure')},live:{type:'boolean'},'retry-failed':{type:'boolean'}}});
  if(!Object.hasOwn(designs,o.design))throw Error('Unknown design '+o.design+'. Known: '+Object.keys(designs).join(', '));
@@ -120,6 +124,11 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
   });
  }
 
+ /** Stops when a viewer saw no place in an original: asking again gives the stored answer, so no later run could finish. */
+ function checkOriginals(){
+  const found=[...new Set(jobs.filter(j=>j.run.source?.veto).map(j=>`${j.scene.id}: ${j.run.problem}`))];
+  if(found.length)throw Error(found.join('\n')+'\nLeave '+(found.length>1?'these scenes':'this scene')+' out with --scenes. All other answers are kept.');
+ }
  log('Reading what the cache already has. With many finished searches this takes a minute or two.');
  // What the cache already has, without sending anything. The rules baseline comes first: it is free and shows a scene whose first proposals are all refused.
  const jobs=[];
@@ -129,6 +138,7 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
   else if(optimizer==='rules')throw Error(`${scene.id}: ${job.run.problem}`);
   jobs.push(job);
  }
+ checkOriginals();
  // The held-out viewer is loaded here for the final scores only.
  const outside=load()[heldOutViewer],scorers=[...names.map(n=>viewers[n]),outside],open=()=>jobs.filter(j=>!j.edits);
  /** One final score is one new answer per picture and repeat. */
@@ -171,6 +181,7 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
   if(job.run.status==='finished')job.edits=edits(job);
   log(`${job.scene.id}, ${job.optimizer}: ${job.run.trace.length} of ${most} proposals, ${job.run.calls} calls${job.edits?'':'. '+job.run.problem}`);
  }
+ checkOriginals();
  const again='Run the same command again later: finished answers are kept.'+(retry?'':' --retry-failed asks once more for the unusable ones.');
  if(open().length){
   log(`${open().length} of ${jobs.length} searches are not finished. ${again}`);
@@ -208,7 +219,14 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
   log('The final scores are not complete. '+again);
   return false;
  }
- writeFileSync(at('predictions.json'),json([...predictions,...done.flatMap(d=>d.results)]));
+ const all=[...predictions,...done.flatMap(d=>d.results)],blind=blindScores(pairs,all);
+ if(blind.length){
+  // One of an earlier start with fewer repeats would hide this.
+  rmSync(at('predictions.json'),{force:true});
+  log(`These pairs have no valid score:\n${blind.join('\n')}\nNo predictions.json was written, so no study can use these pairs. Leave the scenes out with --scenes and name another folder with --out. All other answers are kept.`);
+  return false;
+ }
+ writeFileSync(at('predictions.json'),json(all));
  log(`Every edit and original has its scores.\nnode tools/study.mjs create --design pairs --pairs "${at('pairs.json')}"\nnode tools/study.mjs import-predictions "${at('predictions.json')}" --study <the id it prints>`);
  return true;
 }

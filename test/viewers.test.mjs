@@ -197,6 +197,16 @@ test('after a 503 a patient viewer sends the same call again after 1, 2, 5 and 1
  const broken=run([()=>new Response('{}',{status:500})]);await assert.rejects(broken.viewers.groq.ask(call),{kind:'trouble'});assert.deepEqual([broken.calls.length,broken.lines],[1,[]]);
  const quick=setup([down]);await assert.rejects(quick.viewers.groq.ask(call),{kind:'trouble'});assert.deepEqual([quick.calls.length,quick.naps],[1,[]]);
 });
+test('tools/score.mjs switches the waiting after a 503 on',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'score-503-')),set=join(dir,'set.json'),lines=[];
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ writeFileSync(join(dir,'a.png'),image);writeFileSync(join(dir,'a.wav'),audio);
+ writeFileSync(set,JSON.stringify({stimuli:[stimulus],media:{[stimulus.render_sha]:'a.png',[stimulus.track_sha]:'a.wav'}}));
+ /** @type {any} */let s;
+ const load=options=>(s=setup([()=>new Response('{}',{status:503}),good],options)).viewers;
+ assert.equal(await scoreMain(['--set',set,'--viewers','groq','--repeats','1'],{load,log:x=>lines.push(x)}),true);
+ assert.deepEqual(s.naps,[60000]);assert.ok(lines.includes('groq: HTTP 503. Try 2 of 5 in 1 minute.'));
+});
 test('never a paid or a different model',async()=>{
  const load=(name,more)=>()=>setup([good],{config:{[name]:{...file[name],...more}}});
  assert.throws(load('openrouter',{model:'google/gemma-4-31b-it'}),/paid model/);

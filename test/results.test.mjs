@@ -71,7 +71,7 @@ test('a scorecard replaces "not run yet" with its two picture probes; an unfinis
  assert.deepEqual(of([card('gemini:g',{probes}),card('gemini:g',{started:'2',status:'open'})]),
   {started:'1',status:'passed',simulated:true,blank:{status:'pass',ratings:[2]},photo:{status:'pass',ratings:[7]}});
  assert.equal(of([card('gemini:g',{status:'open'})]).status,'open');
- assert.deepEqual(panelOf([card('gemini:g',{prompt_version:'old'})]).scores()[0],{id:'gemini:g',card:null,outdated:true});
+ assert.deepEqual(panelOf([card('gemini:g',{prompt_version:'old'})]).scores()[0],{id:'gemini:g',card:null,outdated:true,today:[]});
 });
 const save=(dir,...cards)=>{mkdirSync(dir,{recursive:true});cards.forEach((c,i)=>writeFileSync(join(dir,i+'.json'),JSON.stringify(c)));return dir};
 const finished=(viewer,started,rating,more={})=>card(viewer,{started,finished:'later',simulated:false,answers:[{}],probes:[{id:'blank',title:'Blank',status:'pass',finding:'f',ratings:[rating]}],...more});
@@ -94,8 +94,11 @@ test('the committed scorecards: shown on a fresh clone, real and finished, and a
  const none=place(t),old=finished('gemini:g','1',4,{prompt_version:'old'}),open=finished('gemini:g','2',4,{finished:null,status:'open'});
  const marks=(published,...cards)=>{save(scores,...cards);const v=readResults(panelOf(cards),dir,published).body.viewers.find(v=>v.id==='gemini:g');return [Boolean(v.card),v.running,v.outdated]};
  save(none,groq,real.find(c=>c.viewer==='rules:baseline'));
- assert.deepEqual(marks(none,old),[true,false,true]);assert.deepEqual(marks(none,old,open),[true,true,false]);
+ assert.deepEqual(marks(none,old),[true,false,true]);assert.deepEqual(marks(none,old,open),[true,true,true],'the old result keeps its label while a new run is under way');
+ assert.deepEqual(marks(none,finished('gemini:g','1',4),open),[true,true,false],'a repeat with the same questions');
+ assert.deepEqual(marks(none,finished('gemini:g','3',4),open),[true,false,false],'a run given up before the result is not in progress');
  rmSync(join(scores,'1.json'));
+ assert.deepEqual(marks(none,open),[false,true,false]);
  save(none,finished('gemini:g','3',5));assert.deepEqual(marks(none,old),[true,false,false],'a committed result is current');
  save(scores,finished(begun[0],'2099',4));assert.equal(row(begun[0]).card.probes[0].ratings[0],4);assert.equal(row(begun[0]).running,false);
  save(scores,finished('groq:x','2099',4,{viewer:begun[0],finished:null}));assert.equal(row(begun[0]).running,true);assert.doesNotMatch(JSON.stringify(row(begun[0])),/ratings/,'no partial scores');
