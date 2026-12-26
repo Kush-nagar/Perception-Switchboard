@@ -18,6 +18,11 @@ export function maker(id){
 }
 const average=lists=>lists[0].map((_,i)=>lists.reduce((s,l)=>s+l[i],0)/lists.length);
 const round=x=>Math.round(x*100)/100;
+/** What the Results page may know of a scorecard: did it pass, and the two picture probes. @param {any} card */
+export function pictureScores(card){
+ const of=id=>{const p=card.probes.find(p=>p.id===id);return p?{status:p.status,ratings:p.ratings}:null};
+ return {started:card.started,status:card.status,simulated:card.simulated,blank:of('blank'),photo:of('photo')};
+}
 /** How many rating points the average person must move to turn one distribution into the other. Also sees a difference that equal means hide. */
 export function distance(a,b){
  let gap=0,sum=0;
@@ -38,11 +43,15 @@ export function createPanel(viewers,{heldOut=heldOutViewer,cards=()=>readCards()
  for(const name of Object.keys(viewers))if(viewers[name].id===out)delete viewers[name];
  const candidates=Object.values(viewers);
 
+ /** The runs of one viewer. `current` are those with today's questions, `card` is the last finished one of them. */
+ function runsOf(v,all){
+  const mine=all.filter(c=>c.viewer===v.id),current=mine.filter(c=>c.prompt_version===promptVersion&&c.suite===suiteVersion&&c.hears===v.hears);
+  return {mine,current,card:current.findLast(c=>c.status!=='open')};
+ }
  function look(){
   const all=cards(),members=[],refused=[];
   for(const v of candidates){
-   const mine=all.filter(c=>c.viewer===v.id),current=mine.filter(c=>c.prompt_version===promptVersion&&c.suite===suiteVersion&&c.hears===v.hears);
-   const card=current.findLast(c=>c.status!=='open');
+   const {mine,current,card}=runsOf(v,all);
    // Every run stays visible, so nobody can repeat a probe until it passes and keep quiet about it.
    const entry={name:v.name,id:v.id,maker:maker(v.id),runs:mine.map(c=>({started:c.started,prompt_version:c.prompt_version,suite:c.suite,status:c.status}))};
    if(card?.status==='passed')members.push({...entry,noise_sd:card.noise_sd,viewer:v});
@@ -54,10 +63,19 @@ export function createPanel(viewers,{heldOut=heldOutViewer,cards=()=>readCards()
  const makersOf=list=>new Set(list.map(m=>m.maker)).size;
 
  return {
+  /** Its name only. */
+  heldOut:out,
   status(){
    const {members,refused}=look(),same=members.filter(m=>out&&m.maker===maker(out)).map(m=>m.id);
    return {members:members.map(({viewer,...m})=>m),refused,ready:makersOf(members)>1,
     held_out:out&&{id:out,maker:maker(out),note:same.length?'From the same maker as '+same.join(', ')+', so not fully independent.':null}};
+  },
+  /** For the Results page. Goes over the candidates only, so nothing of the held-out viewer is in it. card is null when the suite was not run with today's questions, outdated says that there is an older run. */
+  scores(){
+   const all=cards();
+   return candidates.map(v=>{const {mine,current,card}=runsOf(v,all),shown=card??current.at(-1);
+    return {id:v.id,card:shown?pictureScores(shown):null,outdated:!shown&&mine.length>0};
+   });
   },
   /**
    * Every viewer's own answers, then the combined distribution and how far they disagree.
