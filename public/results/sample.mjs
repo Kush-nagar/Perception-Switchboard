@@ -12,8 +12,8 @@ export default {
   },
   "stamp": {
    "data_sha256": "847fe767c42c42215a1e03adca9007ee2d59554996fd1fc564ed0361a6f14208",
-   "commit": "5e1ef7d9a0946ae34326e897d97f02eeb1b2e6d3",
-   "uncommitted_changes": true
+   "commit": "8fb88e3f894807f8f7c8ecf3ef161a1484d2e3f1",
+   "uncommitted_changes": false
   },
   "notes": [],
   "sample": {
@@ -2148,7 +2148,7 @@ export default {
    "id": "rules:baseline",
    "role": "rules",
    "card": {
-    "started": "2026-12-26T17:35:20.410Z",
+    "started": "2026-12-26T17:36:08.559Z",
     "status": "failed",
     "simulated": false,
     "blank": {
