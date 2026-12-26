@@ -77,6 +77,12 @@ test('lists: 18 different pairs, balanced, and a scene returns as rarely and as 
   }
   // The first people already see everything equally often, not only the full number of them.
   for(let k=0;k<study.lists.length;k+=n)assert.deepEqual(count(study.lists.slice(k,k+n).flat()),Array(9*n).fill(2));
+  // Each budget and optimizer is seen early, late and in between.
+  const places=Object.groupBy(study.lists.flatMap(list=>list.map((id,i)=>({i,cell:byId.get(id).budget+byId.get(id).optimizer}))),x=>x.cell);
+  for(const [cell,seen] of Object.entries(places)){
+   assert.ok(new Set(seen.map(x=>x.i)).size>=10,cell+' is tied to a few positions');
+   assert.ok(Math.abs(seen.reduce((s,x)=>s+x.i,0)/seen.length-8.5)<3.5,cell+' is mostly early or late');
+  }
   assert.notDeepEqual(study.lists[0].map(id=>byId.get(id).budget+byId.get(id).optimizer),study.lists[n].map(id=>byId.get(id).budget+byId.get(id).optimizer));
   assert.deepEqual(build().study.lists,study.lists,'the seed decides');
   assert.notDeepEqual(build({seed:8}).study.lists,study.lists);
@@ -246,7 +252,8 @@ test('the tool: create from a file, score set, freeze, count and export',async t
  await engine.choose({code,id:pair.id,choice:'right',ms:5});
  db.close();
  assert.equal(await tool('count',id),'counted');
- assert.deepEqual(Object.keys(exported[0]),['study','places','pairs','stimuli','participants','choices','failed']);
+ assert.equal(exported[0].simulated,true,'the mark of the file stays with the study');
+ assert.deepEqual(Object.keys(exported[0]),['simulated','study','places','pairs','stimuli','participants','choices','failed']);
  await tool('export',id);
  const [head,row,...rest]=readFileSync(join(w.data,'exports',`ratings-${id}.csv`),'utf8').trim().split('\r\n').map(x=>x.split(','));
  const get=name=>row[head.indexOf(name)];
@@ -263,4 +270,5 @@ test('the count of a pair study reaches the lab',{skip:spawnSync('uv',['--versio
  lines.length=0;
  await main(['count',id],options);
  assert.match(lines.join('\n'),/Usable people: 0 of 24/);
+ assert.match(lines.join('\n'),/SIMULATED DATA \(made-up material/);
 });

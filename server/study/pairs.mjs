@@ -30,7 +30,8 @@ export function scoreErrors(pairs,predictions){
 /**
  * The lists, in the order people see them. They come in blocks of as many lists as there are scenes. List k shows scene (i+k) at position i,
  * so a scene comes back as rarely and as late as it can. Position i has one budget and optimizer in the whole block, so a block shows every
- * pair equally often, and a list shows each budget and optimizer together twice.
+ * pair equally often, and a list shows each budget and optimizer together twice. Then each list is mixed in ways that keep all of this,
+ * so that a budget is not always early or late.
  * @param {string[][]} table a row per scene, with a pair id for each budget and optimizer
  */
 function arrange(table,seed){
@@ -40,7 +41,13 @@ function arrange(table,seed){
   let order;
   // A scene never comes back with the same optimizer: small and large budgets often end in nearly the same edit.
   for(let i=0;!order||order.some((c,a)=>order.some((d,b)=>b>a&&(b-a)%n===0&&c%3===d%3));i++)order=shuffle(cells,seed,`pairs:${block}:cells:${i}`);
-  for(let k=0;k<n;k++)lists.push(order.map((cell,i)=>rows[(i+k)%n][cell]));
+  for(let k=0;k<n;k++){
+   const mix=(items,what)=>shuffle(items,seed,`pairs:${block}:${k}:${what}`),turns=Array.from({length:n},(_,i)=>i),more=perPerson%n;
+   // Scenes that come once more than the others stay in front, so every scene still returns after n pairs.
+   const first=[...mix(turns.slice(0,more),'front'),...mix(turns.slice(more),'rest')];
+   const visits=turns.map(turn=>mix(order.flatMap((cell,i)=>i%n===turn?[cell]:[]),'visits:'+turn));
+   lists.push(order.map((_,i)=>rows[(first[i%n]+k)%n][visits[first[i%n]][Math.floor(i/n)]]));
+  }
  }
  return lists;
 }
@@ -51,9 +58,10 @@ export function repeatsText(scenes){
  return `Each person sees ${text}.`+(scenes<perPerson?` ${scenes-1} other pairs come before a scene returns, and its original is in the pair every time.`:'');
 }
 /**
- * @param {{pairs:any, load:(sha:string)=>Uint8Array, library?:string|URL, seed?:number, places?:number}} options places: people per list
+ * @param {{pairs:any, load:(sha:string)=>Uint8Array, library?:string|URL, seed?:number, places?:number, simulated?:boolean}} options
+ *  places: people per list. simulated: the edits are made up, which every export then says
  */
-export function buildPairs({pairs,load,library=home,seed=7,places=2}){
+export function buildPairs({pairs,load,library=home,seed=7,places=2,simulated=false}){
  if(!Array.isArray(pairs)||!pairs.length)throw Error('The pairs file has no pairs');
  pairs.forEach((p,i)=>{const wrong=problems('pair',p);if(wrong.length)throw Error(`Pair ${i+1}: ${wrong.join('; ')}`)});
  const scenes=[...new Set(pairs.map(p=>p.source.scene))].sort(compare),items=manifest(library,'scenes');
@@ -79,6 +87,6 @@ export function buildPairs({pairs,load,library=home,seed=7,places=2}){
  });
  return {
   study:{id:'s'+randomBytes(6).toString('hex'),status:'draft',pairs:pairs.map(p=>p.id).sort(compare),lists:arrange(table,seed),predictions_sha:null,seed,frozen_at:null},
-  pairs,stimuli:stimuliOf(pairs),conditions:{},places,media
+  pairs,stimuli:stimuliOf(pairs),conditions:{},places,media,...simulated?{simulated:true}:{}
  };
 }

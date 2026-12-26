@@ -88,7 +88,7 @@ export async function demoStudy({silent=false,pairs=0,sounds,places=15,port=0}={
  let bundle;
  if(pairs){
   const made=madeUpPairs(library);
-  bundle=buildPairs({pairs:made.pairs,load:sha=>made.files.get(sha),library,places});
+  bundle=buildPairs({pairs:made.pairs,load:sha=>made.files.get(sha),library,places,simulated:true});
  }else{
   const full=buildLightSound({library,places});
   bundle=silent?withoutSound(full):full;

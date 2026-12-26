@@ -36,10 +36,10 @@ export function createPostgresStore(address,{key=process.env.PS_STORE_KEY,guest=
  }
  return {
   kind:'postgres',rpc,getMedia,
-  async createStudy({study,stimuli,conditions,places,media,pairs}){
+  async createStudy({study,stimuli,conditions,places,media,pairs,simulated}){
    // One request per file: all of them together would be too large. A file without a study does no harm.
    for(const m of media)await rpc('ps_put_media',{p_sha:m.sha,p_type:m.type,p_data:Buffer.from(m.data).toString('base64')});
-   return rpc('ps_create_study',{p_study:study,p_bundle:{stimuli,conditions,places,pairs}});
+   return rpc('ps_create_study',{p_study:study,p_bundle:{stimuli,conditions,places,pairs,simulated}});
   },
   getStudy:id=>guest?rpc('ps_open_study',{p_ref:id}):rpc('ps_get_study',{p_id:id}),
   listStudies:()=>rpc('ps_list_studies'),

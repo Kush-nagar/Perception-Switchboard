@@ -49,7 +49,7 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
    if(!Object.hasOwn(media??{},sha))throw Error('The pairs file names no media for '+sha);
    return readFileSync(resolve(dirname(file),media[sha]));
   };
-  const bundle=buildPairs({pairs,load,library,seed:Number(o.seed??7),places:Number(o.places??2)});
+  const bundle=buildPairs({pairs,load,library,seed:Number(o.seed??7),places:Number(o.places??2),simulated:!!simulated});
   if(simulated)log('SIMULATED edits. This draft is for testing only.');
   return bundle;
  }

@@ -111,7 +111,7 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   if(!paired(study))fail(422,'Invalid answer');
   return {position,study};
  }
- async function createPairs({study,pairs,places,media}){
+ async function createPairs({study,pairs,places,media,simulated}){
   check(problems('pair-study',study));
   if(!Array.isArray(pairs)||!Array.isArray(media))fail(422,'Expected pairs and media lists');
   check(pairs.flatMap(p=>problems('pair',p)));
@@ -122,7 +122,7 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   for(const m of media)if(!(m?.data instanceof Uint8Array)||sha256(m.data)!==m.sha)errors.push('Media hash mismatch');
   for(const s of stimuli)if(!media.some(m=>m.sha===s.render_sha))errors.push('Missing media');
   check(errors);
-  if(!await store.createStudy({study,pairs,stimuli,conditions:{},places,media}))fail(409,'Study already exists');
+  if(!await store.createStudy({study,pairs,stimuli,conditions:{},places,media,simulated:simulated?true:undefined}))fail(409,'Study already exists');
   return study.id;
  }
  return {
@@ -284,10 +284,10 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   },
   /** @returns {Promise<any>} */
   async export(id){
-   const {study,places,stimuli,conditions,predictions,pairs}=await get(id);
+   const {study,places,stimuli,conditions,predictions,pairs,simulated}=await get(id);
    if(study.status!=='draft'&&hash(predictions)!==study.predictions_sha)fail(409,'Prediction hash mismatch');
    const {participants,responses,attention,failed}=await store.results(id);
-   if(paired(study))return {study,places,pairs,stimuli:stimuli.map(s=>({...s,predictions:predictions.filter(p=>p.stimulus===s.id)})),
+   if(paired(study))return {...simulated?{simulated}:{},study,places,pairs,stimuli:stimuli.map(s=>({...s,predictions:predictions.filter(p=>p.stimulus===s.id)})),
     participants:participants.map(({code,list,dropped,answered})=>({code,list,answered,status:statusOf(study,{list,dropped,answered})})),choices:responses,failed};
    return {study,places,stimuli:stimuli.map(s=>({...s,...conditions[s.id],predictions:predictions.filter(p=>p.stimulus===s.id)})),
     participants:participants.map(({code,list,dropped,answered})=>({code,list,answered,questions:questions(study,{code}),

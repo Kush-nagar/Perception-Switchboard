@@ -64,9 +64,9 @@ export function createSqliteStore(db){
  }
  return {
   kind:'sqlite',getStudy,participant,seen,
-  createStudy({study,stimuli,conditions,places,media,pairs}){
+  createStudy({study,stimuli,conditions,places,media,pairs,simulated}){
    return transaction(()=>{
-    if(!run('INSERT OR IGNORE INTO studies VALUES (?,?,?,?)',study.id,json(study),json({stimuli,conditions,places,pairs}),'[]'))return false;
+    if(!run('INSERT OR IGNORE INTO studies VALUES (?,?,?,?)',study.id,json(study),json({stimuli,conditions,places,pairs,simulated}),'[]'))return false;
     for(const m of media)run('INSERT OR IGNORE INTO media VALUES (?,?,?)',m.sha,m.type,m.data);
     return true;
    });
