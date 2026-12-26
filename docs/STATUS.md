@@ -52,7 +52,7 @@ Decided on 26 December 2026: the code is under the MIT license, with the name Ku
 **Gate G1**
 - Groq passed the live check and the blindness suite. Finish Gemini's run with `node tools/blindness.mjs --viewers gemini`: 27 calls in all, two days.
 - The two OpenRouter viewers, with `PS_OPENROUTER_API_KEY` set in that window. The account's privacy settings must allow free models that train on inputs.
-  1. `node tools/live-check.mjs openrouter,omni`: 2 calls. "Heard sound" must be true for omni, and the reasoning tokens should be 0.
+  1. `node tools/live-check.mjs openrouter,omni`: 2 calls. "Heard sound" must be true for omni, and the reasoning tokens should be 0. A first try on 26 December got no answer: HTTP 503 for the held-out viewer, and omni did not answer within 2 minutes.
   2. `node tools/blindness.mjs --viewers openrouter,omni`: 36 calls, 9 for the held-out viewer and 27 for omni.
 - See whether the OpenRouter account has ever bought 10 credits. If not, it gets 50 free calls a day instead of 1,000: enough for both steps on one day, but Study 1 then takes 5 days for these two instead of 2.
 - Confirm the Gemini model. No Study 1 Gemini scoring before that.

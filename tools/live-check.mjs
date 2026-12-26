@@ -29,6 +29,7 @@ export async function main(argv,{viewers=undefined,log=console.log}={}){
  for(const n of names)if(!Object.hasOwn(viewers,n))throw Error('Unknown viewer '+n+'. Configured: '+Object.keys(viewers).join(', '));
  const webp=readFileSync(new URL('../public/media/store.webp',import.meta.url)),audio=beep();
  let ok=0,bad=0;
+ const thinking=v=>v.reasoning?` Reasoning ${JSON.stringify(v.reasoning)}, tokens spent on it: ${v.reasoned()??'not reported'}.`:'';
  for(const n of names){
   // NVIDIA lists PNG and JPEG only.
   const v=viewers[n],image=v.budget==='openrouter'?pictures().photo:webp;
@@ -36,12 +37,11 @@ export async function main(argv,{viewers=undefined,log=console.log}={}){
   const stimulus={id:stimulusId(/** @type {any} */(fields)),...fields};
   try{
    const r=await v.ask({stimulus,image,audio,fresh:true,tries:1});ok++;
-   log(`OK    ${n} (${v.id}) in ${r.ms} ms. Place visible: ${r.place_visible}. Heard sound: ${r.heard_audio}. Mean ${r.mean}, spread ${r.sd}. "${r.reason}"`+
-    (v.reasoning?` Reasoning ${JSON.stringify(v.reasoning)}, tokens spent on it: ${v.reasoned()??'not reported'}.`:''));
+   log(`OK    ${n} (${v.id}) in ${r.ms} ms. Place visible: ${r.place_visible}. Heard sound: ${r.heard_audio}. Mean ${r.mean}, spread ${r.sd}. "${r.reason}"`+thinking(v));
   }catch(e){
    if(!e.kind)throw e;
    if(e.kind==='setup')log(`SKIP  ${n} (${v.id}): ${e.message}`);
-   else{bad++;log(`FAIL  ${n} (${v.id}): ${e.message}`)}
+   else{bad++;log(`FAIL  ${n} (${v.id}): ${e.message}${e.kind==='failed'?'.'+thinking(v):''}`)}
   }
  }
  return ok>0&&!bad;

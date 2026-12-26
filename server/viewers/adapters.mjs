@@ -50,7 +50,7 @@ export const adapters={
    return {url,headers,body:{...rest,messages:[{...message,content:[...message.content,...sound]}],reasoning:v.reasoning,
     ...(v.structured?{response_format:{type:'json_schema',json_schema:{name:'answer',strict:true,schema:answerSchema}}}:{})}};
   },
-  check(v,bad){if(v.audio&&!/omni/.test(v.model))bad(v.model+' does not hear, so audio must be false');if(!v.model.endsWith(':free'))bad(v.model+' is a paid model. Only names ending in ":free" are allowed')}
+  check(v,bad){if(!v.reasoning)bad('reasoning is missing: the model would decide, and nobody would know');if(v.audio&&!/omni/.test(v.model))bad(v.model+' does not hear, so audio must be false');if(!v.model.endsWith(':free'))bad(v.model+' is a paid model. Only names ending in ":free" are allowed')}
  },
  ollama:{
   local:'Ollama on this computer',same,

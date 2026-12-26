@@ -219,6 +219,11 @@ test('a viewer finds no place: never a chosen edit, never an original, and no fi
  const half=await more.run(...live,'--repeats','2');
  assert.match(half.said,/can't see a place in the [^]*The final scores are not complete/);
  assert.ok(!existsSync(join(more.out,'predictions.json')));
+ // Stopped by hand right after such an answer: the old file is already gone.
+ writeFileSync(join(more.out,'predictions.json'),'[]');
+ more.fault=(name,call)=>{if(name==='openrouter'&&call.repeat===2)throw Error('interrupted')};
+ await assert.rejects(more.run(...live,'--repeats','2'),/interrupted/);
+ assert.ok(!existsSync(join(more.out,'predictions.json')));
  // Said at once, also while other final scores are still missing: here the last ones hit a daily cap.
  const early=world(t,{cap:20});
  early.blind=name=>name==='openrouter';
@@ -237,7 +242,7 @@ test('a viewer finds no place: never a chosen edit, never an original, and no fi
 
 test('it switches the waiting after an HTTP 503 on, for the search and for the held-out viewer',async t=>{
  const w=world(t),naps=[],given=[],limits={audio:false,per_day:1000,per_minute:1000,day_zone:'UTC'};
- const config={groq:{...limits,adapter:'groq',model:'made-up'},openrouter:{...limits,adapter:'openrouter',model:'made-up:free'}};
+ const config={groq:{...limits,adapter:'groq',model:'made-up'},openrouter:{...limits,adapter:'openrouter',model:'made-up:free',reasoning:{enabled:false}}};
  const load=options=>{given.push(options);return loadViewers({config,env:{PS_GROQ_API_KEY:'a',PS_OPENROUTER_API_KEY:'b'},store:w.store,now:()=>w.clock.now,
   request:/** @type {any} */(async()=>new Response('{}',{status:503})),sleep:async ms=>{naps.push(ms);w.clock.now+=ms},...options})};
  const lines=[],cards=()=>[{...w.options.cards()[1],viewer:'groq:made-up'}];

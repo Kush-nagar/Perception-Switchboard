@@ -44,7 +44,8 @@ export default async function results({page,origin}){
   const said=s.answers[0].dist.map((_,k)=>s.answers.reduce((sum,a)=>sum+a.dist[k],0)),most=Math.max(...said),tallest=Math.max(...drawn[i]);
   said.forEach((n,k)=>assert.ok(Math.abs(drawn[i][k]/tallest-n/most)<.02,`Version ${i+1}: the bar for rating ${k+1} does not match its number`));
  });
- assert.doesNotMatch(await text(),/\bproves?\b|undefined|NaN|\bnull\b/i);
+ // \b: "nano" is part of a model name.
+ assert.doesNotMatch(await text(),/\bproves?\b|undefined|\bNaN\b|\bnull\b/i);
  console.log('PASS R1. Results page: scores, charts and the miss show the numbers of the report');
 
  for(const [width,height] of [[1280,900],[390,844]]){

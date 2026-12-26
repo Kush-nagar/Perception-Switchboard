@@ -262,6 +262,7 @@ test('the reasoning setting is stored with every answer, and another setting is 
  assert.equal((await short.viewers.omni.ask(call)).cached,false);assert.deepEqual(JSON.parse(short.calls[0].init.body).reasoning,{max_tokens:200});
  await viewers.groq.ask(call);assert.ok(!('reasoning' in store.get(viewers.groq.key({stimulus,question:'inviting',repeat:0}))));
  assert.throws(()=>setup([good],{config:{groq:{...file.groq,reasoning:{enabled:true}}}}),/only openrouter/);
+ assert.throws(()=>setup([good],{config:{omni:{...file.omni,reasoning:undefined}}}),/reasoning is missing/);
 });
 test('an answer that the token limit cut off is an error, also when it can be read',async()=>{
  const cut={gemini:()=>({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:good}]}}]}),ollama:()=>({message:{content:good},done_reason:'length'})};
@@ -464,6 +465,8 @@ test('live check sends one request per model, also when limited',async()=>{
  assert.equal(lines.filter(l=>/Reasoning \{"enabled":false\}, tokens spent on it: not reported/.test(l)).length,2);
  const thinks=setup([()=>Response.json({...wrap('openrouter',good,file.omni.model),usage:{cost:0,completion_tokens_details:{reasoning_tokens:12}}})],{maxWait:0}),said=[];
  await liveCheck(['omni'],{viewers:thinks.viewers,log:x=>said.push(x)});assert.match(said[0],/spent on it: 12\./);
+ const long=setup([()=>Response.json({choices:[{finish_reason:'length',message:{content:null}}],usage:{completion_tokens_details:{reasoning_tokens:2000}}})],{maxWait:0});
+ await liveCheck(['omni'],{viewers:long.viewers,log:x=>said.push(x)});assert.match(said[1],/^FAIL.*token limit.*spent on it: 2000\./);
  const limited=setup([()=>Response.json({},{status:429,headers:{'retry-after':'0'}})],{maxWait:0});
  assert.equal(await liveCheck(['groq'],{viewers:limited.viewers,log(){}}),false);assert.equal(limited.calls.length,1);
  const down=setup([()=>new Response('{}',{status:503})],{maxWait:0});

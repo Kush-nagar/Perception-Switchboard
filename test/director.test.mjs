@@ -162,8 +162,8 @@ test('Guard: hiding most edges of one region is refused although the whole pictu
 const config={
  gemini:{adapter:'gemini',model:'gemini-helium',audio:true,per_day:1000,per_minute:1000,day_zone:'UTC'},
  groq:{adapter:'groq',model:'qwen/qwen3.8-27b',audio:false,per_day:1000,per_minute:1000,day_zone:'UTC'},
- openrouter:{adapter:'openrouter',model:'nvidia/nemotron-3.5-super-vl:free',audio:false,per_day:1000,per_minute:1000,day_zone:'UTC'},
- omni:{adapter:'openrouter',model:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',audio:true,per_day:1000,per_minute:1000,day_zone:'UTC'}
+ openrouter:{adapter:'openrouter',model:'nvidia/nemotron-3.5-super-vl:free',audio:false,reasoning:{enabled:false},per_day:1000,per_minute:1000,day_zone:'UTC'},
+ omni:{adapter:'openrouter',model:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',audio:true,reasoning:{enabled:false},per_day:1000,per_minute:1000,day_zone:'UTC'}
 };
 const passed=(name,more={})=>({suite:suiteVersion,viewer:config[name].adapter+':'+config[name].model,prompt_version:promptVersion,hears:config[name].audio,started:'2026-01-01',status:'passed',noise_sd:.1,probes:[],...more});
 function panelOf(reply=(/** @type {any} */_)=>/** @type {any} */({}),cards=[passed('gemini'),passed('groq'),passed('openrouter'),passed('omni')]){
