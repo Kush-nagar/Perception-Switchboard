@@ -68,7 +68,7 @@ def _save(fig, folder, name, summary, title, note):
     fig.text(0.01, 1 - 0.12 / top, title, ha="left", va="top", fontsize=12, fontweight="bold")
     fig.text(0.01, 1 - 0.38 / top, note, ha="left", va="top", color=SOFT)
     if summary["simulated"]:
-        fig.text(0.99, 0.08 / top, "SIMULATED DATA, not real people", ha="right", va="bottom", fontweight="bold")
+        fig.text(0.99, 0.08 / top, summary.get("label") or "SIMULATED DATA, not real people", ha="right", va="bottom", fontweight="bold")
     fig.savefig(folder / name, metadata={"Software": None})
     plt.close(fig)
 
