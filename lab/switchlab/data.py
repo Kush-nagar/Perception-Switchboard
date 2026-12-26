@@ -72,8 +72,9 @@ def load(path, rules_path=RULES) -> Data:
     return data
 
 
-def read(path, rules_path=RULES) -> Data:
-    """Like load, but a study without any usable person is fine. "-" reads standard input."""
+def read(path, rules_path=RULES, picks=False) -> Data:
+    """Like load, but a study without any usable person is fine. "-" reads standard input.
+    picks: also take a study of the Scout's picks, which has no light and sound versions. Enough for counting people, not for the analysis."""
     raw, rules = sys.stdin.buffer.read() if str(path) == "-" else Path(path).read_bytes(), read_rules(rules_path)
     try:
         export = json.loads(raw)
@@ -81,12 +82,13 @@ def read(path, rules_path=RULES) -> Data:
         attention = export["attention"]
         extra = ("light", "sound", "predictions")
         conditions = [{k: s[k] for k in extra} for s in export["stimuli"]]
-        stimuli = [{k: v for k, v in s.items() if k not in extra} for s in export["stimuli"]]
+        stimuli = [{k: v for k, v in s.items() if k not in (*extra, "reason")} for s in export["stimuli"]]
+        picks = picks and all("reason" in s for s in export["stimuli"])
     except (ValueError, KeyError, TypeError) as e:
         raise SystemExit(f"{path} is not a study export ({type(e).__name__}: {e})") from None
     predictions = [p for c in conditions for p in c["predictions"]]
     _check("study", [study]), _check("stimulus", stimuli), _check("response", responses), _check("attention", attention), _check("viewer-result", predictions)
-    if any(c["light"] not in ("warm", "cold") or c["sound"] not in ("calm", "tense") for c in conditions):
+    if not picks and any(c["light"] not in ("warm", "cold") or c["sound"] not in ("calm", "tense") for c in conditions):
         raise SystemExit("This analysis needs a light and sound study: every stimulus warm or cold, and calm or tense")
     known = {s["id"] for s in stimuli}
     if known != set(study["stimuli"]) or len(known) != len(stimuli):

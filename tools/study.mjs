@@ -8,9 +8,13 @@ import {fileURLToPath} from 'node:url';
 import {openStudyStore} from '../server/study/store.mjs';
 import {createStudyEngine,csv} from '../server/study/engine.mjs';
 import {buildLightSound} from '../server/study/design.mjs';
+import {buildPicks} from '../server/study/picks.mjs';
+import {readSet} from './score.mjs';
 
 const usage=`Usage:
   node tools/study.mjs create --design light-sound [--scenes a,b,...] [--tracks a,b,...] [--seed N] [--places 15]
+  node tools/study.mjs create --design picks [--picks data/scout/picks.json] [--set data/scout/set.json] [--seed N] [--places 3]
+                           a later study from the picks of tools/scout.mjs. Never Study 1.
   node tools/study.mjs import-predictions <file> [--study ID]
   node tools/study.mjs freeze ID | close ID | export ID | list
   node tools/study.mjs count ID    usable people against the target of 40. Shows no ratings and no results.`;
@@ -23,17 +27,27 @@ function countPeople(text){
 /** @param {string[]} argv */
 export async function main(argv,{data=fileURLToPath(new URL('../data/',import.meta.url)),db=join(data,'sessions.db'),library=undefined,log=console.log,counter=countPeople}={}){
  const {values:v,positionals:[command,id,...rest]}=parseArgs({args:argv,allowPositionals:true,options:{
-  design:{type:'string'},scenes:{type:'string'},tracks:{type:'string'},seed:{type:'string'},places:{type:'string'},study:{type:'string'}
+  design:{type:'string'},scenes:{type:'string'},tracks:{type:'string'},seed:{type:'string'},places:{type:'string'},study:{type:'string'},
+  picks:{type:'string'},set:{type:'string'}
  }});
  if(rest.length||!['create','import-predictions','freeze','close','list','export','count'].includes(command)||
   Boolean(id)===['create','list'].includes(command))throw Error(usage);
+ /** @param {typeof v} o */
+ function picked(o){
+  const picks=JSON.parse(readFileSync(o.picks??join(data,'scout','picks.json'),'utf8'));
+  const bundle=buildPicks({picks,...readSet(o.set??join(data,'scout','set.json')),library,seed:Number(o.seed??7),places:Number(o.places??3)});
+  if(picks.simulated)log('SIMULATED predictions chose these picks. This draft is for testing only.');
+  return bundle;
+ }
  mkdirSync(data,{recursive:true});
  const connection=new DatabaseSync(db);
  try{
   const engine=createStudyEngine(openStudyStore(connection),{library});
   if(command==='create'){
-   if(v.design!=='light-sound')throw Error('Use --design light-sound');
-   const bundle=buildLightSound({library,scenes:v.scenes?.split(','),tracks:v.tracks?.split(','),seed:Number(v.seed??7),places:Number(v.places??15)});
+   const scout=v.design==='picks',other=scout?['scenes','tracks']:['picks','set'];
+   if(!scout&&v.design!=='light-sound')throw Error('Use --design light-sound or --design picks');
+   if(other.some(k=>v[k]!==undefined))throw Error(`--${other.join(' and --')} do not belong to --design ${v.design}`);
+   const bundle=scout?picked(v):buildLightSound({library,scenes:v.scenes?.split(','),tracks:v.tracks?.split(','),seed:Number(v.seed??7),places:Number(v.places??15)});
    const study=await engine.create(bundle),dir=join(data,'studies',study),file=join(dir,'set.json'),media={};
    mkdirSync(dir,{recursive:true});
    for(const m of bundle.media){
@@ -42,7 +56,9 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
    }
    writeFileSync(file,JSON.stringify({stimuli:bundle.stimuli,media}));
    log(study);
-   log('node tools/score.mjs --set "'+file+'" --viewers <names>');
+   if(scout)log('A draft from the picks of the Scout, for a study after Study 1. Study 1 keeps its own design. The reason of each pick stays on the server.');
+   if(scout)log('Before anyone takes part: public/study/study.mjs still promises 12 pictures with sound and asks for headphones. This study is silent and shows '+bundle.study.lists[0].length+'. Change that text first.');
+   log('node tools/score.mjs --set "'+file+'" --viewers <names>'+(scout?' --questions '+bundle.study.questions.join(','):''));
   }else if(command==='import-predictions'){
    log(await engine.importPredictions(JSON.parse(readFileSync(id,'utf8')),v.study));
   }else if(command==='freeze'){

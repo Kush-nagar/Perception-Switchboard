@@ -59,7 +59,7 @@ def load(export, picks, rules_path=RULES) -> Data:
     """A study of picks. data.read wants the four versions of the light and sound study, so this is its short form for any edits."""
     try:
         study, people, responses, attention = (export[k] for k in ("study", "participants", "responses", "attention"))
-        extra = ("light", "sound", "predictions")
+        extra = ("light", "sound", "reason", "predictions")
         stimuli = [{k: v for k, v in s.items() if k not in extra} for s in export["stimuli"]]
         predictions = [p for s in export["stimuli"] for p in s["predictions"]]
     except (KeyError, TypeError) as e:
