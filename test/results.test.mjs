@@ -103,6 +103,12 @@ test('nothing of the held-out viewer but its name reaches the browser',async t=>
  const after=await ask(broken);
  assert.match(after.problems.join(),/scorecard could not be read/);assert.doesNotMatch(JSON.stringify(after),/planted|7\.654/);
 });
+test('of several viewers that may be shown, the largest miss is picked and all their misses are counted',()=>{
+ const s=summary(),q=s.questions.inviting,big=q.failures[0];
+ q.failures=[{...big,viewer:heldOutViewer+':h'},big,{...big,viewer:'groq:small',predicted:big.actual,picked_from:5}];
+ const {failure}=pickReport(s,ids[heldOutViewer]).questions.inviting;
+ assert.equal(failure.viewer,'gemini:g');assert.equal(failure.picked_from,big.picked_from+5);
+});
 test('pictures and sounds: only those of the shown miss, and only while they are unchanged',async t=>{
  const dir=place(t),s=summary(),at=join(dir,'studies','s1');
  const png=pictures().blank,{sha256}=await import('../contracts/index.mjs'),sound=Buffer.from('RIFF simulated'),other=Buffer.from('not asked for');

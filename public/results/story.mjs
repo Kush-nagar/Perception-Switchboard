@@ -150,7 +150,7 @@ function miss(f,question,level,made){
  };
  return [
   h('p',{class:'lead'},`${nameOf(f.viewer)} predicted that the ${f.effect} would move the “${question}” rating of `,h('b',null,f.scene),' by ',h('b',null,change(f.predicted)),crowd==='people'?' points. People moved by ':' points. The made-up people moved by ',h('b',null,change(f.actual)),'.'),
-  h('p',null,`How it was chosen: the largest miss on “${question}” of all the AI viewers in the charts. The viewer that is kept aside never takes part in this choice. It is the largest of ${f.picked_from} misses, so part of it is chance. The four versions of the scene:`),
+  h('p',null,`How it was chosen: the largest miss on “${question}” of all the AI viewers in the charts. Sound does not count for a viewer that gets no sound. The viewer that is kept aside never takes part in this choice. It is the largest of ${f.picked_from} misses, so part of it is chance. The four versions of the scene:`),
   h('div',{class:'versions'},f.stimuli.map(card)),
   h('p',{class:'size'},`${f.n_people} ${crowd}, 1 scene, ${f.n_ratings} ratings`),
   more('Trace: every answer of the viewer and every setting',
@@ -183,7 +183,7 @@ function story(data,photo,level){
   }else out.push(part('Predicted against actual change',h('p',null,'This report has no AI viewer that predicted every scene, so there is nothing to compare yet.')));
   // The server picks the largest miss per question. The main question goes first.
   const asked=[main,...others].find(k=>r.questions[k].failure);
-  if(asked)out.push(part('One miss, in full',...miss(r.questions[asked].failure,asked,level+1,made)));
+  if(asked)out.push(part('One miss, in full',asked!==main&&h('p',null,`No viewer in the charts has a miss to show on “${main}”, so this one is from “${asked}”.`),...miss(r.questions[asked].failure,asked,level+1,made)));
  }else out.push(part('Can AI viewers predict how people react?',h('p',null,'The report has no ratings of how inviting the places feel.')));
  const left=[...Object.entries(r.sample.people_excluded).map(([k,v])=>['People: '+k,String(v)]),...Object.entries(r.sample.trials_excluded).map(([k,v])=>['Ratings: '+k,String(v)])];
  out.push(part('The small print',
