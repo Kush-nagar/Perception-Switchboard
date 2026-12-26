@@ -90,8 +90,13 @@ test('the committed scorecards: shown on a fresh clone, real and finished, and a
  save(scores,{...newer,started:'2000-01-01T00:00:00.000Z'});assert.deepEqual(row().card,showCard(groq),'an older one never counts');
  save(scores,newer);assert.equal(row().card.started,newer.started);
  assert.doesNotMatch(JSON.stringify(readResults(panel,dir).body.viewers),/9\.87|"dist"/,'only the probes leave the server');
- const old={...panel,scores:()=>[{id:groq.viewer,card:null,outdated:true}]};
- assert.equal(readResults(old,dir).body.viewers.find(v=>v.id===groq.viewer).outdated,true,'a result from earlier questions is marked');
+ // An old finished run, alone and then beside a new unfinished one, as the real panel sees them.
+ const none=place(t),old=finished('gemini:g','1',4,{prompt_version:'old'}),open=finished('gemini:g','2',4,{finished:null,status:'open'});
+ const marks=(published,...cards)=>{save(scores,...cards);const v=readResults(panelOf(cards),dir,published).body.viewers.find(v=>v.id==='gemini:g');return [Boolean(v.card),v.running,v.outdated]};
+ save(none,groq,real.find(c=>c.viewer==='rules:baseline'));
+ assert.deepEqual(marks(none,old),[true,false,true]);assert.deepEqual(marks(none,old,open),[true,true,false]);
+ rmSync(join(scores,'1.json'));
+ save(none,finished('gemini:g','3',5));assert.deepEqual(marks(none,old),[true,false,false],'a committed result is current');
  save(scores,finished(begun[0],'2099',4));assert.equal(row(begun[0]).card.probes[0].ratings[0],4);assert.equal(row(begun[0]).running,false);
  save(scores,finished('groq:x','2099',4,{viewer:begun[0],finished:null}));assert.equal(row(begun[0]).running,true);assert.doesNotMatch(JSON.stringify(row(begun[0])),/ratings/,'no partial scores');
 });

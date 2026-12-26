@@ -109,7 +109,7 @@ The numbers come from the scorecards in [results/blindness/](results/blindness),
 
 ## Human studies: not run yet
 
-**Nobody has taken part in either study, and there are no human ratings. Every rating shown in the app is simulated.**
+**Nobody has taken part in either study, and there are no human ratings. Every human rating shown in the app is simulated.**
 
 | | Study 1: light and sound | Study 2: fooling the AI viewer |
 |---|---|---|

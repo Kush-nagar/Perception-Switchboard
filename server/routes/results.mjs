@@ -57,14 +57,15 @@ export function readFolder(folder){
  return names.filter(n=>n.endsWith('.json')).map(n=>JSON.parse(readFileSync(join(folder,n),'utf8')));
 }
 /**
- * `outdated`: the panel knows only runs with earlier questions. The page then says so beside the result.
+ * `outdated`: this computer has only runs with earlier questions. The page then says so beside the result. A committed one is `current`: a test sees to it.
+ * `running`: the panel's own card has today's questions. If it is newer than the newest finished one, it is not finished.
  * The newest finished scorecard of a viewer, or how far it is. The scores of an unfinished run stay on the server.
  * The page calls these results real, so a simulated scorecard never counts.
  * @param {{id:string, card?:any, outdated?:boolean}} viewer as the panel names it @param {any[]} cards
  */
 export function stateOf({id,card=null,outdated=false},cards){
  const done=cards.filter(c=>c.viewer===id&&c.finished&&c.simulated===false).sort((a,b)=>a.started<b.started?-1:1).at(-1);
- return {id,card:done?showCard(done):null,running:!done&&(Boolean(card)||begun.includes(id)),outdated};
+ return {id,card:done?showCard(done):null,running:done?card?.started>done.started:Boolean(card)||begun.includes(id),outdated:outdated&&!done?.current};
 }
 /**
  * One row per viewer. None of `scores` may be of the held-out viewer.
@@ -118,7 +119,7 @@ export const blindness=(panel,cards)=>viewerRows(stateOf({id:'rules:baseline'},c
 /** Everything the page needs. @param {{scores:()=>any[], heldOut:string|null}} panel @param {string} [folder] @param {string} [published] */
 export function readResults(panel,folder=home,published=committed){
  const heldOut=panel.heldOut??undefined,{report,problems}=newest(folder,heldOut);
- const real=readFolder(published);
+ const real=readFolder(published).map(c=>({...c,current:true}));
  let rows;
  // The message of the error names a file, which can be one of the held-out viewer.
  try{rows=blindness(panel,[...real,...readFolder(join(folder,'scorecards'))])}
