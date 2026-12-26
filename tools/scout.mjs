@@ -2,9 +2,10 @@
 //
 //   node tools/scout.mjs --pick N [--set data/scout/set.json] [--predictions <file> ...] [--question inviting] [--seed 7] [--out data/scout/picks.json]
 //
-// The set file is the one tools/score.mjs reads. It holds the candidate edits and, for every scene, the unedited silent picture they are compared with.
+// The set file is the one tools/candidates.mjs writes and tools/score.mjs reads. It holds the candidate edits and, for every scene, the unedited silent picture they are compared with.
 // The predictions are what tools/score.mjs wrote for it: <set>.predictions.json unless named. Ratings of people are refused.
 // The picks are for the second study and later. Study 1 has a fixed design and never reads them.
+// node tools/study.mjs create --design picks makes a draft study from them.
 // The out file holds the reasons. It is for the operator and the lab (python -m switchlab scout) and must never reach a participant.
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
@@ -13,6 +14,7 @@ import {parseArgs} from 'node:util';
 import {canonical,problems,sha256} from '../contracts/index.mjs';
 import {axes} from '../public/core/recipe.mjs';
 import {shuffle} from '../server/study/design.mjs';
+import {leastTrials} from '../server/study/picks.mjs';
 import {loadViewers} from '../server/viewers/index.mjs';
 import {createPanel,maker} from '../server/viewers/panel.mjs';
 import {questions} from '../server/viewers/prompt.mjs';
@@ -32,7 +34,7 @@ function controls(recipe){
  for(const r of recipe.regions)for(const k of ['light','heat'])out[r.mask+':'+k]=(out[r.mask+':'+k]??0)+r[k];
  return out;
 }
-function near(a,b){
+export function near(a,b){
  if(a.scene!==b.scene||a.track_sha!==b.track_sha)return false;
  if(a.render_sha===b.render_sha)return true;
  const x=controls(a.recipe),y=controls(b.recipe);
@@ -40,6 +42,13 @@ function near(a,b){
 }
 const unedited=s=>s.track===null&&Object.values(controls(s.recipe)).every(v=>v===0);
 
+/** Refuses anything else, a person's rating above all. @param {any[]} list */
+function onlyViewers(list,where=''){
+ list.forEach((p,i)=>{
+  const wrong=problems('viewer-result',p);
+  if(wrong.length)throw Error(`${where}Entry ${i+1} is not a prediction of a viewer: ${wrong.join('; ')}`);
+ });
+}
 /**
  * @param {{stimuli:any[], predictions:any[], n:number, seed?:number, question?:string}} input predictions of the viewers that may vote
  */
@@ -58,9 +67,8 @@ export function pick({stimuli,predictions,n,seed=7,question='inviting'}){
 
  // viewer -> stimulus -> its answers
  const said=new Map(),seen=new Set(),versions={};
- predictions.forEach((p,i)=>{
-  const wrong=problems('viewer-result',p);
-  if(wrong.length)throw Error(`Entry ${i+1} is not a prediction of a viewer: ${wrong.join('; ')}`);
+ onlyViewers(predictions);
+ predictions.forEach(p=>{
   if(p.question!==question||!byId.has(p.stimulus))return;
   const key=canonical([p.viewer,p.stimulus,p.repeat]);
   if(seen.has(key))throw Error('The predictions hold an answer twice: '+key);
@@ -120,7 +128,7 @@ export function pick({stimuli,predictions,n,seed=7,question='inviting'}){
 
 /** Only panel members vote. The held-out viewer never does, or it could no longer check the others from outside. */
 function voters(predictions,members){
- const ids=[...new Set(predictions.map(p=>String(p?.viewer)))],fake=ids.filter(v=>v.startsWith('fake:'));
+ const ids=[...new Set(predictions.map(p=>p.viewer))],fake=ids.filter(v=>v.startsWith('fake:'));
  if(fake.length&&fake.length<ids.length)throw Error('Simulated and real predictions are mixed');
  const allowed=fake.length?ids:members();
  return {allowed,left:ids.filter(v=>!allowed.includes(v))};
@@ -138,11 +146,13 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
  const predictions=files.flatMap(f=>{
   const list=JSON.parse(readFileSync(f,'utf8'));
   if(!Array.isArray(list))throw Error(f+' is not a list of predictions');
+  // Before the panel filter below, which would drop a rating of a person without a word.
+  onlyViewers(list,f+': ');
   return list;
  });
  const {allowed,left}=voters(predictions,members);
  for(const v of left)log('Left out, not a member of the panel: '+v);
- const used=predictions.filter(p=>allowed.includes(p?.viewer));
+ const used=predictions.filter(p=>allowed.includes(p.viewer));
  const made=pick({stimuli,predictions:used,n:Number(o.pick),seed:Number(o.seed),question:o.question});
  const out=o.out??join(data,'scout','picks.json');
  const text=JSON.stringify({...made,set_sha:sha256(canonical(stimuli)),predictions_sha:sha256(canonical(used))},null,1)+'\n';
@@ -156,10 +166,11 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
   `${count('disagreement')} for disagreement, ${count('agreement')} for confident agreement, ${count('random')} at random.`);
  const deaf=made.pool.filter(c=>c.disagreement===null).length;
  if(deaf)log(`${deaf} candidates could only be picked at random: viewers of fewer than two makers heard their track.`);
- const scenes=Object.keys(made.sources).length,least=Number(/^min_trials\s*=\s*(\d+)/m.exec(readFileSync(new URL('../lab/switchlab/exclusions.toml',import.meta.url),'utf8'))?.[1]);
+ const scenes=Object.keys(made.sources).length,least=leastTrials();
  if(scenes<least)log(`Warning: these picks cover ${scenes} scenes. A person sees each scene once, and lab/switchlab/exclusions.toml drops everyone with fewer than ${least} trials. Pick more, or freeze other rules with that study.`);
  log(`Show them with the ${scenes} unedited pictures of the same scenes, from the second study on. Written to ${out}`);
  log('The file says why each one was picked. Never show it to participants.');
+ log(`node tools/study.mjs create --design picks --picks "${out}" --set "${set}"`);
  return made;
 }
 if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url))try{await main(process.argv.slice(2))}catch(e){console.error(e.message);process.exitCode=1}
