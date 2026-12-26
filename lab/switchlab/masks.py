@@ -82,7 +82,8 @@ def fill_gaps(far: np.ndarray, rgb: np.ndarray) -> np.ndarray:
 
 
 def lights_mask(rgb: np.ndarray, far: np.ndarray) -> np.ndarray:
-    """Bright in itself and clearly brighter than its wide surroundings, so a white wall stays out.
+    """Bright in itself and clearly brighter than its wide surroundings, so most white walls stay out.
+    ponytail: brightness cannot tell a sunlit white wall from a lamp. New scenes are checked by eye, see library/masks/README.md.
     The distance has to be brighter still, and brighter than any large area beside it, which is sky. Lamp light is orange, which
     has a low luminance, so a warm color nearby counts by its strongest channel. That is what finds lit rooms.
     The slope of 1 / .6 is a limit: if the mask rose faster with brightness, dimming the region would turn the brightest
