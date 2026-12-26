@@ -29,6 +29,7 @@ function lock(on){
 /** Lets the browser draw and handle a click before the next pass. A hidden tab draws no frames. */
 const paint=()=>new Promise(ok=>document.hidden?setTimeout(ok):requestAnimationFrame(()=>setTimeout(ok)));
 function cancel(){
+ if(abort.signal.aborted)return;
  abort.abort();
  // The question under way was already sent, so only the server knows what the run really cost.
  if(viewerRun)stopped=api('viewers/stop','POST',{run:viewerRun},AbortSignal.timeout(3000)).catch(()=>null);

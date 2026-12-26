@@ -227,7 +227,8 @@ export default async function director({ browser, page, origin }) {
   assert.ok(done[0] >= 1 && done[1] >= 1);
   assert.match(await info(p), /^(Welcoming|Eerie) · proposal \d of 5 · waiting for the viewers$/);
   assert.deepEqual(await disabled(p, [...locked, '#run']), [...locked.map(() => true), false]);
-  await p.locator('#run').click();
+  // Pressed twice: the second press must not ask again and lose the count.
+  await p.locator('#run').evaluate((n) => { n.click(); n.click(); });
   await finished(p);
   assert.match(await info(p), /^Cancelled/);
   assert.deepEqual(silent.stop, [{ run: 'fake-run' }]);

@@ -33,10 +33,12 @@ Try the participant flow with `node e2e/demo-study.mjs`, or `node e2e/demo-study
 | Task | Branch |
 |---|---|
 | T10 Director v2 | `task/director-v2-804db0` |
+| Same side rule (Study 2 exclusion) | `task/same-side-rule-a8e02a` |
+| Study 2 power (9 versions against 4) | `task/study-2-power-60c060` |
 
 ## Next
 
-1. T11, second half: `tools/pressure.mjs`, when T10 has landed.
+1. T11, second half: `tools/pressure.mjs`, when T10, Same side rule and Study 2 power have landed. It must be able to run either all 9 versions or only 4 (rules and one AI viewer, budgets 2 and 32). The plan's design changes only when Kushagra chooses.
 2. T15 Report, when there is real study data.
 
 ## Still open
@@ -60,6 +62,6 @@ Try the participant flow with `node e2e/demo-study.mjs`, or `node e2e/demo-study
 **Before Study 2 is frozen**
 - Choose the number of scenes. With 18 pairs from 8 scenes the original keeps coming back; 12 or more is recommended.
 - Choose the number of people. 24 can probably not show even a large effect clearly; see Study 2 in `docs/PLAN.md`.
-- Decide on an exclusion rule. Proposed: leave out anyone who picks the same side all 18 times.
+- Decided on 26 December: anyone who picks the same side all 18 times is left out of the main analysis. Their data stays, and the result is shown with and without them.
 
 **Later:** G3 (who takes part), G4 (push, hosting, public address), G5 (final go).

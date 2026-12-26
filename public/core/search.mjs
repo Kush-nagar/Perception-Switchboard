@@ -143,7 +143,7 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
         if(next)return next;
       }
       for(const k of knobs)if(k.open){
-        const next=push(k,(a,b)=>`No reason points to a control that is still open. Next in line: ${called(k)} from ${signed(a)} to ${signed(b)}.`);
+        const next=push(k,(a,b)=>`This step does not come from a reason, ${called(k)} is simply next in line: from ${signed(a)} to ${signed(b)}.`);
         if(next)return next;
       }
       // Every control had its turn at this step size: finer steps, and the other way round.
