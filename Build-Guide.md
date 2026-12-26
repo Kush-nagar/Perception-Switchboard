@@ -82,7 +82,6 @@ This table describes build 0.1. The three large files are now split into the fol
 | server.mjs | HTTP allowlist, request validation, Ollama bridge and SQLite | Add schema migrations and separate study creation from rating submission. |
 | bundle.mjs | Single-file export | Rebuild and test after module restructuring. It currently joins the two known modules. |
 | test/ | Engine, model contract, database, API and transcript recovery tests | Add real-browser acceptance tests with an isolated database. |
-| tools/recover-chats.mjs | Offline reader for a local chat export | Use with local exports only. It is independent of the product. |
 | .github/workflows/check.yml | Node tests and portable build | Require passing checks before merging changes. |
 
 ### Why a deterministic renderer comes first
