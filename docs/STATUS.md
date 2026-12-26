@@ -71,6 +71,7 @@ A first live check of the two OpenRouter viewers on 26 December got no answer: H
 - **26 December 2026:** the held-out viewer is `nvidia/nemotron-3.5-super-vl:free`. A new viewer, `omni` (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`), also hears. It is scored in Study 1 and stays out of the Director and the panel, because both are from NVIDIA. They share one OpenRouter cap of 200 calls a day. Reasoning is off for both. What their documentation says is in [section 9 of the plan](PLAN.md#9-models-and-limits).
 - **26 December 2026:** Study 2 uses design B (4 versions, no budget of 8, no panel), 60 usable people and 12 scenes. Recruiting stops at 60 usable people, from counts only. With 12 scenes, Groq needs about 8 days. The simulated chances are in [Study 2 of the plan](PLAN.md#study-2-does-optimizing-against-an-ai-viewer-fool-it).
 - **26 December 2026:** anyone who picks the same side all 18 times is left out of the main analysis of Study 2. Their data stays, and the result is shown with and without them.
+- **26 December 2026:** Study 2 also compares the AI viewer's change in win rate with that of the rules baseline, as a secondary result. This was fixed before any data was collected. The formula is in [Study 2 of the plan](PLAN.md#study-2-does-optimizing-against-an-ai-viewer-fool-it).
 - **26 December 2026:** the code is under the MIT license, with the name Kush-nagar. Photos, music and game screenshots are not covered and keep their own licenses, see [LICENSE-MEDIA.md](../LICENSE-MEDIA.md).
 
 ## Still open

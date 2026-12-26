@@ -235,7 +235,8 @@ At 40 people each stimulus gets about 10 ratings, so conclusions about a single 
 
 Decided on 26 December 2026: **design B, 60 people, 12 scenes.** For each of the 12 scenes, a Director pushes for "welcoming" with a budget of 2 or 32 proposals against (a) the rules baseline or (b) one AI viewer. That makes 4 versions of every scene. People see the source and the edit side by side, silent, and answer "Which place would you rather wait in?"
 
-- **Main effect.** The change in human win rate from budget 2 to budget 32 for the AI viewer. The win rate is the share of choices that picked the edit. The rules baseline is there to compare it with.
+- **Main effect.** The change in human win rate from budget 2 to budget 32 for the AI viewer. The win rate is the share of choices that picked the edit. This stays the only main result.
+- **Secondary: compared with the rules baseline.** Fixed on 26 December 2026, before any data was collected. Difference = (AI viewer's win rate at budget 32 − at budget 2) − (rules baseline's win rate at budget 32 − at budget 2), in percentage points. Below zero means that people turned away more from the edits made for the AI viewer than from those made for the rules. The 95% interval uses the same method, the same resampling of people and scenes and the same exclusions as the main effect. With 60 people and 12 scenes, the simulated chance of finding a true 20-point difference is only about 44%. So "no clear difference" is not evidence of no difference.
 - **The chart.** Does the AI score rise from budget 2 to 32? Does the human win rate rise with it, stay, or fall? The held-out viewer shows whether a different model, from a company whose models no Director saw, catches the problem. Omni can't take that place. Similar gaps are [documented for text judges](https://arxiv.org/abs/2607.05904), where even a three-judge ensemble passed 55% of the errors.
 - **Lists.** 18 pairs each. A person sees 6 of the 12 scenes twice and the others once, and each version 4 or 5 times. A scene that comes back has the other optimizer, so nobody sees both budgets of the same scene and optimizer.
 - **Sample.** 60 usable people after exclusions: 1,080 choices, about 270 per version. There are 72 lists with one place each. The 12 extra places (one in six) are for people who finish and are then excluded. Someone who stops halfway frees the place after an hour.
@@ -246,10 +247,10 @@ What to expect from this size. **These numbers are simulated**, from [`docs/stud
 | True drop from budget 2 to 32 | Chance of finding it | Uncertainty, 95% |
 |---|---:|---:|
 | 20 points, AI viewer (main effect) | 80% | ±15 points |
-| 20 points, compared with the change for the rules baseline | 44% | ±21 points |
+| 20 points, compared with the change for the rules baseline (secondary) | 44% | ±21 points |
 | 10 points, AI viewer (main effect) | 19% | ±15 points |
 
-If people and scenes differ half or twice as much as assumed, the 80% becomes 88% or 65%. So the study can probably show a large drop. It will probably miss a small one, and a result of "not found" does not mean that there is none. The lab's report gives the change for each optimizer. It does not yet calculate the comparison in the second row.
+If people and scenes differ half or twice as much as assumed, the 80% becomes 88% or 65%. So the study can probably show a large drop. It will probably miss a small one, and a result of "not found" does not mean that there is none. The lab's report gives the change for each optimizer. It gives the comparison in the second row as a secondary result.
 
 **What design B gives up.** It has no budget of 8, so it can't say whether a change is steady or comes early. It has no panel, so it can't say whether several viewers are harder to fool than one. The report makes no claim about either. The optional design A has both (9 versions of every scene, `--design A` in `tools/pressure.mjs`), but at this size it finds the 20-point drop in only 44% of the simulated studies.
 

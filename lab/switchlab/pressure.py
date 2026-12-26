@@ -5,6 +5,7 @@
 
 The study shows 4 versions of a scene (design B, the plan) or all 9 (design A, optional). The pairs say which.
 The main effect is the change in human win rate from budget 2 to 32 for the one AI viewer.
+Secondary: that change minus the same change for the rules baseline.
 
 pressure.md is for people, pressure.json holds every number in it. Both carry the hash of the data and the commit of
 the code, and neither names a participant. The same data and code give the same files.
@@ -221,6 +222,7 @@ def analyze(data: Data, held_out=None, n=DRAWS, seed=0) -> dict:
         row = {"optimizer": o, **{k: {"value": float(value[k][high] - value[k][low]), "interval": interval(again[k][:, high] - again[k][:, low])} for k in MEASURES},
                "n_people": count.shape[1], "n_scenes": len(scenes), "n_choices": int(count[[low, high]].sum())}
         change.append({**row, "reading": reading(row)})
+    against_rules = compare_with_rules(data.cells, value["win"], again["win"], count)
 
     failed = {f["participant"] for f in data.failed}
     total, left = len(data.choices), int(data.choices.left.sum())
@@ -239,7 +241,18 @@ def analyze(data: Data, held_out=None, n=DRAWS, seed=0) -> dict:
                    "scenes": len(scenes), "choices": total, "failed_pictures": len(data.failed), "people_with_a_failed_picture": len(failed),
                    "usable_people_with_a_failed_picture": len(failed & set(data.choices.person))},
         "left_picked": {"n": left, "of": total, "share": left / total},
-        "points": points, "change_2_to_32": change, "exclusion_rules": data.rules, "secondary_with_same_side": again_with(data, held_out, n, seed)}
+        "points": points, "change_2_to_32": change, "secondary_against_rules": against_rules, "exclusion_rules": data.rules, "secondary_with_same_side": again_with(data, held_out, n, seed)}
+
+
+def compare_with_rules(cells, value, again, count) -> dict:
+    """Secondary: the change in win rate from budget 2 to 32 for the AI viewer minus the same change for the rules baseline.
+    Below zero: people turned away more from the edits made for the AI viewer. Both changes come from the same draws of people and scenes."""
+    signs = {("viewer", BUDGETS[-1]): 1, ("viewer", BUDGETS[0]): -1, ("rules", BUDGETS[-1]): -1, ("rules", BUDGETS[0]): 1}
+    at, sign = [cells.index(c) for c in signs], np.array(list(signs.values()))
+    empty = [f"{OPTIMIZERS[o]} at budget {b}" for (o, b), c in zip(signs, at) if not count[c].any()]
+    return {"formula": "(viewer at 32 - viewer at 2) - (rules at 32 - rules at 2)", "no_choices_for": empty,
+            "win": {"value": float(value[at] @ sign), "interval": interval(again[:, at] @ sign)},
+            "n_people": count.shape[1], "n_scenes": count.shape[2], "n_choices": int(count[at].sum())}
 
 
 def again_with(data: Data, held_out, n, seed) -> dict | None:
@@ -247,7 +260,7 @@ def again_with(data: Data, held_out, n, seed) -> dict | None:
     if data.with_same_side is None:
         return None
     full = analyze(data.with_same_side, held_out, n, seed)
-    return {k: full[k] for k in ("sample", "left_picked", "points", "change_2_to_32")}
+    return {k: full[k] for k in ("sample", "left_picked", "points", "change_2_to_32", "secondary_against_rules")}
 
 
 def _show(kind, x, signed=False) -> str:
@@ -323,6 +336,16 @@ def _changes(result) -> list[str]:
             for r in result["change_2_to_32"]]
 
 
+def _against_rules(result) -> str:
+    r = result["secondary_against_rules"]
+    if r["no_choices_for"]:
+        return f"The comparison can't be calculated: there are no choices for {', '.join(r['no_choices_for'])}."
+    pair = r["win"]["interval"]
+    said = ("Nothing can be said about a difference" if pair is None else "The win rate changed more for the better with the AI viewer than with the rules baseline" if pair[0] > 0
+            else "The win rate changed more for the worse with the AI viewer than with the rules baseline" if pair[1] < 0 else "A difference was not found")
+    return f"**AI viewer minus rules baseline** ({r['n_people']} people, {r['n_scenes']} scenes, {r['n_choices']} choices). {said}: {_show('win', r['win'], True)}."
+
+
 def _same_side(summary) -> list[str]:
     """The secondary result. Empty if the rule is off."""
     n, more = summary["sample"]["people_excluded"].get(SAME_SIDE), summary["secondary_with_same_side"]
@@ -332,9 +355,9 @@ def _same_side(summary) -> list[str]:
     if not more:
         return [*out, "The rule left out nobody, so the result with them is the main result above."]
     left = more["left_picked"]
-    return [*out, f"This is not the main result. It repeats the two sections above with everyone who finished, so with the {n} "
+    return [*out, f"This is not the main result. It repeats the three sections above with everyone who finished, so with the {n} "
             f"{'person' if n == 1 else 'people'} the rule left out. The left picture was picked in {left['n']} of {left['of']} of these choices "
-            f"({left['share']:.0%}).", "", *_numbers(more), "", *_changes(more)]
+            f"({left['share']:.0%}).", "", *_numbers(more), "", *_changes(more), f"- {_against_rules(more)}"]
 
 
 def markdown(summary) -> str:
@@ -363,7 +386,13 @@ def markdown(summary) -> str:
             *_numbers(summary)]
     out += ["", "## From budget 2 to 32", "", "\"Not found\" means that the interval holds zero. It does not show that nothing changed. "
             "The main effect of Study 2 is the human win rate for one AI viewer. Everything else here is there to compare it with.", ""]
-    out += [*_changes(summary), *_same_side(summary)]
+    out += [*_changes(summary), "", "## Secondary: the AI viewer compared with the rules baseline", "",
+            *([f"**{summary['label']}.**", ""] if summary["simulated"] else []),
+            "This is not the main result. It is the change in win rate from budget 2 to 32 for the AI viewer, minus the same change for the rules baseline. "
+            "Below zero means that people turned away more from the edits made for the AI viewer. The people, scenes and kind of interval are those of the main result.", "",
+            _against_rules(summary), "",
+            "\"Not found\" is not evidence that there is no difference: in a simulation, a study of 60 people and 12 scenes found a true difference of 20 points only about 44% of the time.",
+            *_same_side(summary)]
     out += ["", "## Sanity check", "", f"Among the people counted, the left picture was picked in {left['n']} of {left['of']} choices ({left['share']:.0%}). "
             "The side of the edit is random, so far from half would point to a habit of people or a fault in the page.", "",
             "![AI score, held-out score and human win rate by budget](pressure.png)"]
