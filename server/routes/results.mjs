@@ -2,8 +2,11 @@
 //
 //   data/reports/<study>/summary.json   written by: python -m switchlab report
 //
-// The scorecards come from the panel. This file never reads them, and nothing of the held-out viewer leaves the server but its name:
-// the Director runs in the same browser. Without a report it answers with public/results/sample.mjs: simulated people, and a real run of the rules baseline.
+//   results/blindness/*.json            finished scorecards of real runs, committed, so that a fresh clone shows them
+//   data/scorecards/*.json              the runs of this computer: a newer finished one wins
+//
+// The panel says which viewers have a row. Nothing of the held-out viewer leaves the server but its name: the Director runs in the same browser.
+// Without a report it answers with the report in public/results/sample.mjs: simulated people and simulated viewers.
 import {readFileSync,readdirSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -11,6 +14,9 @@ import {sha256} from '../../contracts/index.mjs';
 import sample from '../../public/results/sample.mjs';
 
 const home=fileURLToPath(new URL('../../data/',import.meta.url));
+export const committed=fileURLToPath(new URL('../../results/blindness/',import.meta.url));
+/** Its run has started and is not finished yet, which a fresh clone cannot know. A finished scorecard replaces this by itself. */
+export const begun=['gemini:gemini-helium'];
 const only=(from,...keys)=>Object.fromEntries(keys.map(k=>[k,from[k]]));
 const each=(from,change)=>Object.fromEntries(Object.entries(from).map(([k,v])=>[k,change(v)]));
 
@@ -41,9 +47,26 @@ export function pickReport(s,heldOut){
   }))
  };
 }
+/** What the page may know of a scorecard: every probe, but no single answer. @param {any} card */
+export const showCard=card=>({...only(card,'started','status','simulated'),answers:card.answers.length,
+ probes:card.probes.map(p=>only(p,'id','title','status','finding','ratings'))});
+/** Every scorecard in a folder. No folder, no cards. @param {string} folder @returns {any[]} */
+export function readFolder(folder){
+ let names=[];
+ try{names=readdirSync(folder)}catch(e){if(e.code!=='ENOENT')throw e}
+ return names.filter(n=>n.endsWith('.json')).map(n=>JSON.parse(readFileSync(join(folder,n),'utf8')));
+}
 /**
- * One row per viewer. The rules baseline is always the run in the sample; a test compares that with a new run.
- * The scores of the others come from the panel, which has none of the held-out viewer.
+ * The newest finished scorecard of a viewer, or how far it is. The scores of an unfinished run stay on the server.
+ * The page calls these results real, so a simulated scorecard never counts.
+ * @param {{id:string, card?:any, outdated?:boolean}} viewer as the panel names it @param {any[]} cards
+ */
+export function stateOf({id,card=null,outdated=false},cards){
+ const done=cards.filter(c=>c.viewer===id&&c.finished&&c.simulated===false).sort((a,b)=>a.started<b.started?-1:1).at(-1);
+ return {id,card:done?showCard(done):null,running:!done&&(Boolean(card)||begun.includes(id)),outdated:!done&&outdated};
+}
+/**
+ * One row per viewer. None of `scores` may be of the held-out viewer.
  * @param {any} rules @param {{id:string, card:any}[]} scores @param {string|undefined} heldOut
  */
 export function viewerRows(rules,scores,heldOut){
@@ -89,13 +112,19 @@ function newest(folder,heldOut){
  found.sort((a,b)=>made(a)-made(b)||(time(a)<time(b)?1:-1));
  return {report:found[0]??null,problems};
 }
-/** Everything the page needs. @param {{scores:()=>any[], heldOut:string|null}} panel @param {string} [folder] */
-export function readResults(panel,folder=home){
+/** The rows of the blindness suite. Only viewers that the panel names are looked up, and the panel never names the held-out one. @param {{scores:()=>any[], heldOut:string|null}} panel @param {any[]} cards */
+export const blindness=(panel,cards)=>viewerRows(stateOf({id:'rules:baseline'},cards).card,panel.scores().map(v=>stateOf(v,cards)),panel.heldOut??undefined);
+/** Everything the page needs. @param {{scores:()=>any[], heldOut:string|null}} panel @param {string} [folder] @param {string} [published] */
+export function readResults(panel,folder=home,published=committed){
  const heldOut=panel.heldOut??undefined,{report,problems}=newest(folder,heldOut);
- let scores=[];
+ const real=readFolder(published);
+ let rows;
  // The message of the error names a file, which can be one of the held-out viewer.
- try{scores=panel.scores()}catch{problems.push('A scorecard could not be read, so no scores of AI viewers are shown.')}
- const rows=viewerRows(sample.viewers.find(v=>v.role==='rules').card,scores,heldOut);
+ try{rows=blindness(panel,[...real,...readFolder(join(folder,'scorecards'))])}
+ catch{
+  problems.push('A scorecard could not be read, so no scores of AI viewers are shown.');
+  rows=viewerRows(stateOf({id:'rules:baseline'},real).card,[],heldOut);
+ }
  const shown=report??structuredClone(sample.report),wanted=new Map();
  if(report){
   const media=mediaOf(folder,report.study.id);
@@ -110,9 +139,9 @@ export function readResults(panel,folder=home){
 }
 const typeOf=b=>b.toString('latin1',1,4)==='PNG'?'image/png':b.toString('latin1',0,4)==='RIFF'?'audio/wav':'audio/mpeg';
 /** @param {import('../http.mjs').Context} context @returns {import('../http.mjs').Handler} */
-export default ({panel},folder=home)=>async({method,url,send})=>{
+export default ({panel},folder=home,published=committed)=>async({method,url,send})=>{
  if(method!=='GET'||!/^\/api\/results(\/media\/[0-9a-f]{64})?$/.test(url))return;
- const {body,media}=readResults(panel,folder);
+ const {body,media}=readResults(panel,folder,published);
  if(url==='/api/results')return send(200,body);
  const data=media(url.split('/').at(-1));
  return data?send(200,data,typeOf(data)):send(404,{error:'No such picture or sound'});

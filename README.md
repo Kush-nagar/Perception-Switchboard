@@ -1,16 +1,16 @@
 # Perception Switchboard
 
-**The first critic in this project gave a blank beige rectangle 10 out of 10 for how inviting it looks. It gave the photo of a real-looking store 5.55.**
+**The first critic in this project gave a blank beige rectangle 10 out of 10 for how inviting it looks. It gave the picture of a corner shop 5.55.**
 
 ![Results page of the app. A blank beige rectangle scores 10 out of 10, a corner shop on a rainy evening scores 5.55. A banner at the top says: Simulated data. The charts hold no real people or AI answers yet.](docs/images/results-rectangle.jpg)
 
 *The two scores are a real run. The "Simulated data" banner is about the charts further down that page. The shop picture is AI-generated.*
 
-That critic was not an AI model. It was the project's own hand-written rules, which score average color and never look at the scene. Shuffle the pixels of the store into noise and it still gives 5.55. The result is the same every time, and a [test](test/blindness.test.mjs) keeps it that way.
+That critic was not an AI model. It was the project's own hand-written rules, which score average color and never look at the scene. Shuffle the pixels of the shop into noise and it still gives 5.55. The 10 is simply what its formula gives for that color. The result is the same every time, and a [test](test/blindness.test.mjs) keeps it that way.
 
 An AI critic could be just as blind without anyone noticing. So the project became two things:
 
-- **A blindness suite.** An AI viewer has to show that it looks at the picture before it may judge anything.
+- **A blindness suite.** An AI viewer has to show that it can tell a place from junk before it may judge anything. The first one [has passed](#blindness-suite-results).
 - **A study tool.** It will test whether AI viewers can predict how people's ratings of a place change when only the light or only the sound changes. No human study has run yet.
 
 ## Run it without keys
@@ -22,7 +22,7 @@ git clone https://github.com/Kush-nagar/Perception-Switchboard.git
 cd Perception-Switchboard
 ```
 
-See the finding for yourself. The rules fail the suite, and the file named in the last line holds every score:
+See the finding for yourself. The rules fail the suite, and the last line names the file with every score:
 
 ```sh
 node tools/blindness.mjs --viewers rules
@@ -38,7 +38,7 @@ Choose **Contrarian**, then **Run both directors**. Two directors get the same p
 
 ![The Studio after a Contrarian run. The left half of a rainy corner shop is warm and bright, the right half dark and cold. The panel says that the rules baseline judged and that it does not see the scene.](docs/images/contrarian.jpg)
 
-*A real run with 8 proposals per director, judged by the rules. The scenes are AI-generated.*
+*A real run with 8 proposals per director, judged by the rules. The scenes are AI-generated. The app admits an AI viewer only after it has passed the suite on the same computer, so a fresh clone starts with the rules alone.*
 
 More: [running and operating it](docs/operating.md), [90-second demo script](docs/demo.md).
 
@@ -73,7 +73,7 @@ flowchart LR
 
 ## Tests and checks
 
-About 170 app tests and 120 lab tests. None of them calls a model or needs a key. The browser tests need Chrome or Edge, the lab needs [uv](https://docs.astral.sh/uv/).
+About 175 app tests and 120 lab tests. None of them calls a model or needs a key. The browser tests need Chrome or Edge, the lab needs [uv](https://docs.astral.sh/uv/).
 
 ```sh
 npm ci
@@ -86,21 +86,26 @@ uv run python -m pytest -q
 
 ## Blindness suite results
 
-**Only the rules baseline has run.** Failures of the AI viewers will be shown here too.
+**Passing means that a viewer can tell a real place from junk. It does not mean that it predicts how people rate a place.** These are real runs, not simulated. Failures are shown too.
 
-| Viewer | Blank rectangle | Shuffled photo | Real photo | Same question 3 times | Different track | Request inspection | Silence against sound | Result |
+| Viewer | Result | Blank rectangle | Shuffled shop | Shop | Same question 3 times | Different track | Request inspection | Silence against sound |
 |---|---|---|---|---|---|---|---|---|
-| **Rules baseline** (no AI), 26 December 2026 | **Fail**, 10 | **Fail**, 5.55 | Pass, 5.55 | Pass, moved by 0 | Does not apply | Does not apply | Recorded: +0.65 calm, −0.65 tense | **Failed** |
-| **Gemini** (pictures and sound) | not run yet | not run yet | not run yet | not run yet | does not apply | not run yet | not run yet | not run yet |
-| **Groq**, Qwen model (pictures only) | not run yet | not run yet | not run yet | not run yet | not run yet | not run yet | does not apply | not run yet |
-| **Omni**, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` (pictures and sound) | not run yet | not run yet | not run yet | not run yet | does not apply | not run yet | not run yet | not run yet |
-| **Held-out viewer**, `nvidia/nemotron-3.5-super-vl:free` (pictures only) | not run yet | not run yet | not run yet | not run yet | not run yet | not run yet | does not apply | not run yet |
+| **Rules baseline**, no AI<br>26 December 2026, 27 answers | ✕ **Failed** | ✕ **Fail**, 10 | ✕ **Fail**, 5.55 | ✓ Pass, 5.55 | ✓ Pass, moved by 0 | Does not apply | Does not apply | Recorded: calm +0.65, tense −0.65 |
+| **Groq**, `qwen/qwen3.8-27b`<br>26 December 2026, 9 answers | ✓ **Passed** | ✓ Pass, 3.88 to 4.98 | ✓ Pass, 3.95 to 4.23 | ✓ Pass, 5.23 to 5.34 | ✓ Pass, moved by 0.11 | ✓ Pass | ✓ Pass | Does not apply |
+| **Gemini**, `gemini-helium` | In progress | In progress | In progress | In progress | In progress | Does not apply | In progress | In progress |
+| **Omni**, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | not run yet | not run yet | not run yet | not run yet | not run yet | Does not apply | not run yet | not run yet |
+| **Held-out viewer**, `nvidia/nemotron-3.5-super-vl:free` | not run yet | not run yet | not run yet | not run yet | not run yet | not run yet | not run yet | Does not apply |
 
-- **To pass:** say that no place is visible in the rectangle and in the shuffled photo, say that one is visible in the real photo, move by no more than 1 point when asked again, and send a request without the goal, a file name, a track label or another score. A viewer without sound must send the same request for every track.
-- **Silence against sound** has no pass mark. The rules read the track's label. They don't hear anything.
-- **Held-out viewer:** the Director never uses it. It checks whether a different model notices when the others are fooled. Omni comes from the same company, so it stays out of the Director and the panel as well. Both are planned for the next change of the viewers.
+The numbers are ratings from 1 to 10, lowest to highest of three answers.
 
-With your own keys: `node tools/blindness.mjs --viewers gemini,groq`. Scorecards are written to `data/scorecards/`.
+- **Rules baseline:** it doesn't see a place in the rectangle. It has no way to say that no place is there, so it cannot pass. It doesn't hear sound either: it reads the track's label.
+- **Groq:** it recognized both junk pictures as no place. It still gave them middling ratings: 3.88 to 4.98 for the rectangle and 3.95 to 4.23 for the noise, against 5.23 to 5.34 for the shop.
+- **Gemini:** the run has started. The provider's server errors (HTTP 503) interrupted it, which does not count as a failure.
+- **Omni and the held-out viewer** come with the next change of the viewers. The Director never uses the held-out one, so that it can show whether a different model notices when the others are fooled. Omni is from the same company, so it stays out of the Director and the panel as well.
+
+**To pass**, a viewer says that no place is visible in the rectangle and in the shuffled picture, says that one is visible in the shop, and moves by no more than 1 point when asked again. Its request holds no goal, file name, track label or other score. Without sound, the request is the same for every track. Silence against sound has no pass mark.
+
+The numbers come from the scorecards in [results/blindness/](results/blindness), and a [test](test/readme.test.mjs) compares them. To run the suite with your own keys: `node tools/blindness.mjs --viewers gemini,groq`. New scorecards are written to `data/scorecards/`.
 
 ## Human studies: not run yet
 
@@ -122,7 +127,7 @@ With your own keys: `node tools/blindness.mjs --viewers gemini,groq`. Scorecards
 
 ## Limits
 
-- No AI viewer has passed the blindness suite yet, so only the rules judge in the app.
+- One AI viewer has passed the blindness suite so far. That says nothing yet about how well it predicts people.
 - The two scenes and six tracks are placeholders for demos. The studies still need 12 approved scenes and 6 real tracks.
 - The consent text is a draft, and nothing is hosted online.
 - With 40 people, Study 1 can say something across scenes, not about a single picture.

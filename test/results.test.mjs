@@ -7,10 +7,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import sample from '../public/results/sample.mjs';
-import route,{pickReport,readResults} from '../server/routes/results.mjs';
+import route,{begun,committed,pickReport,readResults,showCard} from '../server/routes/results.mjs';
 import {createPanel,heldOutViewer,pictureScores} from '../server/viewers/panel.mjs';
 import {promptVersion} from '../server/viewers/prompt.mjs';
-import {run,suiteVersion} from '../server/viewers/probes/index.mjs';
+import {readCards,run,suiteVersion} from '../server/viewers/probes/index.mjs';
 import {pictures} from '../server/viewers/probes/pictures.mjs';
 import {rulesViewer} from '../server/viewers/probes/rules.mjs';
 
@@ -73,10 +73,31 @@ test('a scorecard replaces "not run yet" with its two picture probes; an unfinis
  assert.equal(of([card('gemini:g',{status:'open'})]).status,'open');
  assert.deepEqual(panelOf([card('gemini:g',{prompt_version:'old'})]).scores()[0],{id:'gemini:g',card:null,outdated:true});
 });
+const save=(dir,...cards)=>{mkdirSync(dir,{recursive:true});cards.forEach((c,i)=>writeFileSync(join(dir,i+'.json'),JSON.stringify(c)));return dir};
+const finished=(viewer,started,rating,more={})=>card(viewer,{started,finished:'later',simulated:false,answers:[{}],probes:[{id:'blank',title:'Blank',status:'pass',finding:'f',ratings:[rating]}],...more});
+test('the committed scorecards: shown on a fresh clone, real and finished, and a newer finished one of this computer wins',t=>{
+ const real=readCards(committed),dir=place(t),scores=join(dir,'scorecards'),groq=real.findLast(c=>c.viewer.startsWith('groq:'));
+ for(const c of real){assert.equal(c.simulated,false);assert.ok(c.finished);assert.notEqual(c.viewer.split(':')[0],heldOutViewer)}
+ const panel={heldOut:'openrouter:h',scores:()=>[groq.viewer,begun[0]].map(id=>({id,card:null,outdated:false}))};
+ const row=(id=groq.viewer)=>readResults(panel,dir).body.viewers.find(v=>v.id===id);
+ assert.deepEqual(row().card,showCard(groq));assert.equal(row().card.answers,groq.answers.length);
+ assert.deepEqual([row(begun[0]).card,row(begun[0]).running],[null,!real.some(c=>c.viewer===begun[0])]);
+ const newer={...groq,started:'2099-01-01T00:00:00.000Z',noise_sd:9.87};
+ save(scores,{...newer,finished:null,status:'failed'});assert.deepEqual(row().card,showCard(groq),'an unfinished run never replaces a finished one, also after a failed probe');
+ save(scores,{...newer,simulated:true});assert.deepEqual(row().card,showCard(groq),'a simulated one never counts');
+ save(scores,{...newer,started:'2000-01-01T00:00:00.000Z'});assert.deepEqual(row().card,showCard(groq),'an older one never counts');
+ save(scores,newer);assert.equal(row().card.started,newer.started);
+ assert.doesNotMatch(JSON.stringify(readResults(panel,dir).body.viewers),/9\.87|"dist"/,'only the probes leave the server');
+ save(scores,finished(begun[0],'2099',4));assert.equal(row(begun[0]).card.probes[0].ratings[0],4);assert.equal(row(begun[0]).running,false);
+ save(scores,finished('groq:x','2099',4,{viewer:begun[0],finished:null}));assert.equal(row(begun[0]).running,true);assert.doesNotMatch(JSON.stringify(row(begun[0])),/ratings/,'no partial scores');
+});
 test('nothing of the held-out viewer but its name reaches the browser',async t=>{
- const dir=place(t),out=ids[heldOutViewer],old=heldOutViewer+':older-model';
+ const dir=place(t),published=place(t),out=ids[heldOutViewer],old=heldOutViewer+':older-model';
  const planted=card(out,{started:'planted-date',noise_sd:4.321,probes:['blank','photo'].map(id=>({id,status:'fail',finding:'planted-finding',ratings:[7.654]})),
-  answers:[{result:{dist:[91,9],reason:'planted-reason'}}]});
+  answers:[{result:{dist:[91,9],reason:'planted-reason'}}],finished:'planted-date',simulated:false});
+ // In both folders, next to the results that may be shown, and once more for its older model.
+ const rules=readCards(committed).find(c=>c.viewer==='rules:baseline');
+ for(const at of [published,join(dir,'scorecards')])save(at,rules,finished('gemini:g','5',2.22),planted,{...planted,viewer:old});
  const s=summary();
  for(const q of /** @type {any[]} */(Object.values(s.questions)))for(const id of [out,old]){
   q.scores[id]=structuredClone(q.scores['gemini:g']);q.scores[id].shift.light.predicted=8.765;q.scores[id].spread.ratio=5.432;
@@ -87,10 +108,11 @@ test('nothing of the held-out viewer but its name reaches the browser',async t=>
   q.failures.unshift(worst);
  }
  put(dir,s);
- const ask=async panel=>{let reply;await route(/** @type {any} */({panel}),dir)({method:'GET',url:'/api/results',json:null,send:(_,data)=>{reply=data;return true}});return reply};
+ const ask=async panel=>{let reply;await route(/** @type {any} */({panel}),dir,published)({method:'GET',url:'/api/results',json:null,send:(_,data)=>{reply=data;return true}});return reply};
  const reply=await ask(panelOf([planted])),text=JSON.stringify(reply);
  assert.equal(reply.report.study.id,'s1');assert.ok(reply.report.questions.inviting.scores['gemini:g']);
  assert.deepEqual(reply.viewers.at(-1),{id:out,role:'held-out',card:null});
+ assert.equal(reply.viewers.find(v=>v.id==='gemini:g').card.probes[0].ratings[0],2.22,'the others are shown');
  assert.doesNotMatch(text,/planted|7\.654|4\.321|8\.765|5\.432|6\.543|older-model/);
  assert.equal(text.split(out).length,2,'its name appears once');
  for(const [k,q] of Object.entries(reply.report.questions)){
@@ -126,6 +148,10 @@ test('pictures and sounds: only those of the shown miss, and only while they are
  writeFileSync(join(at,sha256(png)),'changed');
  assert.equal((await get(shown.image)).code,404);
  assert.equal((await get('/api/results')).data.report.questions.inviting.failure.stimuli[0].image,undefined);
+});
+test('the committed scorecard of the rules baseline is what it scores today',async t=>{
+ const {card}=await run(rulesViewer,{load:null,folder:join(place(t),'cards')});
+ assert.deepEqual(showCard({...card,started:null}),showCard({...readCards(committed).findLast(c=>c.viewer==='rules:baseline'),started:null}));
 });
 test('the committed sample holds what the rules baseline scores today',async t=>{
  const {card}=await run(rulesViewer,{load:null,folder:join(place(t),'cards')}),now=pictureScores(card),then=sample.viewers.find(v=>v.role==='rules').card;

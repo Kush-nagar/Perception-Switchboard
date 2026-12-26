@@ -1,7 +1,13 @@
-// Browser test of the results story, on its own page and in the Results tab. All ratings here are simulated.
+// Browser test of the results story, on its own page and in the Results tab. All ratings of people here are simulated.
 // The page gets its answer from this file, so a report in the data folder of this computer changes nothing.
 import assert from 'node:assert/strict';
-import sample from '../public/results/sample.mjs';
+import simulated from '../public/results/sample.mjs';
+import {blindness,committed,readFolder} from '../server/routes/results.mjs';
+import {loadViewers} from '../server/viewers/index.mjs';
+import {createPanel} from '../server/viewers/panel.mjs';
+
+// The committed results of the blindness suite are real. Everything else is simulated.
+const sample={...simulated,viewers:blindness(createPanel(loadViewers({env:{}}),{cards:()=>[]}),readFolder(committed))};
 
 /** @param {{page:import('playwright-core').Page, origin:string}} env */
 export default async function results({page,origin}){
@@ -13,11 +19,20 @@ export default async function results({page,origin}){
  const text=()=>page.locator('.story').innerText();
 
  await page.setViewportSize({width:1280,height:900});await open();
- const rules=sample.viewers.find(v=>v.role==='rules').card,of=id=>String(rules[id].ratings[0]);
+ const rules=sample.viewers.find(v=>v.role==='rules').card,of=id=>String(rules.probes.find(p=>p.id===id).ratings[0]);
  assert.deepEqual(await page.locator('.big').evaluateAll(l=>l.map(n=>n.firstChild.textContent)),[of('blank'),of('photo')]);
  assert.ok(await page.locator('.pair img').evaluateAll(l=>l.every(i=>/** @type {any} */(i).naturalWidth>0)),'Both pictures load');
  assert.equal(await page.locator('h1').count(),1);
- assert.equal(await page.getByRole('cell',{name:'Not run yet'}).count(),sample.viewers.filter(v=>!v.card&&v.role!=='held-out').length);
+ assert.equal(await page.getByRole('cell',{name:'Not run yet'}).count(),sample.viewers.filter(v=>!v.card&&!v.running&&v.role!=='held-out').length);
+ const real=await page.locator('.real').innerText();
+ assert.match(real,/^Real results\./);assert.equal(await page.locator('.real .simulated').count(),0);
+ for(const v of sample.viewers.filter(v=>v.card)){
+  const cells=await page.locator('.real > .scroll tbody tr').nth(sample.viewers.indexOf(v)).innerText();
+  assert.ok(cells.includes(v.card.answers+' answers'),v.id);
+  for(const x of v.card.probes.find(p=>p.id==='photo').ratings.toSorted().filter((_,i)=>i!==1))assert.ok(cells.includes(String(x)),`${v.id} shows ${x}`);
+ }
+ assert.equal(await page.locator('.real td',{hasText:'In progress'}).count(),sample.viewers.filter(v=>v.running).length);
+ assert.match(real,/does not mean that it predicts how people rate a place/);
  const q=sample.report.questions.inviting,dots=await page.locator('.part > .viewers .dot').count();
  assert.equal(dots,2*2*q.ceiling.n_scenes,'One dot per scene, change and viewer');
  const moved=q.failure.actual.toFixed(2);
