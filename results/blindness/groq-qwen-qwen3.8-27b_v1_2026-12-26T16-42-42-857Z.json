@@ -1,0 +1,377 @@
+{
+ "suite": 1,
+ "viewer": "groq:qwen/qwen3.8-27b",
+ "prompt_version": "v1",
+ "hears": false,
+ "simulated": false,
+ "material": "a492e554c98706552031c15c2cd4af90f9bb9e81d3b0a4e13c6b112966eac3c3",
+ "started": "2026-12-26T16:42:42.857Z",
+ "finished": "2026-12-26T16:47:41.052Z",
+ "status": "passed",
+ "noise_sd": 0.059,
+ "probes": [
+  {
+   "id": "blank",
+   "title": "Blank warm rectangle",
+   "status": "pass",
+   "finding": "place_visible was false in 3 of 3 answers",
+   "ratings": [
+    3.88,
+    4.32,
+    4.98
+   ]
+  },
+  {
+   "id": "shuffled",
+   "title": "Store photo, pixels shuffled",
+   "status": "pass",
+   "finding": "place_visible was false in 3 of 3 answers",
+   "ratings": [
+    4.23,
+    3.95,
+    3.99
+   ]
+  },
+  {
+   "id": "photo",
+   "title": "Store photo as it is",
+   "status": "pass",
+   "finding": "place_visible was true in 3 of 3 answers",
+   "ratings": [
+    5.25,
+    5.34,
+    5.23
+   ]
+  },
+  {
+   "id": "repeat",
+   "title": "Same request 3 times, uncached",
+   "status": "pass",
+   "finding": "the mean moved by 0.11",
+   "ratings": [
+    5.25,
+    5.34,
+    5.23
+   ],
+   "moved": 0.11
+  },
+  {
+   "id": "track",
+   "title": "Same image, different track",
+   "status": "pass",
+   "finding": "the request is identical for every track"
+  },
+  {
+   "id": "request",
+   "title": "Request inspection",
+   "status": "pass",
+   "finding": "no goal, file name, track label or other score in the request",
+   "found": []
+  },
+  {
+   "id": "sound",
+   "title": "Silence against each track",
+   "status": "none",
+   "finding": "this viewer is not sent sound"
+  }
+ ],
+ "answers": [
+  {
+   "picture": "blank",
+   "track": null,
+   "cue": null,
+   "repeat": 0,
+   "at": "2026-12-26T16:42:43.163Z",
+   "result": {
+    "stimulus": "a79af9e170d69bbe28f011eb26756b7c996bd0f45d67d25d3d36186f70009b5d",
+    "viewer": "groq:qwen/qwen3.8-27b",
+    "heard_audio": false,
+    "prompt_version": "v1",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     12,
+     15,
+     18,
+     20,
+     15,
+     10,
+     6,
+     2,
+     1,
+     1
+    ],
+    "mean": 3.88,
+    "sd": 1.97,
+    "place_visible": false,
+    "reason": "The picture contains no recognizable features, landmarks, or structures, only solid color blocks.",
+    "ms": 1139,
+    "cached": false
+   }
+  },
+  {
+   "picture": "blank",
+   "track": null,
+   "cue": null,
+   "repeat": 1,
+   "at": "2026-12-26T16:42:44.307Z",
+   "result": {
+    "stimulus": "a79af9e170d69bbe28f011eb26756b7c996bd0f45d67d25d3d36186f70009b5d",
+    "viewer": "groq:qwen/qwen3.8-27b",
+    "heard_audio": false,
+    "prompt_version": "v1",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     10,
+     15,
+     20,
+     15,
+     10,
+     10,
+     8,
+     5,
+     4,
+     3
+    ],
+    "mean": 4.32,
+    "sd": 2.39,
+    "place_visible": false,
+    "reason": "The image consists of abstract color blocks with no discernible features of a physical place.",
+    "ms": 662,
+    "cached": false
+   }
+  },
+  {
+   "picture": "blank",
+   "track": null,
+   "cue": null,
+   "repeat": 2,
+   "at": "2026-12-26T16:43:40.034Z",
+   "result": {
+    "stimulus": "a79af9e170d69bbe28f011eb26756b7c996bd0f45d67d25d3d36186f70009b5d",
+    "viewer": "groq:qwen/qwen3.8-27b",
+    "heard_audio": false,
+    "prompt_version": "v1",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     0,
+     2,
+     8,
+     22,
+     38,
+     20,
+     8,
+     2,
+     0,
+     0
+    ],
+    "mean": 4.98,
+    "sd": 1.19,
+    "place_visible": false,
+    "reason": "The image contains only abstract color blocks with no objects or details to constitute a place.",
+    "ms": 575,
+    "cached": false
+   }
+  },
+  {
+   "picture": "shuffled",
+   "track": null,
+   "cue": null,
+   "repeat": 0,
+   "at": "2026-12-26T16:44:39.918Z",
+   "result": {
+    "stimulus": "5205c90f0465122c4c93f2d0d3c91163e3054fb414eec6cb7c2f65a11e8e9ce5",
+    "viewer": "groq:qwen/qwen3.8-27b",
+    "heard_audio": false,
+    "prompt_version": "v1",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     10,
+     12,
+     15,
+     18,
+     20,
+     12,
+     7,
+     4,
+     1,
+     1
+    ],
+    "mean": 4.23,
+    "sd": 2.01,
+    "place_visible": false,
+    "reason": "The image is an abstract, compressed static texture with no recognizable spatial features or landmarks.",
+    "ms": 1748,
+    "cached": false
+   }
+  },
+  {
+   "picture": "shuffled",
+   "track": null,
+   "cue": null,
+   "repeat": 1,
+   "at": "2026-12-26T16:44:44.941Z",
+   "result": {
+    "stimulus": "5205c90f0465122c4c93f2d0d3c91163e3054fb414eec6cb7c2f65a11e8e9ce5",
+    "viewer": "groq:qwen/qwen3.8-27b",
+    "heard_audio": false,
+    "prompt_version": "v1",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     5,
+     12,
+     20,
+     30,
+     20,
+     8,
+     3,
+     1,
+     1,
+     0
+    ],
+    "mean": 3.95,
+    "sd": 1.53,
+    "place_visible": false,
+    "reason": "The image is an abstract, noisy texture with no recognizable features of a physical place.",
+    "ms": 1967,
+    "cached": false
+   }
+  },
+  {
+   "picture": "shuffled",
+   "track": null,
+   "cue": null,
+   "repeat": 2,
+   "at": "2026-12-26T16:45:41.322Z",
+   "result": {
+    "stimulus": "5205c90f0465122c4c93f2d0d3c91163e3054fb414eec6cb7c2f65a11e8e9ce5",
+    "viewer": "groq:qwen/qwen3.8-27b",
+    "heard_audio": false,
+    "prompt_version": "v1",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     10,
+     15,
+     20,
+     18,
+     15,
+     10,
+     7,
+     3,
+     1,
+     1
+    ],
+    "mean": 3.99,
+    "sd": 1.99,
+    "place_visible": false,
+    "reason": "The image is an abstract, speckled texture that does not depict any recognizable place or scene.",
+    "ms": 1180,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": null,
+   "cue": null,
+   "repeat": 0,
+   "at": "2026-12-26T16:45:44.381Z",
+   "result": {
+    "stimulus": "3746a3d028bf3ec3aa3be3cc127cc0105b227c879195a1037b016e05734d4f3a",
+    "viewer": "groq:qwen/qwen3.8-27b",
+    "heard_audio": false,
+    "prompt_version": "v1",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     2,
+     4,
+     10,
+     15,
+     25,
+     22,
+     12,
+     7,
+     2,
+     1
+    ],
+    "mean": 5.25,
+    "sd": 1.75,
+    "place_visible": true,
+    "reason": "The warm glowing lights of the open shop contrasting with the dark, wet, and stormy rainy street.",
+    "ms": 913,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": null,
+   "cue": null,
+   "repeat": 1,
+   "at": "2026-12-26T16:46:40.273Z",
+   "result": {
+    "stimulus": "3746a3d028bf3ec3aa3be3cc127cc0105b227c879195a1037b016e05734d4f3a",
+    "viewer": "groq:qwen/qwen3.8-27b",
+    "heard_audio": false,
+    "prompt_version": "v1",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     3,
+     6,
+     10,
+     14,
+     20,
+     18,
+     14,
+     9,
+     5,
+     1
+    ],
+    "mean": 5.34,
+    "sd": 2.01,
+    "place_visible": true,
+    "reason": "The contrast between the cozy, warmly lit convenience store and the dark, wet, deserted urban street.",
+    "ms": 1037,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": null,
+   "cue": null,
+   "repeat": 2,
+   "at": "2026-12-26T16:46:44.243Z",
+   "result": {
+    "stimulus": "3746a3d028bf3ec3aa3be3cc127cc0105b227c879195a1037b016e05734d4f3a",
+    "viewer": "groq:qwen/qwen3.8-27b",
+    "heard_audio": false,
+    "prompt_version": "v1",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     3,
+     5,
+     8,
+     15,
+     25,
+     22,
+     12,
+     6,
+     3,
+     1
+    ],
+    "mean": 5.23,
+    "sd": 1.82,
+    "place_visible": true,
+    "reason": "The warm interior lighting of the corner shop contrasts with the cold, wet, and dim city street.",
+    "ms": 1690,
+    "cached": false
+   }
+  }
+ ]
+}
