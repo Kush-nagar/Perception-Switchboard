@@ -96,6 +96,14 @@ test('no request holds a goal, a file name, a track label, a recipe or another s
  const heard=calls.filter(c=>c.init.body.includes('audio/wav'));
  assert.ok(heard.length===2&&heard.every(c=>c.url.includes('googleapis')),'sound goes only to the viewer that hears');
 });
+test('the requests of gemini and groq are pinned: their scorecards and open runs depend on them',async()=>{
+ const {viewers,calls}=setup();
+ for(const name of ['gemini','groq'])for(const s of [stimulus,make(image,null)])for(const question of Object.keys(questions))await viewers[name].ask({...call,stimulus:s,question,fresh:true});
+ const pin=host=>sha256(calls.filter(c=>c.url.includes(host)).map(c=>c.url+c.init.body).join('\n')).slice(0,16);
+ assert.deepEqual([pin('googleapis'),pin('groq')],['dbfa752bc645445b','53a9220e5189ef1e'],'another request is another viewer: give the prompt a new version');
+ // What a stored answer is found by.
+ assert.deepEqual(['gemini','groq'].map(name=>viewers[name].key({stimulus,question:'inviting',repeat:0}).slice(0,16)),['691b89772a828cc5','cd116c81e46b6cc9']);
+});
 test('the prompt text is pinned to its version',()=>{
  const text=Object.keys(questions).flatMap(q=>[promptText(q,false),promptText(q,true)]).join('\n');
  assert.equal(promptVersion+' '+sha256(text).slice(0,16),'v1 9e8621424a73f623','changed wording needs a new promptVersion');
