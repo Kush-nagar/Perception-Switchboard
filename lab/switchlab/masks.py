@@ -130,8 +130,8 @@ def make(scene: str, library: Path = LIBRARY, depth: Callable[[Image.Image], np.
 
 def main(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(prog="switchlab masks", description="Makes the region masks of library scenes.")
-    parser.add_argument("scene", nargs="*", help="scene ids, or none for every scene")
+    parser.add_argument("scene", nargs="*", help="scene ids to make or remake; none: every scene without masks")
     chosen = parser.parse_args(argv).scene
     items = json.loads((LIBRARY / "scenes" / "manifest.json").read_text("utf-8"))["items"]
-    for scene in chosen or [x["id"] for x in items]:
+    for scene in chosen or [x["id"] for x in items if "masks" not in x]:
         print(scene + ": " + ", ".join(m["name"] for m in make(scene)))

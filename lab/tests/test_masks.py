@@ -137,6 +137,17 @@ def test_make_writes_the_files_and_the_manifest(tmp_path):
         masks.make("nowhere", tmp_path, wall_depth)
 
 
+def test_without_names_only_scenes_that_have_no_masks_are_done(tmp_path, monkeypatch, capsys):
+    (tmp_path / "scenes").mkdir()
+    (tmp_path / "scenes" / "manifest.json").write_text(json.dumps({"items": [{"id": "old", "masks": []}, {"id": "new"}]}))
+    monkeypatch.setattr(masks, "LIBRARY", tmp_path)
+    monkeypatch.setattr(masks, "make", lambda scene: [{"name": "far"}])
+    masks.main([])
+    assert capsys.readouterr().out == "new: far\n"
+    masks.main(["old"])
+    assert capsys.readouterr().out == "old: far\n"
+
+
 def test_only_the_small_model_and_no_torch_on_import():
     assert "V2-Small" in masks.MODEL
     code = "import sys, switchlab.masks; sys.exit('torch' in sys.modules or 'transformers' in sys.modules)"
