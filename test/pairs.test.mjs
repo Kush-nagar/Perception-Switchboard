@@ -260,6 +260,7 @@ test('the tool: create from a file, score set, freeze, count and export',async t
  assert.equal(rest.length,0);
  assert.equal(get('picked'),get('left')==='edit'?'source':'edit');
  assert.equal(get('picture_failed'),'true');
+ assert.equal(get('simulated'),'true');
  assert.ok(readdirSync(join(w.data,'exports')).includes(`ratings-${id}.json`));
 });
 

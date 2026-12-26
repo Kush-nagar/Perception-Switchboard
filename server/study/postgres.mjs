@@ -26,7 +26,7 @@ export function createPostgresStore(address,{key=process.env.PS_STORE_KEY,guest=
   try{({code,message}=JSON.parse(text))}catch{}
   throw Object.assign(Error(`Database: ${name} answered ${res.status} ${message??''}`),{code});
  }
- // ponytail: keeps every file it has read. One study has about 30 files and 50 MB. Set a limit if one site ever serves many studies.
+ // ponytail: keeps every file it has read. Study 1 has about 30 files and 50 MB, a study of pairs 10 files per scene, so about 130 MB for 8 scenes. Set a limit if one site ever serves many studies.
  const files=new Map();
  async function getMedia(sha){
   if(files.has(sha))return files.get(sha);

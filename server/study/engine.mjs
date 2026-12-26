@@ -300,12 +300,12 @@ const table=rows=>rows.map(row=>row.map(value=>{
   return /[",\r\n]/.test(field)?'"'+field.replaceAll('"','""')+'"':field;
  }).join(',')).join('\r\n')+'\r\n';
 /** One row per answered pair. The scores are only in the JSON export. */
-function pairCsv({study,pairs,participants,choices,failed}){
- return table([['study','participant','status','list','position','pair','scene','optimizer','budget','left','choice','picked','ms','picture_failed'],
+function pairCsv({study,pairs,participants,choices,failed,simulated=false}){
+ return table([['study','participant','status','list','position','pair','scene','optimizer','budget','left','choice','picked','ms','picture_failed','simulated'],
   ...choices.map(c=>{
    const pair=pairs.find(p=>p.id===c.pair),right=c.left==='edit'?'source':'edit';
    return [study.id,c.participant,participants.find(p=>p.code===c.participant).status,c.list,c.position,c.pair,pair.source.scene,pair.optimizer,pair.budget,c.left,c.choice,
-    c.choice==='left'?c.left:right,c.ms,failed.some(f=>f.participant===c.participant&&f.position===c.position)];
+    c.choice==='left'?c.left:right,c.ms,failed.some(f=>f.participant===c.participant&&f.position===c.position),simulated];
   })]);
 }
 /** @param {any} result what `export` returns */
