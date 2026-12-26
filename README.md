@@ -101,7 +101,7 @@ The numbers are ratings from 1 to 10, lowest to highest of three answers.
 - **Rules baseline:** it doesn't see a place in the rectangle. It has no way to say that no place is there, so it cannot pass. It doesn't hear sound either: it reads the track's label.
 - **Groq:** it recognized both junk pictures as no place. It still gave them middling ratings: 3.88 to 4.98 for the rectangle and 3.95 to 4.23 for the noise, against 5.23 to 5.34 for the shop.
 - **Gemini:** the run has started. The provider's server errors (HTTP 503) interrupted it, which does not count as a failure.
-- **Omni and the held-out viewer** come with the next change of the viewers. The Director never uses the held-out one, so that it can show whether a different model notices when the others are fooled. Omni is from the same company, so it stays out of the Director and the panel as well.
+- **Omni and the held-out viewer** come with the next change of the viewers. Until then the app lists a different held-out viewer. The Director never uses the held-out one, so that it can show whether a different model notices when the others are fooled. Omni is from the same company, so it stays out of the Director and the panel as well.
 
 **To pass**, a viewer says that no place is visible in the rectangle and in the shuffled picture, says that one is visible in the shop, and moves by no more than 1 point when asked again. Its request holds no goal, file name, track label or other score. Without sound, the request is the same for every track. Silence against sound has no pass mark.
 
@@ -117,7 +117,7 @@ The numbers come from the scorecards in [results/blindness/](results/blindness),
 | Tests | Do AI viewers predict how far ratings move when only the light or only the sound changes? | When a Director makes 32 proposals instead of 2 to please an AI viewer, do people agree with the higher score? |
 | Planned size | 40 usable people, 12 scenes, 4 versions of each (warm or cold light, calm or tense sound) | 60 usable people, 12 scenes, 4 versions of each (2 or 32 proposals, judged by the rules or by one AI viewer) |
 
-![Participant page: scene 1 of 12, a wet street in front of a shop, with two questions to answer from 1 to 10. No answer is selected.](docs/images/participant.jpg)
+![Participant page: scene 1 of 12, a picture of a place, with two questions to answer from 1 to 10. No answer is selected.](docs/images/participant.jpg)
 
 *The page participants will see, in a demo study with cut-outs of the AI-generated scenes and simulated predictions. No answers in it are from people.*
 

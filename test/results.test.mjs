@@ -77,7 +77,9 @@ const save=(dir,...cards)=>{mkdirSync(dir,{recursive:true});cards.forEach((c,i)=
 const finished=(viewer,started,rating,more={})=>card(viewer,{started,finished:'later',simulated:false,answers:[{}],probes:[{id:'blank',title:'Blank',status:'pass',finding:'f',ratings:[rating]}],...more});
 test('the committed scorecards: shown on a fresh clone, real and finished, and a newer finished one of this computer wins',t=>{
  const real=readCards(committed),dir=place(t),scores=join(dir,'scorecards'),groq=real.findLast(c=>c.viewer.startsWith('groq:'));
- for(const c of real){assert.equal(c.simulated,false);assert.ok(c.finished);assert.notEqual(c.viewer.split(':')[0],heldOutViewer)}
+ for(const c of real){assert.equal(c.simulated,false);assert.ok(c.finished);
+  // After a change of the questions or the probes: run the suite again and replace the file, so that no old result looks current.
+  assert.equal(c.suite,suiteVersion);assert.equal(c.prompt_version,c.viewer==='rules:baseline'?'none':promptVersion);assert.notEqual(c.viewer.split(':')[0],heldOutViewer)}
  const panel={heldOut:'openrouter:h',scores:()=>[groq.viewer,begun[0]].map(id=>({id,card:null,outdated:false}))};
  const row=(id=groq.viewer)=>readResults(panel,dir).body.viewers.find(v=>v.id===id);
  assert.deepEqual(row().card,showCard(groq));assert.equal(row().card.answers,groq.answers.length);
@@ -88,6 +90,8 @@ test('the committed scorecards: shown on a fresh clone, real and finished, and a
  save(scores,{...newer,started:'2000-01-01T00:00:00.000Z'});assert.deepEqual(row().card,showCard(groq),'an older one never counts');
  save(scores,newer);assert.equal(row().card.started,newer.started);
  assert.doesNotMatch(JSON.stringify(readResults(panel,dir).body.viewers),/9\.87|"dist"/,'only the probes leave the server');
+ const old={...panel,scores:()=>[{id:groq.viewer,card:null,outdated:true}]};
+ assert.equal(readResults(old,dir).body.viewers.find(v=>v.id===groq.viewer).outdated,true,'a result from earlier questions is marked');
  save(scores,finished(begun[0],'2099',4));assert.equal(row(begun[0]).card.probes[0].ratings[0],4);assert.equal(row(begun[0]).running,false);
  save(scores,finished('groq:x','2099',4,{viewer:begun[0],finished:null}));assert.equal(row(begun[0]).running,true);assert.doesNotMatch(JSON.stringify(row(begun[0])),/ratings/,'no partial scores');
 });

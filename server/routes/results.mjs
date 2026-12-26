@@ -57,13 +57,14 @@ export function readFolder(folder){
  return names.filter(n=>n.endsWith('.json')).map(n=>JSON.parse(readFileSync(join(folder,n),'utf8')));
 }
 /**
+ * `outdated`: the panel knows only runs with earlier questions. The page then says so beside the result.
  * The newest finished scorecard of a viewer, or how far it is. The scores of an unfinished run stay on the server.
  * The page calls these results real, so a simulated scorecard never counts.
  * @param {{id:string, card?:any, outdated?:boolean}} viewer as the panel names it @param {any[]} cards
  */
 export function stateOf({id,card=null,outdated=false},cards){
  const done=cards.filter(c=>c.viewer===id&&c.finished&&c.simulated===false).sort((a,b)=>a.started<b.started?-1:1).at(-1);
- return {id,card:done?showCard(done):null,running:!done&&(Boolean(card)||begun.includes(id)),outdated:!done&&outdated};
+ return {id,card:done?showCard(done):null,running:!done&&(Boolean(card)||begun.includes(id)),outdated};
 }
 /**
  * One row per viewer. None of `scores` may be of the held-out viewer.
