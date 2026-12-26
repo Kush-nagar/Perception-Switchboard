@@ -1,11 +1,12 @@
 // Makes and scores the edits of Study 2 (docs/PLAN.md section 6): does optimizing against an AI viewer fool it?
 //
-//   node tools/pressure.mjs [--design A|B] [--viewer groq] [--scenes a,b,...] [--repeats 1] [--out data/pressure] [--live] [--retry-failed]
+//   node tools/pressure.mjs [--design B|A] [--viewer groq] [--scenes a,b,...] [--repeats 1] [--out data/pressure] [--live] [--retry-failed]
 //
 // It first says how many live calls and days are still needed. It sends none without --live.
-// --design  A: budgets 2, 8 and 32 against the rules baseline, one AI viewer and the panel. B: budgets 2 and 32 against the rules baseline and one AI viewer.
+// --design  B, the plan and the default: budgets 2 and 32 against the rules baseline and one AI viewer.
+//           A, optional: budgets 2, 8 and 32 against the rules baseline, one AI viewer and the panel.
 // --viewer  the "one AI viewer", by its name in server/viewers/config.json
-// --scenes  8 or more approved scenes. Without it: all approved ones.
+// --scenes  8 or more approved scenes. The plan is 12. Without it: all approved ones.
 // A run that stops at a daily cap goes on when you start it again: every finished answer is in the cache and is never asked for again.
 //
 // The Director makes its proposals one after the other and does not know its budget. So one search with 32 proposals is made for each scene and
@@ -85,7 +86,7 @@ function chosenScenes(library,wanted){
  * @returns {Promise<boolean>} true when all edits and scores are made
  */
 export async function main(argv,{data=fileURLToPath(new URL('../data/',import.meta.url)),library=home,load=loadViewers,cards,log=console.log}={}){
- const {values:o}=parseArgs({args:argv,options:{design:{type:'string',default:'A'},viewer:{type:'string',default:'groq'},scenes:{type:'string'},
+ const {values:o}=parseArgs({args:argv,options:{design:{type:'string',default:'B'},viewer:{type:'string',default:'groq'},scenes:{type:'string'},
   repeats:{type:'string',default:'1'},out:{type:'string',default:join(data,'pressure')},live:{type:'boolean'},'retry-failed':{type:'boolean'}}});
  if(!Object.hasOwn(designs,o.design))throw Error('Unknown design '+o.design+'. Known: '+Object.keys(designs).join(', '));
  const repeats=Number(o.repeats),retry=!!o['retry-failed'],{budgets,optimizers}=designs[o.design],most=Math.max(...budgets);

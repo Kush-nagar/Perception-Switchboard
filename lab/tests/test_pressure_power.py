@@ -13,7 +13,7 @@ NONE = dict.fromkeys(power.SPREADS, 0.0)
 @pytest.mark.parametrize("people, scenes", [(24, 8), (40, 12)])
 def test_the_intervals_are_those_of_the_lab(people, scenes):
     """The same choices through `switchlab pressure` and through the simulation give the same numbers."""
-    data = pressure.read(json.dumps(pressure.made_up(people=people, scenes=scenes, seed=4)).encode())
+    data = pressure.read(json.dumps(pressure.made_up(design="A", people=people, scenes=scenes, seed=4)).encode())
     row = next(r for r in pressure.analyze(data)["change_2_to_32"] if r["optimizer"] == "viewer")
     names = sorted({p["source"]["scene"] for p in data.pairs})
     value, pair = power.changes("A", *pressure.choice_tables(data, names))["main"]

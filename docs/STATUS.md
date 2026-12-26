@@ -59,9 +59,7 @@ No live viewer has passed the blindness suite yet, no scene is approved, and eve
 - Decide whether the AI viewers also predict "bright". At 18 calls a day, Gemini needs at least 8 days for "inviting" alone and 16 for both.
 
 **Before Study 2 is frozen**
-- Choose the design: 9 versions (A, the current plan) or 4 (B). In the simulation B finds a 20-point effect far more often, but has no budget of 8 and no panel. With 12 scenes, Groq needs about 8 days for B. A needs about 15 days on Groq and 29 on Gemini.
-- Choose the number of scenes. With 18 pairs from 8 scenes the original keeps coming back; 12 or more is recommended.
-- Choose the number of people. 24 can probably not show even a large effect clearly; see Study 2 in `docs/PLAN.md`.
+- Decided on 26 December: design B (4 versions, no budget of 8, no panel), 60 usable people and 12 scenes. Recruiting stops at 60 usable people, from counts only. With 12 scenes, Groq needs about 8 days. The simulated chances are in Study 2 of `docs/PLAN.md`.
 - Decided on 26 December: anyone who picks the same side all 18 times is left out of the main analysis. Their data stays, and the result is shown with and without them.
 
 **Later:** G3 (who takes part), G4 (push, hosting, public address), G5 (final go).
