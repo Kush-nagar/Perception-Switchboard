@@ -203,11 +203,17 @@ test('a viewer finds no place: never a chosen edit, never an original, and no fi
  const final=await w.run(...live);
  assert.equal(final.done,false);
  assert.match(final.said,/made-up-3, viewer, budget 32: the viewer fake:openrouter can't see a place in the edit/);
- assert.match(final.said,/No predictions\.json was written.*Leave the scenes out with --scenes and name another folder with --out/);
+ assert.match(final.said,/Leave the scenes out with --scenes and name another folder with --out/);
+ assert.match(final.said,/No predictions\.json was written/);
  assert.ok(!existsSync(join(w.out,'predictions.json')));
  const calls=w.asked.length,rest=w.items.map(s=>s.id).filter(id=>id!=='made-up-3').join();
  assert.equal((await w.run(...live,'--scenes',rest,'--out',join(w.data,'second'))).done,true);
  assert.equal(w.asked.length,calls,'nothing is asked twice');
+ // Said at once, also while other final scores are still missing: here the last ones hit a daily cap.
+ const early=world(t,{cap:20});
+ early.blind=name=>name==='openrouter';
+ for(let day=0;day<20&&!/final scores\. Stopped|final scores are not complete/.test(early.lines.join('\n'));day++,early.clock.now+=86400000)await early.run(...live);
+ assert.match(early.lines.join('\n'),/can't see a place in the original[^]*The final scores are not complete/);
  // In an original, while searching: the other searches go on, then it stops, and the next start stops before any call.
  const o=world(t,{scenes:9});
  o.blind=(name,call)=>name==='groq'&&call.repeat===0&&call.stimulus.scene==='made-up-0'&&!call.stimulus.recipe.global.light;

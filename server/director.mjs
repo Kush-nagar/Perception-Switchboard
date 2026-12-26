@@ -66,7 +66,7 @@ export function viewerEngine({panel,scene,only=null,allowance={left:Infinity,use
    try{
     const r=await panel.ask({...scene.render(recipe),question:'inviting'},{repeats,only,allowance});
     const failed=r.viewers.find(v=>v.problem);
-    if(failed)throw Error(failed.name+' gave no answer: '+failed.problem.message);
+    if(failed)throw Error([failed.name+' gave no answer: '+failed.problem.message,...noPlace(r.viewers)].join('; '));
     // One "no" among the repeats is enough, and then its reason is the one to read.
     const viewers=r.viewers.map(v=>({viewer:v.viewer,mean:v.mean,sd:v.sd,reason:(v.results.find(x=>!x.place_visible)??v.results[0]).reason,place_visible:v.place_visible}));
     if(noPlace(viewers).length)return {score:null,calls:spent(),viewers};

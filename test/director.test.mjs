@@ -201,6 +201,8 @@ test('one viewer of the panel, or one of several repeats, finds no place: no com
  assert.deepEqual([one.combined,one.disagreement,one.note],[null,null,`the viewer ${groq} can't see a place`]);
  const both=await ask(panelOf(({name})=>name==='groq'?text(false,9):{text:'no idea'}).panel);
  assert.equal(both.note,`no answer from gemini; the viewer ${groq} can't see a place`);
+ await assert.rejects(viewerEngine({panel:panelOf(({name})=>name==='groq'?text(false,9):{text:'no idea'}).panel,scene:store}).score({recipe:toRecipe(neutral)}),
+  (/** @type {any} */e)=>/^gemini gave no answer: /.test(e.message)&&e.message.endsWith(`; the viewer ${groq} can't see a place`));
  // As an engine: two calls for the original, then groq finds no place in the edits, which score 10.
  const {panel}=panelOf(({name,n})=>text(n<3||name!=='groq',n<3?5:10)),run=await direct({...store.small,goal:'Welcoming',budget:2,engine:viewerEngine({panel,scene:store})});
  assert.deepEqual([run.status,run.best,run.source.score],['finished',null,5]);
