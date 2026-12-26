@@ -287,7 +287,7 @@ def planted(viewer, rules):
 FALL, STAY = (0.7, 0.5, 0.3), (0.5, 0.5, 0.5)
 
 
-@pytest.mark.parametrize("viewer, rules, sign, said", [(FALL, STAY, -1, "more for the worse"), (STAY, FALL, 1, "more for the better")])
+@pytest.mark.parametrize("viewer, rules, sign, said", [(FALL, STAY, -1, "The win rate fell more, or rose less, for"), (STAY, FALL, 1, "The win rate rose more, or fell less, for")])
 def test_a_planted_difference_from_the_rules_is_recovered(viewer, rules, sign, said):
     summary = pressure.analyze(pressure.read(encode(pressure.made_up(planted(viewer, rules)))), n=1000)
     r = summary["secondary_against_rules"]

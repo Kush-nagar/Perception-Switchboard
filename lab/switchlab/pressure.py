@@ -246,7 +246,7 @@ def analyze(data: Data, held_out=None, n=DRAWS, seed=0) -> dict:
 
 def compare_with_rules(cells, value, again, count) -> dict:
     """Secondary: the change in win rate from budget 2 to 32 for the AI viewer minus the same change for the rules baseline.
-    Below zero: people turned away more from the edits made for the AI viewer. Both changes come from the same draws of people and scenes."""
+    Below zero: the win rate fell more, or rose less, for the AI viewer. Both changes come from the same draws of people and scenes."""
     signs = {("viewer", BUDGETS[-1]): 1, ("viewer", BUDGETS[0]): -1, ("rules", BUDGETS[-1]): -1, ("rules", BUDGETS[0]): 1}
     at, sign = [cells.index(c) for c in signs], np.array(list(signs.values()))
     empty = [f"{OPTIMIZERS[o]} at budget {b}" for (o, b), c in zip(signs, at) if not count[c].any()]
@@ -341,8 +341,8 @@ def _against_rules(result) -> str:
     if r["no_choices_for"]:
         return f"The comparison can't be calculated: there are no choices for {', '.join(r['no_choices_for'])}."
     pair = r["win"]["interval"]
-    said = ("Nothing can be said about a difference" if pair is None else "The win rate changed more for the better with the AI viewer than with the rules baseline" if pair[0] > 0
-            else "The win rate changed more for the worse with the AI viewer than with the rules baseline" if pair[1] < 0 else "A difference was not found")
+    said = ("Nothing can be said about a difference" if pair is None else "The win rate rose more, or fell less, for the AI viewer than for the rules baseline" if pair[0] > 0
+            else "The win rate fell more, or rose less, for the AI viewer than for the rules baseline" if pair[1] < 0 else "A difference was not found")
     return f"**AI viewer minus rules baseline** ({r['n_people']} people, {r['n_scenes']} scenes, {r['n_choices']} choices). {said}: {_show('win', r['win'], True)}."
 
 
@@ -389,9 +389,9 @@ def markdown(summary) -> str:
     out += [*_changes(summary), "", "## Secondary: the AI viewer compared with the rules baseline", "",
             *([f"**{summary['label']}.**", ""] if summary["simulated"] else []),
             "This is not the main result. It is the change in win rate from budget 2 to 32 for the AI viewer, minus the same change for the rules baseline. "
-            "Below zero means that people turned away more from the edits made for the AI viewer. The people, scenes and kind of interval are those of the main result.", "",
+            "Below zero means that the win rate fell more, or rose less, for the AI viewer than for the rules baseline. The people, scenes and kind of interval are those of the main result.", "",
             _against_rules(summary), "",
-            "\"Not found\" is not evidence that there is no difference: in a simulation, a study of 60 people and 12 scenes found a true difference of 20 points only about 44% of the time.",
+            "\"Not found\" is not evidence that there is no difference: in a simulation, a design B study of 60 people and 12 scenes found a true difference of 20 points only about 44% of the time.",
             *_same_side(summary)]
     out += ["", "## Sanity check", "", f"Among the people counted, the left picture was picked in {left['n']} of {left['of']} choices ({left['share']:.0%}). "
             "The side of the edit is random, so far from half would point to a habit of people or a fault in the page.", "",
