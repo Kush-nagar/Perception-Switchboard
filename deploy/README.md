@@ -43,7 +43,7 @@ Sources: [Supabase prices](https://supabase.com/pricing), [pausing](https://supa
 
 - **Before every round of invitations** run `check`. It finds a paused database, a switched-off invite, a full study, missing files, and a public key that can do too much.
 - `invite ID off` stops new people at once. People who started can go on. `invite ID --per-hour N` changes how many may start in an hour (30 at first).
-- `count ID` shows usable people against the target (40, or 24 in a study of pairs), without ratings or results.
+- `count ID` shows usable people against the target (40, or 60 in a study of pairs), without ratings or results.
 - If the link gets into the wrong hands: `invite ID new` makes another one, and the old one stops working.
 - `backup ID` after every round. The file is in `data/backups/`, which git ignores. It holds participant data.
 - People can erase themselves on the site. `backup` then names the older backups and exports on this computer that still hold them: delete those files. Restoring an old backup brings such people back.
