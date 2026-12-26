@@ -6,11 +6,16 @@ import {isStudyReady} from '../../library/ready.mjs';
 import {home,manifest,shuffle} from './design.mjs';
 
 const {budget:{enum:budgets},optimizer:{enum:optimizers}}=schemas['pair.schema.json'].properties;
+/** The two designs of Study 2: which versions of a scene people see. A is the plan. B asks more often about fewer versions, see docs/study-2-power/power.md. */
+export const designs={A:{budgets,optimizers},B:{budgets:[2,32],optimizers:['rules','viewer']}};
+/** The smallest design that has every version in these pairs. Whether it is complete is another question. @param {any[]} pairs @returns {'A'|'B'} */
+export const designOf=pairs=>pairs.every(p=>designs.B.budgets.includes(p.budget)&&designs.B.optimizers.includes(p.optimizer))?'B':'A';
 export const question=schemas['pair-view.schema.json'].properties.question.const;
 /** Pairs per person. */
 export const perPerson=schemas['pair-study.schema.json'].properties.lists.items.minItems;
 /** The plan's number of people. There are at least this many lists, so that hardly anyone shares an order. */
-const people=24,leastScenes=8;
+const people=24;
+export const leastScenes=8;
 const compare=(a,b)=>a<b?-1:a>b?1:0;
 /** Every source and edit once. @param {any[]} pairs @returns {any[]} */
 export const stimuliOf=pairs=>[...new Map(pairs.flatMap(p=>[p.source,p.edit]).map(s=>[s.id,s])).values()];
@@ -29,18 +34,31 @@ export function scoreErrors(pairs,predictions){
 }
 /**
  * The lists, in the order people see them. They come in blocks of as many lists as there are scenes. List k shows scene (i+k) at position i,
- * so a scene comes back as rarely and as late as it can. Position i has one budget and optimizer in the whole block, so a block shows every
- * pair equally often, and a list shows each budget and optimizer together twice. Then each list is mixed in ways that keep all of this,
+ * so a scene comes back as rarely and as late as it can. Position i has one version (budget and optimizer) in the whole block, so a block shows
+ * all pairs of a version equally often, and a list shows each version twice. Then each list is mixed in ways that keep all of this,
  * so that a budget is not always early or late.
- * @param {string[][]} table a row per scene, with a pair id for each budget and optimizer
+ * Design B has 4 versions, and 18 is no multiple of 4: a list shows two of them 5 times and two 4 times. The next block has it the other way round,
+ * and people get lists of the two in turns, so two blocks show every pair equally often.
+ * @param {string[][]} table a row per scene, with a pair id for each version, budget by budget
+ * @param {number} kinds how many optimizers a budget has
  */
-function arrange(table,seed){
- const n=table.length,cells=Array.from({length:perPerson},(_,i)=>i%9),lists=[];
- for(let block=0;lists.length<people;block++){
+function arrange(table,kinds,seed){
+ const n=table.length,versions=table[0].length,lists=[];
+ // Of two uneven versions one is of each optimizer and one of each budget: 0 and 3, or 1 and 2.
+ const extra=versions===4?[[0,3],[1,2]]:[[]];
+ for(let block=0;lists.length<people;){
+  const pair=extra.map(more=>oneBlock(block++,more));
+  for(let k=0;k<n;k++)lists.push(...pair.map(b=>b[k]));
+ }
+ return lists;
+ function oneBlock(block,more){
+  const cells=Array.from({length:perPerson},(_,i)=>i<perPerson-more.length?i%versions:more[i-perPerson+more.length]),lists=[];
   const rows=shuffle(table,seed,`pairs:${block}:scenes`);
+  // A scene comes back with another optimizer while there is one: small and large budgets often end in nearly the same edit. The same pair never comes back.
+  const fits=order=>Array.from({length:n},(_,turn)=>order.filter((_,i)=>i%n===turn))
+   .every(own=>new Set(own).size===own.length&&new Set(own.map(c=>c%kinds)).size===Math.min(own.length,kinds));
   let order;
-  // A scene never comes back with the same optimizer: small and large budgets often end in nearly the same edit.
-  for(let i=0;!order||order.some((c,a)=>order.some((d,b)=>b>a&&(b-a)%n===0&&c%3===d%3));i++)order=shuffle(cells,seed,`pairs:${block}:cells:${i}`);
+  for(let i=0;!order||!fits(order);i++)order=shuffle(cells,seed,`pairs:${block}:cells:${i}`);
   for(let k=0;k<n;k++){
    const mix=(items,what)=>shuffle(items,seed,`pairs:${block}:${k}:${what}`),turns=Array.from({length:n},(_,i)=>i),more=perPerson%n;
    // Scenes that come once more than the others stay in front, so every scene still returns after n pairs.
@@ -48,22 +66,29 @@ function arrange(table,seed){
    const visits=turns.map(turn=>mix(order.flatMap((cell,i)=>i%n===turn?[cell]:[]),'visits:'+turn));
    lists.push(order.map((_,i)=>rows[(first[i%n]+k)%n][visits[first[i%n]][Math.floor(i/n)]]));
   }
+  return lists;
  }
- return lists;
 }
-/** How often one person sees the same scene, in words. @param {number} scenes */
-export function repeatsText(scenes){
+/** How often one person sees the same scene, in words. @param {number} scenes @param {keyof typeof designs} [design] */
+export function repeatsText(scenes,design='A'){
  const least=Math.floor(perPerson/scenes),more=perPerson%scenes,times=n=>n===0?'never':n===1?'once':n===2?'twice':n+' times';
  const text=more?`${more} of the ${scenes} scenes ${times(least+1)}, the other ${scenes-more} ${times(least)}`:`all ${scenes} scenes ${times(least)}`;
- return `Each person sees ${text}.`+(scenes<perPerson?` ${scenes-1} other pairs come before a scene returns, and its original is in the pair every time.`:'');
+ // Every scene has one place per optimizer. What does not fit comes back with the same optimizer and another budget.
+ const both=Math.max(0,perPerson-scenes*designs[design].optimizers.length);
+ return `Each person sees ${text}.`+(scenes<perPerson?` ${scenes-1} other pairs come before a scene returns, and its original is in the pair every time.`:'')+
+  (both?` ${both} times a person sees both budgets of the same scene and optimizer, because ${perPerson} pairs from ${scenes} scenes leave no other way.`:' Nobody sees two budgets of the same scene and optimizer.');
 }
 /**
- * @param {{pairs:any, load:(sha:string)=>Uint8Array, library?:string|URL, seed?:number, places?:number, simulated?:boolean}} options
- *  places: people per list. simulated: the edits are made up, which every export then says
+ * @param {{pairs:any, load:(sha:string)=>Uint8Array, design?:string, library?:string|URL, seed?:number, places?:number, simulated?:boolean}} options
+ *  design: A or B. Without it the versions in the pairs decide. places: people per list. simulated: the edits are made up, which every export then says
  */
-export function buildPairs({pairs,load,library=home,seed=7,places=2,simulated=false}){
+export function buildPairs({pairs,load,design,library=home,seed=7,places=2,simulated=false}){
  if(!Array.isArray(pairs)||!pairs.length)throw Error('The pairs file has no pairs');
  pairs.forEach((p,i)=>{const wrong=problems('pair',p);if(wrong.length)throw Error(`Pair ${i+1}: ${wrong.join('; ')}`)});
+ design??=designOf(pairs);
+ if(!Object.hasOwn(designs,design))throw Error('Unknown design '+design+'. Known: '+Object.keys(designs).join(', '));
+ const {budgets,optimizers}=designs[design],strange=pairs.filter(p=>!budgets.includes(p.budget)||!optimizers.includes(p.optimizer));
+ if(strange.length)throw Error(`Design ${design} has no ${strange[0].optimizer} at budget ${strange[0].budget}`);
  const scenes=[...new Set(pairs.map(p=>p.source.scene))].sort(compare),items=manifest(library,'scenes');
  if(scenes.length<leastScenes)throw Error(`A pair study needs ${leastScenes} scenes or more. These pairs cover ${scenes.length}.`);
  const waiting=scenes.filter(x=>!isStudyReady(items.find(i=>i.id===x)));
@@ -79,14 +104,14 @@ export function buildPairs({pairs,load,library=home,seed=7,places=2,simulated=fa
   if(found.length!==1)wrong.push(`${scene}, ${optimizer}, budget ${budget}: ${found.length}`);
   return found[0]?.id;
  })));
- if(wrong.length)throw Error('Expected one pair for every scene, optimizer and budget. Found:\n'+wrong.join('\n'));
+ if(wrong.length)throw Error(`Design ${design} needs one pair for every scene, optimizer and budget. Found:\n`+wrong.join('\n'));
  const media=[...new Set(stimuliOf(pairs).map(s=>s.render_sha))].map(sha=>{
   const data=load(sha);
   if(sha256(data)!==sha)throw Error('A picture is not the one its pair names: '+sha);
   return {sha,type:'image/png',data};
  });
  return {
-  study:{id:'s'+randomBytes(6).toString('hex'),status:'draft',pairs:pairs.map(p=>p.id).sort(compare),lists:arrange(table,seed),predictions_sha:null,seed,frozen_at:null},
-  pairs,stimuli:stimuliOf(pairs),conditions:{},places,media,...simulated?{simulated:true}:{}
+  study:{id:'s'+randomBytes(6).toString('hex'),status:'draft',pairs:pairs.map(p=>p.id).sort(compare),lists:arrange(table,optimizers.length,seed),predictions_sha:null,seed,frozen_at:null},
+  design,pairs,stimuli:stimuliOf(pairs),conditions:{},places,media,...simulated?{simulated:true}:{}
  };
 }

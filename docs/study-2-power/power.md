@@ -16,7 +16,7 @@ Made with `python -m switchlab pressure_power --runs 2000 --seed 1`. 2000 made-u
 - For a true 20-point change, B's chance of finding it is +25 to +41 points compared with A's, depending on the size of the study, and its uncertainty is 5 to 10 points smaller. B asks each person about each of its versions 2.25 times as often.
 - That lead is for the question about the one viewer. If the question may be about AI viewers in general, and the panel is fooled as much as the viewer, A can take both together and is about as good: B minus A is then -6 to +4 points.
 - What the study loses with B: the budget of 8, so whether the change is steady or comes early, and the panel, so whether several viewers are harder to fool than one.
-- The tools take only all 9 versions so far (`server/study/pairs.mjs` and `lab/switchlab/pressure.py`). B needs a change there first.
+- The tools take both designs: `node tools/pressure.mjs --design A` or `--design B`. A is the default until the choice is made.
 
 ## The 20-point effect
 

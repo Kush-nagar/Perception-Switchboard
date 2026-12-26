@@ -21,9 +21,8 @@ from scipy.optimize import brentq
 from scipy.special import expit
 
 from .effects import draws, interval
-from .pressure import CELLS, DRAWS, PAIRS_EACH, shares
+from .pressure import CELLS, DESIGNS as VERSIONS, DRAWS, PAIRS_EACH, shares
 
-VERSIONS = {"A": CELLS, "B": [(o, b) for o in ("rules", "viewer") for b in (2, 32)]}
 START = 0.6                      # win rate of every version at budget 2, and of the rules baseline at every budget
 EFFECTS = (0.0, 0.1, 0.2, 0.3)   # how far the win rate of the AI viewer falls from budget 2 to 32
 MIDDLE = 0.2
@@ -220,7 +219,7 @@ def markdown(t: pd.DataFrame, seed) -> str:
            "- That lead is for the question about the one viewer. If the question may be about AI viewers in general, and the panel is fooled as much as the viewer, "
            f"A can take both together and is about as good: B minus A is then {min(pooled):+.0f} to {max(pooled):+.0f} points.",
            "- What the study loses with B: the budget of 8, so whether the change is steady or comes early, and the panel, so whether several viewers are harder to fool than one.",
-           "- The tools take only all 9 versions so far (`server/study/pairs.mjs` and `lab/switchlab/pressure.py`). B needs a change there first.", "",
+           "- The tools take both designs: `node tools/pressure.mjs --design A` or `--design B`. A is the default until the choice is made.", "",
            f"## The {middle}-point effect", "", *compared(),
            f"## The {middle}-point effect, compared with the rules baseline", "",
            "The change for the AI viewer minus the same change for the rules baseline, which is planted as no change. "

@@ -7,7 +7,7 @@ import {createPostgresStore} from './postgres.mjs';
  * @template T
  * @typedef {T|Promise<T>} Awaitable
  */
-/** @typedef {{study:any,stimuli:any[],conditions:Record<string,any>,places:number,predictions:any[],pairs?:any[],simulated?:boolean}} Stored pairs: only in a study of pairs. Its `stimuli` are their sources and edits. simulated: its edits are made up */
+/** @typedef {{study:any,stimuli:any[],conditions:Record<string,any>,places:number,predictions:any[],design?:string,pairs?:any[],simulated?:boolean}} Stored pairs: only in a study of pairs. Its `stimuli` are their sources and edits. design: A or B, see pairs.mjs. simulated: its edits are made up */
 /** @typedef {{code:string,handle:string,study:string,list:number,dropped:boolean,answered:number,attention:boolean,recognized:number}} Participant attention: the check has a result. recognized: how many scenes have an answer to the recognition question */
 /**
  * @typedef {object} StudyStore

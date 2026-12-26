@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {openStudyStore} from '../server/study/store.mjs';
 import {createStudyEngine,csv} from '../server/study/engine.mjs';
 import {buildLightSound} from '../server/study/design.mjs';
-import {buildPairs,repeatsText} from '../server/study/pairs.mjs';
+import {buildPairs,designs,repeatsText} from '../server/study/pairs.mjs';
 import {buildPicks} from '../server/study/picks.mjs';
 import {readSet} from './score.mjs';
 
@@ -17,7 +17,8 @@ const usage=`Usage:
   node tools/study.mjs create --design picks [--picks data/scout/picks.json] [--set data/scout/set.json] [--seed N] [--places 3]
                            a later study from the picks of tools/scout.mjs. Never Study 1.
   node tools/study.mjs create --design pairs [--pairs data/pressure/pairs.json] [--seed N] [--places 2]
-                           Study 2: a scene next to its edit. The file: {"pairs":[Pair, ...],"media":{"<render_sha>":"path from the file"}}
+                           Study 2: a scene next to its edit. The file is the one tools/pressure.mjs writes:
+                           {"design":"A" or "B","pairs":[Pair, ...],"media":{"<render_sha>":"path from the file"}}
   node tools/study.mjs import-predictions <file> [--study ID]
   node tools/study.mjs freeze ID | close ID | export ID | list
   node tools/study.mjs count ID    usable people against the target. Shows no ratings and no results.`;
@@ -44,12 +45,12 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
  }
  /** @param {typeof v} o */
  function paired(o){
-  const file=o.pairs??join(data,'pressure','pairs.json'),{pairs,media,simulated}=JSON.parse(readFileSync(file,'utf8'));
+  const file=o.pairs??join(data,'pressure','pairs.json'),{design,pairs,media,simulated}=JSON.parse(readFileSync(file,'utf8'));
   const load=sha=>{
    if(!Object.hasOwn(media??{},sha))throw Error('The pairs file names no media for '+sha);
    return readFileSync(resolve(dirname(file),media[sha]));
   };
-  const bundle=buildPairs({pairs,load,library,seed:Number(o.seed??7),places:Number(o.places??2),simulated:!!simulated});
+  const bundle=buildPairs({design,pairs,load,library,seed:Number(o.seed??7),places:Number(o.places??2),simulated:!!simulated});
   if(simulated)log('SIMULATED edits. This draft is for testing only.');
   return bundle;
  }
@@ -73,9 +74,11 @@ export async function main(argv,{data=fileURLToPath(new URL('../data/',import.me
    log(study);
    if(scout)log('A draft from the picks of the Scout, for a study after Study 1. Study 1 keeps its own design. The reason of each pick stays on the server.');
    if(v.design==='pairs'){
-    log(repeatsText(new Set(bundle.stimuli.map(s=>s.scene)).size));
+    const {design}=/** @type {any} */(bundle),{budgets,optimizers}=designs[design];
+    log(`Design ${design}: ${budgets.length*optimizers.length} versions of every scene, budgets ${budgets.join(', ')} against ${optimizers.join(', ')}.`);
+    log(repeatsText(new Set(bundle.stimuli.map(s=>s.scene)).size,design));
     log(`${bundle.study.lists.length} lists of ${bundle.study.lists[0].length} pairs, places for ${bundle.study.lists.length*bundle.places} people.`);
-    log('Before the freeze it needs scores from every viewer the edits were made for and from the held-out viewer. Import them with --study '+study+'.');
+    log('Before the freeze it needs scores from every viewer the edits were made for and from the held-out viewer. Import them with --study '+study+'. tools/pressure.mjs writes them as predictions.json.');
    }
    log('node tools/score.mjs --set "'+file+'" --viewers <names>'+(scout?' --questions '+bundle.study.questions.join(','):''));
   }else if(command==='import-predictions'){
