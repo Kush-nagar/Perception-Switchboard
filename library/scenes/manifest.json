@@ -7,7 +7,24 @@
       "sha256": "e14cdb494941db55ff733f4a358db11b6644e9f6a08ac63aa081ef9dd94cc94a",
       "source": "AI-generated for this project, bundled since build 0.1 (public/media/store.webp)",
       "license": "Original work made for this project",
-      "approved_by": null
+      "approved_by": null,
+      "masks": [
+        {
+          "name": "near",
+          "file": "store-near.png",
+          "sha256": "c364a868ee81ea4cacfd7df2c0381a55dd72f749bfd5efcfa65819e58567f2a1"
+        },
+        {
+          "name": "far",
+          "file": "store-far.png",
+          "sha256": "2e92400f52b736bc5e4dc5bfac8b4bc711532de7079d356e78d400123eaa1572"
+        },
+        {
+          "name": "lights",
+          "file": "store-lights.png",
+          "sha256": "98377f5d78077188ccbae5badc487a03138c56830bb1599f101c11a8e46dacf5"
+        }
+      ]
     },
     {
       "id": "coast",
@@ -15,7 +32,24 @@
       "sha256": "c9549a1b42cbc2e7d9233b0ad682cc196f6095a93965359041bbbb731daaf8e3",
       "source": "AI-generated for this project, bundled since build 0.1 (public/media/coast.webp)",
       "license": "Original work made for this project",
-      "approved_by": null
+      "approved_by": null,
+      "masks": [
+        {
+          "name": "near",
+          "file": "coast-near.png",
+          "sha256": "2848c04f59e5b2be73e2533a474a3d33afc431cbd558838a0f10d39484d17dd8"
+        },
+        {
+          "name": "far",
+          "file": "coast-far.png",
+          "sha256": "f6d2a8038780d79eb8fa1421c067dd1fd9d839e263fee007e2688b88261c549e"
+        },
+        {
+          "name": "lights",
+          "file": "coast-lights.png",
+          "sha256": "e6a8d24f4d89557828a49ee728b8d62c1073b5df8a52c6d57ecb8e00a495e71e"
+        }
+      ]
     }
   ]
 }

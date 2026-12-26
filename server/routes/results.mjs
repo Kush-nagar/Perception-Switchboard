@@ -1,3 +1,111 @@
 // Gives the Results page the report files of the lab and the viewer scorecards. Task T13.
+//
+//   data/reports/<study>/summary.json   written by: python -m switchlab report
+//
+// The scorecards come from the panel. This file never reads them, and nothing of the held-out viewer leaves the server but its name:
+// the Director runs in the same browser. Without a report it answers with public/results/sample.mjs: simulated people, and a real run of the rules baseline.
+import {readFileSync,readdirSync} from 'node:fs';
+import {dirname,join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {sha256} from '../../contracts/index.mjs';
+import sample from '../../public/results/sample.mjs';
+
+const home=fileURLToPath(new URL('../../data/',import.meta.url));
+const only=(from,...keys)=>Object.fromEntries(keys.map(k=>[k,from[k]]));
+const each=(from,change)=>Object.fromEntries(Object.entries(from).map(([k,v])=>[k,change(v)]));
+
+/** The parts of a summary.json that the page shows. A list of what may pass, so nothing new in the file gets out by itself. @param {any} s @param {string} [heldOut] id of the viewer that is taken out */
+export function pickReport(s,heldOut){
+ // By provider, so that a report from before a change of its model is covered too.
+ const secret=id=>Boolean(heldOut)&&id.split(':')[0]===heldOut.split(':')[0];
+ const open=from=>Object.fromEntries(Object.entries(from).filter(([id])=>!secret(id)));
+ return {
+  // Anything but a clear "false" counts as made up.
+  made_up:{people:s.simulated!==false,viewers:Object.values(s.questions).some(q=>Object.keys(q.scores).some(id=>id.startsWith('fake:')))},
+  study:only(s.study,'id','status','frozen_at'),stamp:only(s.stamp,'data_sha256','commit','uncommitted_changes'),notes:s.notes,
+  sample:only(s.sample,'people','people_joined','scenes','trials','people_excluded','trials_excluded'),
+  effects:s.effects.map(e=>only(e,'question','effect','meaning','primary','estimate','interval','verdict','n_people','n_scenes','n_ratings')),
+  questions:each(s.questions,q=>({
+   scores:each(open(q.scores),v=>({...only(v,'kind','hears'),spread:v.spread&&only(v.spread,'ratio','interval'),
+    shift:each(v.shift,x=>({...only(x,'predicted','actual'),by_scene:x.by_scene.map(p=>only(p,'scene','predicted','actual','n_ratings'))}))})),
+   ceiling:{...only(q.ceiling,'half_size','n_people','n_scenes','n_ratings'),error_on_half:open(q.ceiling.error_on_half)},
+   failure_kept_back:Boolean(q.failure&&secret(q.failure.viewer)),
+   failure:q.failure&&!secret(q.failure.viewer)?{...only(q.failure,'viewer','effect','picked_from','scene','predicted','actual','n_people','n_ratings'),
+    stimuli:q.failure.stimuli.map(x=>({...only(x,'stimulus','light','sound','track','render_sha','recipe','n_ratings'),
+     people:only(q.pictures.find(p=>p.stimulus===x.stimulus)??{},'mean','interval','refused'),
+     answers:x.answers.map(a=>only(a,'repeat','mean','sd','dist','reason','place_visible','heard_audio','prompt_version'))}))}:null
+  }))
+ };
+}
+/**
+ * One row per viewer. The rules baseline is always the run in the sample; a test compares that with a new run.
+ * The scores of the others come from the panel, which has none of the held-out viewer.
+ * @param {any} rules @param {{id:string, card:any}[]} scores @param {string|undefined} heldOut
+ */
+export function viewerRows(rules,scores,heldOut){
+ return [{id:'rules:baseline',role:'rules',card:rules},
+  // The made-up viewer is for tests and the local one is optional, so nobody misses them.
+  ...scores.filter(v=>!v.id.startsWith('fake:')&&(v.card||!v.id.startsWith('ollama:'))).map(v=>({...v,role:'panel'})),
+  ...(heldOut?[{id:heldOut,role:'held-out',card:null}]:[])];
+}
+/** Where the pictures and sounds of a study are: hash to file, and the sound of each stimulus. */
+function mediaOf(folder,study){
+ for(const at of ['studies/'+study,'simulated']){
+  try{
+   const file=join(folder,at,'set.json'),set=JSON.parse(readFileSync(file,'utf8'));
+   return {files:new Map(Object.entries(set.media).map(([sha,name])=>[sha,join(dirname(file),name)])),
+    sounds:new Map(set.stimuli.map(s=>[s.id,s.track_sha]))};
+  }catch{/* not there: the page says that there is nothing to show */}
+ }
+ return {files:new Map(),sounds:new Map()};
+}
+/** The file, only if it still is the one that was in the study. */
+function load(media,sha){
+ try{const data=readFileSync(media.files.get(sha));return sha256(data)===sha?data:null}catch{return null}
+}
+/** The report to show: the newest real one, else the newest simulated one, else the sample. */
+function newest(folder,heldOut){
+ const found=[],problems=[];
+ let names=[];
+ try{names=readdirSync(join(folder,'reports'),{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>d.name)}catch(e){if(e.code!=='ENOENT')throw e}
+ for(const name of names){
+  let report;
+  try{report=pickReport(JSON.parse(readFileSync(join(folder,'reports',name,'summary.json'),'utf8')),heldOut)}
+  catch(e){if(e.code!=='ENOENT')problems.push('The report '+name+' could not be read, so it is not shown.');continue}
+  // Nobody looks at the main result while people can still take part.
+  if(!report.made_up.people&&report.study.status!=='closed')problems.push('Study '+report.study.id+' was still open when its report was made. Close it, then export it and make the report again.');
+  else found.push(report);
+ }
+ const time=r=>r.study.frozen_at??'';
+ const made=r=>Number(r.made_up.people)*2+Number(r.made_up.viewers);
+ found.sort((a,b)=>made(a)-made(b)||(time(a)<time(b)?1:-1));
+ return {report:found[0]??null,problems};
+}
+/** Everything the page needs. @param {{scores:()=>any[], heldOut:string|null}} panel @param {string} [folder] */
+export function readResults(panel,folder=home){
+ const heldOut=panel.heldOut??undefined,{report,problems}=newest(folder,heldOut);
+ let scores=[];
+ // The message of the error names a file, which can be one of the held-out viewer.
+ try{scores=panel.scores()}catch{problems.push('A scorecard could not be read, so no scores of AI viewers are shown.')}
+ const rows=viewerRows(sample.viewers.find(v=>v.role==='rules').card,scores,heldOut);
+ const shown=report??structuredClone(sample.report),wanted=new Map();
+ if(report){
+  const media=mediaOf(folder,report.study.id);
+  for(const q of Object.values(report.questions))for(const s of q.failure?.stimuli??[]){
+   for(const [kind,sha] of [['image',s.render_sha],['audio',media.sounds.get(s.stimulus)]]){
+    if(!sha||!media.files.has(sha)||!load(media,sha))continue;
+    wanted.set(sha,media);s[kind]='/api/results/media/'+sha;
+   }
+  }
+ }
+ return {body:{report:shown,viewers:rows,blank:sample.blank,problems},media:sha=>wanted.has(sha)?load(wanted.get(sha),sha):null};
+}
+const typeOf=b=>b.toString('latin1',1,4)==='PNG'?'image/png':b.toString('latin1',0,4)==='RIFF'?'audio/wav':'audio/mpeg';
 /** @param {import('../http.mjs').Context} context @returns {import('../http.mjs').Handler} */
-export default (context)=>async({method,url,send,json})=>{};
+export default ({panel},folder=home)=>async({method,url,send})=>{
+ if(method!=='GET'||!/^\/api\/results(\/media\/[0-9a-f]{64})?$/.test(url))return;
+ const {body,media}=readResults(panel,folder);
+ if(url==='/api/results')return send(200,body);
+ const data=media(url.split('/').at(-1));
+ return data?send(200,data,typeOf(data)):send(404,{error:'No such picture or sound'});
+};

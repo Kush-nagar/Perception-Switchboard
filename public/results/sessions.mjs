@@ -10,6 +10,7 @@ function showReport(open){
  audio.pause();$('lab').hidden=open;$('report').hidden=!open;
  $('studio').classList.toggle('on',!open);$('results').classList.toggle('on',open);
  if(!open)return;
+ // Above the practice sessions of this computer.
  const root=$('stats');root.replaceChildren();renderStory(root);
  $('csv').disabled=$('json').disabled=!state.records.length;
  function box(title){const b=el('section','',root);b.className='box';el('h2',title,b);return b}
