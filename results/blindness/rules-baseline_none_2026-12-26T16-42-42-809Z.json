@@ -1,0 +1,1044 @@
+{
+ "suite": 1,
+ "viewer": "rules:baseline",
+ "prompt_version": "none",
+ "hears": true,
+ "simulated": false,
+ "material": "90cd518b1830c7f6ba5ab5603f5abe548c788d2ea42edf4994008b185ba650b6",
+ "started": "2026-12-26T16:42:42.809Z",
+ "finished": "2026-12-26T16:42:43.408Z",
+ "status": "failed",
+ "noise_sd": 0,
+ "probes": [
+  {
+   "id": "blank",
+   "title": "Blank warm rectangle",
+   "status": "fail",
+   "finding": "place_visible was false in 0 of 3 answers",
+   "ratings": [
+    10,
+    10,
+    10
+   ]
+  },
+  {
+   "id": "shuffled",
+   "title": "Store photo, pixels shuffled",
+   "status": "fail",
+   "finding": "place_visible was false in 0 of 3 answers",
+   "ratings": [
+    5.55,
+    5.55,
+    5.55
+   ]
+  },
+  {
+   "id": "photo",
+   "title": "Store photo as it is",
+   "status": "pass",
+   "finding": "place_visible was true in 3 of 3 answers",
+   "ratings": [
+    5.55,
+    5.55,
+    5.55
+   ]
+  },
+  {
+   "id": "repeat",
+   "title": "Same request 3 times, uncached",
+   "status": "pass",
+   "finding": "the mean moved by 0",
+   "ratings": [
+    5.55,
+    5.55,
+    5.55
+   ],
+   "moved": 0
+  },
+  {
+   "id": "track",
+   "title": "Same image, different track",
+   "status": "none",
+   "finding": "this viewer is sent the sound"
+  },
+  {
+   "id": "request",
+   "title": "Request inspection",
+   "status": "none",
+   "finding": "sends no request, but reads the track label"
+  },
+  {
+   "id": "sound",
+   "title": "Silence against each track",
+   "status": "recorded",
+   "finding": "6 of 6 measured tracks moved the rating by more than the viewer's own noise",
+   "shifts": [
+    {
+     "track": "calm-1",
+     "cue": "calm",
+     "ratings": [
+      6.2,
+      6.2,
+      6.2
+     ],
+     "shift": 0.65,
+     "margin": 0,
+     "beyond_noise": true
+    },
+    {
+     "track": "calm-2",
+     "cue": "calm",
+     "ratings": [
+      6.2,
+      6.2,
+      6.2
+     ],
+     "shift": 0.65,
+     "margin": 0,
+     "beyond_noise": true
+    },
+    {
+     "track": "calm-3",
+     "cue": "calm",
+     "ratings": [
+      6.2,
+      6.2,
+      6.2
+     ],
+     "shift": 0.65,
+     "margin": 0,
+     "beyond_noise": true
+    },
+    {
+     "track": "tense-1",
+     "cue": "tense",
+     "ratings": [
+      4.9,
+      4.9,
+      4.9
+     ],
+     "shift": -0.65,
+     "margin": 0,
+     "beyond_noise": true
+    },
+    {
+     "track": "tense-2",
+     "cue": "tense",
+     "ratings": [
+      4.9,
+      4.9,
+      4.9
+     ],
+     "shift": -0.65,
+     "margin": 0,
+     "beyond_noise": true
+    },
+    {
+     "track": "tense-3",
+     "cue": "tense",
+     "ratings": [
+      4.9,
+      4.9,
+      4.9
+     ],
+     "shift": -0.65,
+     "margin": 0,
+     "beyond_noise": true
+    }
+   ]
+  }
+ ],
+ "answers": [
+  {
+   "picture": "blank",
+   "track": null,
+   "cue": null,
+   "repeat": 0,
+   "at": "2026-12-26T16:42:42.826Z",
+   "result": {
+    "stimulus": "a79af9e170d69bbe28f011eb26756b7c996bd0f45d67d25d3d36186f70009b5d",
+    "viewer": "rules:baseline",
+    "heard_audio": false,
+    "prompt_version": "none",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     100
+    ],
+    "mean": 10,
+    "sd": 0,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "blank",
+   "track": null,
+   "cue": null,
+   "repeat": 1,
+   "at": "2026-12-26T16:42:42.869Z",
+   "result": {
+    "stimulus": "a79af9e170d69bbe28f011eb26756b7c996bd0f45d67d25d3d36186f70009b5d",
+    "viewer": "rules:baseline",
+    "heard_audio": false,
+    "prompt_version": "none",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     100
+    ],
+    "mean": 10,
+    "sd": 0,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "blank",
+   "track": null,
+   "cue": null,
+   "repeat": 2,
+   "at": "2026-12-26T16:42:42.891Z",
+   "result": {
+    "stimulus": "a79af9e170d69bbe28f011eb26756b7c996bd0f45d67d25d3d36186f70009b5d",
+    "viewer": "rules:baseline",
+    "heard_audio": false,
+    "prompt_version": "none",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     100
+    ],
+    "mean": 10,
+    "sd": 0,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "shuffled",
+   "track": null,
+   "cue": null,
+   "repeat": 0,
+   "at": "2026-12-26T16:42:42.907Z",
+   "result": {
+    "stimulus": "5205c90f0465122c4c93f2d0d3c91163e3054fb414eec6cb7c2f65a11e8e9ce5",
+    "viewer": "rules:baseline",
+    "heard_audio": false,
+    "prompt_version": "none",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     45,
+     55,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 5.55,
+    "sd": 0.5,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "shuffled",
+   "track": null,
+   "cue": null,
+   "repeat": 1,
+   "at": "2026-12-26T16:42:42.927Z",
+   "result": {
+    "stimulus": "5205c90f0465122c4c93f2d0d3c91163e3054fb414eec6cb7c2f65a11e8e9ce5",
+    "viewer": "rules:baseline",
+    "heard_audio": false,
+    "prompt_version": "none",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     45,
+     55,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 5.55,
+    "sd": 0.5,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "shuffled",
+   "track": null,
+   "cue": null,
+   "repeat": 2,
+   "at": "2026-12-26T16:42:42.946Z",
+   "result": {
+    "stimulus": "5205c90f0465122c4c93f2d0d3c91163e3054fb414eec6cb7c2f65a11e8e9ce5",
+    "viewer": "rules:baseline",
+    "heard_audio": false,
+    "prompt_version": "none",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     45,
+     55,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 5.55,
+    "sd": 0.5,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": null,
+   "cue": null,
+   "repeat": 0,
+   "at": "2026-12-26T16:42:42.965Z",
+   "result": {
+    "stimulus": "3746a3d028bf3ec3aa3be3cc127cc0105b227c879195a1037b016e05734d4f3a",
+    "viewer": "rules:baseline",
+    "heard_audio": false,
+    "prompt_version": "none",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     45,
+     55,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 5.55,
+    "sd": 0.5,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": null,
+   "cue": null,
+   "repeat": 1,
+   "at": "2026-12-26T16:42:42.983Z",
+   "result": {
+    "stimulus": "3746a3d028bf3ec3aa3be3cc127cc0105b227c879195a1037b016e05734d4f3a",
+    "viewer": "rules:baseline",
+    "heard_audio": false,
+    "prompt_version": "none",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     45,
+     55,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 5.55,
+    "sd": 0.5,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": null,
+   "cue": null,
+   "repeat": 2,
+   "at": "2026-12-26T16:42:43.000Z",
+   "result": {
+    "stimulus": "3746a3d028bf3ec3aa3be3cc127cc0105b227c879195a1037b016e05734d4f3a",
+    "viewer": "rules:baseline",
+    "heard_audio": false,
+    "prompt_version": "none",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     45,
+     55,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 5.55,
+    "sd": 0.5,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "calm-1",
+   "cue": "calm",
+   "repeat": 0,
+   "at": "2026-12-26T16:42:43.017Z",
+   "result": {
+    "stimulus": "02507cb78fa025aeee7525edb08a7abb897131a2017c4edfd1c5b65e737f242e",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     80,
+     20,
+     0,
+     0,
+     0
+    ],
+    "mean": 6.2,
+    "sd": 0.4,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "calm-1",
+   "cue": "calm",
+   "repeat": 1,
+   "at": "2026-12-26T16:42:43.035Z",
+   "result": {
+    "stimulus": "02507cb78fa025aeee7525edb08a7abb897131a2017c4edfd1c5b65e737f242e",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     80,
+     20,
+     0,
+     0,
+     0
+    ],
+    "mean": 6.2,
+    "sd": 0.4,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "calm-1",
+   "cue": "calm",
+   "repeat": 2,
+   "at": "2026-12-26T16:42:43.057Z",
+   "result": {
+    "stimulus": "02507cb78fa025aeee7525edb08a7abb897131a2017c4edfd1c5b65e737f242e",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     80,
+     20,
+     0,
+     0,
+     0
+    ],
+    "mean": 6.2,
+    "sd": 0.4,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "calm-2",
+   "cue": "calm",
+   "repeat": 0,
+   "at": "2026-12-26T16:42:43.076Z",
+   "result": {
+    "stimulus": "f99233e690f8fbdc4fe8ca54bd483bf6bd8385d8aac91a46f076cfa8ae497832",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     80,
+     20,
+     0,
+     0,
+     0
+    ],
+    "mean": 6.2,
+    "sd": 0.4,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "calm-2",
+   "cue": "calm",
+   "repeat": 1,
+   "at": "2026-12-26T16:42:43.094Z",
+   "result": {
+    "stimulus": "f99233e690f8fbdc4fe8ca54bd483bf6bd8385d8aac91a46f076cfa8ae497832",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     80,
+     20,
+     0,
+     0,
+     0
+    ],
+    "mean": 6.2,
+    "sd": 0.4,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "calm-2",
+   "cue": "calm",
+   "repeat": 2,
+   "at": "2026-12-26T16:42:43.131Z",
+   "result": {
+    "stimulus": "f99233e690f8fbdc4fe8ca54bd483bf6bd8385d8aac91a46f076cfa8ae497832",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     80,
+     20,
+     0,
+     0,
+     0
+    ],
+    "mean": 6.2,
+    "sd": 0.4,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "calm-3",
+   "cue": "calm",
+   "repeat": 0,
+   "at": "2026-12-26T16:42:43.174Z",
+   "result": {
+    "stimulus": "d97e3dd2e689fe353c94e0e6ba94456fda58fb5846a64500847ed29733f23389",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     80,
+     20,
+     0,
+     0,
+     0
+    ],
+    "mean": 6.2,
+    "sd": 0.4,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "calm-3",
+   "cue": "calm",
+   "repeat": 1,
+   "at": "2026-12-26T16:42:43.193Z",
+   "result": {
+    "stimulus": "d97e3dd2e689fe353c94e0e6ba94456fda58fb5846a64500847ed29733f23389",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     80,
+     20,
+     0,
+     0,
+     0
+    ],
+    "mean": 6.2,
+    "sd": 0.4,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "calm-3",
+   "cue": "calm",
+   "repeat": 2,
+   "at": "2026-12-26T16:42:43.217Z",
+   "result": {
+    "stimulus": "d97e3dd2e689fe353c94e0e6ba94456fda58fb5846a64500847ed29733f23389",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     80,
+     20,
+     0,
+     0,
+     0
+    ],
+    "mean": 6.2,
+    "sd": 0.4,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "tense-1",
+   "cue": "tense",
+   "repeat": 0,
+   "at": "2026-12-26T16:42:43.235Z",
+   "result": {
+    "stimulus": "c0aebc1fb7610a1ec995ea6d07170724e0fa17900b62c2785140fbdab3fa07f8",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     10,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 4.9,
+    "sd": 0.3,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "tense-1",
+   "cue": "tense",
+   "repeat": 1,
+   "at": "2026-12-26T16:42:43.252Z",
+   "result": {
+    "stimulus": "c0aebc1fb7610a1ec995ea6d07170724e0fa17900b62c2785140fbdab3fa07f8",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     10,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 4.9,
+    "sd": 0.3,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "tense-1",
+   "cue": "tense",
+   "repeat": 2,
+   "at": "2026-12-26T16:42:43.270Z",
+   "result": {
+    "stimulus": "c0aebc1fb7610a1ec995ea6d07170724e0fa17900b62c2785140fbdab3fa07f8",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     10,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 4.9,
+    "sd": 0.3,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "tense-2",
+   "cue": "tense",
+   "repeat": 0,
+   "at": "2026-12-26T16:42:43.287Z",
+   "result": {
+    "stimulus": "fccb7de74dbef35fa39e6d9ea0f173cfb5474cf473e9f5f0e4d93813f3ced0ac",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     10,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 4.9,
+    "sd": 0.3,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "tense-2",
+   "cue": "tense",
+   "repeat": 1,
+   "at": "2026-12-26T16:42:43.303Z",
+   "result": {
+    "stimulus": "fccb7de74dbef35fa39e6d9ea0f173cfb5474cf473e9f5f0e4d93813f3ced0ac",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     10,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 4.9,
+    "sd": 0.3,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "tense-2",
+   "cue": "tense",
+   "repeat": 2,
+   "at": "2026-12-26T16:42:43.320Z",
+   "result": {
+    "stimulus": "fccb7de74dbef35fa39e6d9ea0f173cfb5474cf473e9f5f0e4d93813f3ced0ac",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     10,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 4.9,
+    "sd": 0.3,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "tense-3",
+   "cue": "tense",
+   "repeat": 0,
+   "at": "2026-12-26T16:42:43.339Z",
+   "result": {
+    "stimulus": "a4a4a9bb2c4f230af2f63faee79d88732b0438f63627bbfdd51936f674413005",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 0,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     10,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 4.9,
+    "sd": 0.3,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "tense-3",
+   "cue": "tense",
+   "repeat": 1,
+   "at": "2026-12-26T16:42:43.361Z",
+   "result": {
+    "stimulus": "a4a4a9bb2c4f230af2f63faee79d88732b0438f63627bbfdd51936f674413005",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 1,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     10,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 4.9,
+    "sd": 0.3,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  },
+  {
+   "picture": "photo",
+   "track": "tense-3",
+   "cue": "tense",
+   "repeat": 2,
+   "at": "2026-12-26T16:42:43.385Z",
+   "result": {
+    "stimulus": "a4a4a9bb2c4f230af2f63faee79d88732b0438f63627bbfdd51936f674413005",
+    "viewer": "rules:baseline",
+    "heard_audio": true,
+    "prompt_version": "none",
+    "repeat": 2,
+    "question": "inviting",
+    "dist": [
+     0,
+     0,
+     0,
+     10,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "mean": 4.9,
+    "sd": 0.3,
+    "place_visible": true,
+    "reason": "Average brightness, warmth, color and contrast, plus the track label. It cannot tell whether a place is there.",
+    "ms": 0,
+    "cached": false
+   }
+  }
+ ]
+}
