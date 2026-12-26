@@ -90,7 +90,48 @@ test('lists: 18 different pairs, balanced, and a scene returns as rarely and as 
  assert.match(repeatsText(8),/sees 2 of the 8 scenes 3 times, the other 6 twice\. 7 other pairs/);
  assert.match(repeatsText(12),/6 of the 12 scenes twice, the other 6 once/);
  assert.match(repeatsText(9),/all 9 scenes twice/);
- assert.equal(repeatsText(20),'Each person sees 18 of the 20 scenes once, the other 2 never.');
+ assert.equal(repeatsText(20),'Each person sees 18 of the 20 scenes once, the other 2 never. Nobody sees two budgets of the same scene and optimizer.');
+});
+
+/** The versions of design B only. */
+const few=pairs=>pairs.filter(p=>p.budget!==8&&p.optimizer!=='panel');
+test('lists of design B: every version 4 or 5 times, and both budgets of a scene and optimizer only where 8 scenes force it',t=>{
+ for(const n of [8,9,10,12,16,20]){
+  const {build,pairs}=world(t,n),bundle=build({pairs:few(pairs)}),{study}=bundle,byId=new Map(pairs.map(p=>[p.id,p]));
+  assert.equal(bundle.design,'B');
+  assert.deepEqual(problems('pair-study',study),[]);
+  assert.ok(study.lists.length>=24&&study.lists.length%(2*n)===0);
+  for(const list of study.lists){
+   const seen=list.map(id=>byId.get(id)),scenes=seen.map(p=>p.source.scene);
+   assert.equal(new Set(list).size,18);
+   assert.deepEqual(count(seen.map(p=>p.budget+p.optimizer)).sort(),[4,4,5,5]);
+   assert.deepEqual(count(seen.map(p=>p.budget)),[9,9]);
+   assert.deepEqual(count(seen.map(p=>p.optimizer)),[9,9]);
+   assert.equal(new Set(scenes).size,Math.min(n,18));
+   scenes.forEach((s,i)=>assert.ok(!scenes.slice(i+1,i+n).includes(s),'other scenes come in between'));
+   assert.equal(18-new Set(seen.map(p=>p.source.scene+p.optimizer)).size,n===8?2:0);
+  }
+  for(let k=0;k<study.lists.length;k+=2*n)assert.deepEqual(count(study.lists.slice(k,k+2*n).flat()),Array(4*n).fill(9));
+  // Also when only 24 people come, each version is chosen about equally often.
+  assert.deepEqual(count(study.lists.slice(0,24).flat().map(id=>byId.get(id).budget+byId.get(id).optimizer)),Array(4).fill(108));
+ }
+ assert.match(repeatsText(8,'B'),/ 2 times a person sees both budgets of the same scene and optimizer/);
+ assert.match(repeatsText(9,'B'),/Nobody sees two budgets/);
+});
+test('a mix of versions that is neither design is refused, by the builder and by the engine',async t=>{
+ const w=world(t),{pairs}=w,b=few(pairs),db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ assert.throws(()=>w.build({pairs:pairs.filter(p=>p.budget!==8)}),/Design A needs one pair.*\n.*budget 8: 0/);
+ assert.throws(()=>w.build({pairs:pairs.filter(p=>p.optimizer!=='panel')}),/Design A needs.*\n.*panel, budget 2: 0/);
+ assert.throws(()=>w.build({pairs:b.slice(1)}),/Design B needs.*\nprivate-scene-0, rules, budget 2: 0/);
+ assert.throws(()=>w.build({pairs:b,design:'A'}),/Design A needs/);
+ assert.throws(()=>w.build({design:'B'}),/Design B has no panel at budget 2/);
+ assert.throws(()=>w.build({design:'C'}),/Unknown design C/);
+ const engine=createStudyEngine(openStudyStore(db),{library:w.library}),bundle=w.build({pairs:b});
+ for(const design of ['A',undefined])await assert.rejects(engine.create({...bundle,design}),/do not fit the design/);
+ const less=b.slice(1),ids=less.map(p=>p.id);
+ await assert.rejects(engine.create({...bundle,pairs:less,study:{...bundle.study,pairs:ids,lists:[ids.slice(0,18)]}}),/do not fit the design/);
+ assert.equal((await engine.export(await engine.create(bundle))).design,'B');
 });
 
 test('left and right are a fair draw for each person and pair',()=>{
@@ -253,7 +294,7 @@ test('the tool: create from a file, score set, freeze, count and export',async t
  db.close();
  assert.equal(await tool('count',id),'counted');
  assert.equal(exported[0].simulated,true,'the mark of the file stays with the study');
- assert.deepEqual(Object.keys(exported[0]),['simulated','study','places','pairs','stimuli','participants','choices','failed']);
+ assert.deepEqual(Object.keys(exported[0]),['simulated','study','design','places','pairs','stimuli','participants','choices','failed']);
  await tool('export',id);
  const [head,row,...rest]=readFileSync(join(w.data,'exports',`ratings-${id}.csv`),'utf8').trim().split('\r\n').map(x=>x.split(','));
  const get=name=>row[head.indexOf(name)];

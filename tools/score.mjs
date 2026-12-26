@@ -28,12 +28,14 @@ export function readSet(file){
 export const plan=(stimuli,asked,repeats)=>
  Array.from({length:repeats},(_,repeat)=>stimuli.flatMap(stimulus=>asked.map(question=>({stimulus,question,repeat})))).flat();
 
+/** Days that this many calls take, today included. */
+export const days=(viewer,open,today=viewer.left())=>(open&&today?1:0)+Math.ceil(Math.max(0,open-today)/viewer.per_day);
 /** Distinct calls still to make and the days they take, today included. */
 export function forecast(viewer,calls,retryFailed=false){
  const keys=new Map(calls.map(c=>[viewer.key(c),c]));
  const open=[...keys.values()].filter(c=>{const s=viewer.state(c);return !s||(retryFailed&&s==='failed')}).length;
  const today=viewer.left();
- return {results:calls.length,calls:open,done:keys.size-open,today,days:(open&&today?1:0)+Math.ceil(Math.max(0,open-today)/viewer.per_day)};
+ return {results:calls.length,calls:open,done:keys.size-open,today,days:days(viewer,open,today)};
 }
 
 /** Runs one viewer over all calls. Stops at the budget, a missing key, or three provider errors in a row. */

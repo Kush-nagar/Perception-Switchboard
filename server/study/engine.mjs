@@ -5,7 +5,7 @@ import {isStudyReady} from '../../library/ready.mjs';
 import {HttpError} from '../http.mjs';
 import {cleanAudio} from '../viewers/media.mjs';
 import {home,manifest,shuffle} from './design.mjs';
-import {leftOf,pairView,scoreErrors,stimuliOf} from './pairs.mjs';
+import {designOf,designs,leftOf,pairView,scoreErrors,stimuliOf} from './pairs.mjs';
 
 const staleTime=60*60*1000,alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // The attention check of docs/PLAN.md section 6. Pages show the instruction as it is, with the numbers 1 to 10.
@@ -111,7 +111,7 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   if(!paired(study))fail(422,'Invalid answer');
   return {position,study};
  }
- async function createPairs({study,pairs,places,media,simulated}){
+ async function createPairs({study,design,pairs,places,media,simulated}){
   check(problems('pair-study',study));
   if(!Array.isArray(pairs)||!Array.isArray(media))fail(422,'Expected pairs and media lists');
   check(pairs.flatMap(p=>problems('pair',p)));
@@ -119,10 +119,13 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   if(study.status!=='draft'||!study.lists.length)errors.push('Expected a draft with lists');
   if(!Number.isInteger(places)||places<1)errors.push('Places must be a positive integer');
   if(pairs.length!==study.pairs.length||study.pairs.some(id=>!pairs.some(p=>p.id===id)))errors.push('Pairs mismatch');
+  const {budgets,optimizers}=designs[designOf(pairs)],versions=new Set(pairs.map(p=>canonical([p.source.scene,p.optimizer,p.budget])));
+  if(design!==designOf(pairs)||versions.size!==pairs.length||pairs.length!==unique(pairs.map(p=>p.source.scene)).length*budgets.length*optimizers.length)
+   errors.push('The pairs do not fit the design');
   for(const m of media)if(!(m?.data instanceof Uint8Array)||sha256(m.data)!==m.sha)errors.push('Media hash mismatch');
   for(const s of stimuli)if(!media.some(m=>m.sha===s.render_sha))errors.push('Missing media');
   check(errors);
-  if(!await store.createStudy({study,pairs,stimuli,conditions:{},places,media,simulated:simulated?true:undefined}))fail(409,'Study already exists');
+  if(!await store.createStudy({study,design,pairs,stimuli,conditions:{},places,media,simulated:simulated?true:undefined}))fail(409,'Study already exists');
   return study.id;
  }
  return {
@@ -284,10 +287,10 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
   },
   /** @returns {Promise<any>} */
   async export(id){
-   const {study,places,stimuli,conditions,predictions,pairs,simulated}=await get(id);
+   const {study,design,places,stimuli,conditions,predictions,pairs,simulated}=await get(id);
    if(study.status!=='draft'&&hash(predictions)!==study.predictions_sha)fail(409,'Prediction hash mismatch');
    const {participants,responses,attention,failed}=await store.results(id);
-   if(paired(study))return {...simulated?{simulated}:{},study,places,pairs,stimuli:stimuli.map(s=>({...s,predictions:predictions.filter(p=>p.stimulus===s.id)})),
+   if(paired(study))return {...simulated?{simulated}:{},study,design,places,pairs,stimuli:stimuli.map(s=>({...s,predictions:predictions.filter(p=>p.stimulus===s.id)})),
     participants:participants.map(({code,list,dropped,answered})=>({code,list,answered,status:statusOf(study,{list,dropped,answered})})),choices:responses,failed};
    return {study,places,stimuli:stimuli.map(s=>({...s,...conditions[s.id],predictions:predictions.filter(p=>p.stimulus===s.id)})),
     participants:participants.map(({code,list,dropped,answered})=>({code,list,answered,questions:questions(study,{code}),

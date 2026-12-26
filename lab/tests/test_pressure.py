@@ -70,11 +70,12 @@ def test_a_larger_study_finds_the_fooled_viewer():
     assert "human win rate fell" in fooled["reading"]
 
 
-def test_the_win_rate_interval_covers_the_truth(monkeypatch):
+@pytest.mark.parametrize("design", ["A", "B"])
+def test_the_win_rate_interval_covers_the_truth(monkeypatch, design):
     monkeypatch.setattr(pressure, "problems", lambda *a: [])    # the contracts are tested above and are slow
     hit = []
     for seed in range(100):
-        export = pressure.made_up(seed=seed, dropouts=0)
+        export = pressure.made_up(design=design, seed=seed, dropouts=0)
         for p in pressure.analyze(pressure.read(encode(export)), n=300)["points"]:
             low, high = p["win"]["interval"]
             hit.append(low <= export["planted"][p["optimizer"]]["win"][pressure.BUDGETS.index(p["budget"])] <= high)
@@ -221,6 +222,53 @@ def test_more_than_eight_scenes(tmp_path):
     pressure.main([str(save(tmp_path, pressure.made_up(scenes=11, seed=4))), "--draws", "100", "--out", str(tmp_path / "out")])
     summary = json.loads((tmp_path / "out" / "pressure.json").read_text(encoding="utf-8"))
     assert summary["sample"]["scenes"] == 11 and sum(p["n_choices"] for p in summary["points"]) == 24 * 18
+
+
+def test_design_b_has_four_versions_and_no_budget_of_8_or_panel(tmp_path, capsys):
+    export = pressure.made_up(design="B", people=96, scenes=16)
+    assert problems("pair-study", export["study"]) == [] and len(export["pairs"]) == 4 * 16
+    path = save(tmp_path, export)
+    summary = pressure.analyze(pressure.read(path), n=500)
+    assert summary["design"] == "B"
+    assert [(p["optimizer"], p["budget"]) for p in summary["points"]] == [("rules", 2), ("rules", 32), ("viewer", 2), ("viewer", 32)]
+    assert {p["n_choices"] for p in summary["points"]} == {96 * 18 // 4}
+    assert [r["optimizer"] for r in summary["change_2_to_32"]] == ["rules", "viewer"]
+    fooled = summary["change_2_to_32"][0]
+    assert fooled["own"]["interval"][0] > 0 > fooled["win"]["interval"][1]
+
+    pressure.main([str(path), "--draws", "100", "--out", str(tmp_path / "out")])
+    text = (tmp_path / "out" / "pressure.md").read_text(encoding="utf-8")
+    assert "Design B: 4 versions of every scene, budgets 2, 32 against rules baseline, one AI viewer." in text
+    assert "SIMULATED DATA" in text and "| panel |" not in text and "| 8 |" not in text and "no choices" not in text
+    capsys.readouterr()
+    count.main([str(path)])
+    assert "Usable people: 96 of 24" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("drawn, ticks, lines", [("A", ["2", "8", "32"], 3), ("B", ["2", "32"], 2)])
+def test_the_chart_draws_only_what_the_design_has(monkeypatch, tmp_path, drawn, ticks, lines):
+    from switchlab import report
+
+    seen = []
+    monkeypatch.setattr(report, "_save", lambda fig, *a: seen.append(([t.get_text() for t in fig.axes[2].get_xticklabels()], len(fig.legends[0].get_texts()))))
+    pressure.chart(pressure.analyze(pressure.read(encode(pressure.made_up(design=drawn))), n=100), tmp_path)
+    assert seen == [(ticks, lines)]
+
+
+def test_a_mix_that_is_neither_design_is_refused(made):
+    def without(unwanted):
+        export = copy.deepcopy(made)
+        export["pairs"] = [p for p in export["pairs"] if not unwanted(p)]
+        export["study"].update(pairs=[p["id"] for p in export["pairs"]], lists=[[p["id"] for p in export["pairs"][:18]]])
+        return export
+
+    for unwanted in (lambda p: p["budget"] == 8, lambda p: p["optimizer"] == "panel"):
+        with pytest.raises(SystemExit, match="of design A"):
+            pressure.read(encode(without(unwanted)))
+    with pytest.raises(SystemExit, match="says design B, but its pairs are those of design A"):
+        pressure.read(encode({**made, "design": "B"}))
+    # Exports from before there were two designs do not name one.
+    assert pressure.read(encode({k: v for k, v in made.items() if k != "design"})).design == "A"
 
 
 def test_the_count_shows_people_and_no_choice(made, tmp_path, capsys):

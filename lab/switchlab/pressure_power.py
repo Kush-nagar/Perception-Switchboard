@@ -21,9 +21,8 @@ from scipy.optimize import brentq
 from scipy.special import expit
 
 from .effects import draws, interval
-from .pressure import CELLS, DRAWS, PAIRS_EACH, shares
+from .pressure import CELLS, DESIGNS as VERSIONS, DRAWS, PAIRS_EACH, shares
 
-VERSIONS = {"A": CELLS, "B": [(o, b) for o in ("rules", "viewer") for b in (2, 32)]}
 START = 0.6                      # win rate of every version at budget 2, and of the rules baseline at every budget
 EFFECTS = (0.0, 0.1, 0.2, 0.3)   # how far the win rate of the AI viewer falls from budget 2 to 32
 MIDDLE = 0.2
@@ -220,7 +219,7 @@ def markdown(t: pd.DataFrame, seed) -> str:
            "- That lead is for the question about the one viewer. If the question may be about AI viewers in general, and the panel is fooled as much as the viewer, "
            f"A can take both together and is about as good: B minus A is then {min(pooled):+.0f} to {max(pooled):+.0f} points.",
            "- What the study loses with B: the budget of 8, so whether the change is steady or comes early, and the panel, so whether several viewers are harder to fool than one.",
-           "- The tools take only all 9 versions so far (`server/study/pairs.mjs` and `lab/switchlab/pressure.py`). B needs a change there first.", "",
+           "- The tools take both designs: `node tools/pressure.mjs --design A` or `--design B`. A is the default until the choice is made.", "",
            f"## The {middle}-point effect", "", *compared(),
            f"## The {middle}-point effect, compared with the rules baseline", "",
            "The change for the AI viewer minus the same change for the rules baseline, which is planted as no change. "
@@ -245,9 +244,9 @@ def markdown(t: pd.DataFrame, seed) -> str:
     out += ["## Assumptions", "",
             f"- Every version wins {START:.0%} at budget 2. For the AI viewer and the panel the win rate then falls by the planted size; for the rules baseline it stays. "
             "A rise of the same size would be about as easy to find.",
-            "- 18 pairs per person, nobody drops out, nobody sees a pair twice, and pairs are balanced over versions and scenes as in the real lists.",
+            "- 18 pairs per person, nobody drops out, nobody sees a pair twice, and pairs are balanced over versions and scenes. The real lists of B differ a little: a person sees one version of each optimizer 5 times, here both versions of one optimizer.",
             "- No effect of order, tiredness or seeing a scene again.",
-            "- The real lists never show a person the same scene twice with the same optimizer, because a small and a large budget often end in nearly the same edit. "
+            "- The real lists show a person the same scene twice with the same optimizer only if they must (in B with 8 scenes, twice per person), because a small and a large budget often end in nearly the same edit. "
             "A keeps that rule here. B does not: with two optimizers it is impossible at 8 scenes, where some scenes come three times. "
             "At 12 or 16 scenes B could keep it, but does not do so here. "
             "So in B a person can see both budgets of one scene, and any habit that comes from that is not in these numbers.",
