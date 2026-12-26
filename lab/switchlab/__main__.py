@@ -2,7 +2,7 @@
 import sys
 from importlib import import_module
 
-COMMANDS = ("simulate", "count", "analyze", "models", "power", "report", "masks", "pressure", "scout")
+COMMANDS = ("simulate", "count", "analyze", "models", "power", "report", "masks", "pressure", "pressure_power", "scout")
 
 
 def main(argv: list[str]) -> None:
