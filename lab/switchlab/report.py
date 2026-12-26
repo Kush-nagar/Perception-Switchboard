@@ -166,9 +166,9 @@ def _effects(rows, label) -> list[str]:
 def _failure(f, question) -> list[str]:
     def plain(text):
         return " ".join(text.split()).replace("|", "/").replace("<", "(").replace(">", ")").replace("`", "'")
-    out = [f"### The largest miss: {f['viewer']}, {f['effect']} in {f['scene']}", "",
+    out = [f"### The largest miss of {f['viewer']}: {f['effect']} in {f['scene']}", "",
            f"It predicted {_f(f['predicted'], '+')}, people moved {_f(f['actual'], '+')} on {question} ({f['n_people']} people, {f['n_ratings']} ratings of this scene). "
-           f"This is the worst of {f['picked_from']} misses, so part of it is chance. All it said about this scene:", ""]
+           f"This is the worst of its {f['picked_from']} misses, so part of it is chance. All it said about this scene:", ""]
     return out + _table(["Version", "Track", "Repeat", "Predicted mean", "Predicted spread", "Reason", "Human ratings"],
                         [[f"{s['light']}, {s['sound']}", s["track"] or "silent", a["repeat"], _f(a["mean"]), _f(a["sd"]), plain(a["reason"]), s["n_ratings"]]
                          for s in f["stimuli"] for a in s["answers"]])
@@ -223,7 +223,7 @@ def markdown(summary, made) -> str:
         out += _table(["Error against half of the people", "Level", "Light shift", "Sound shift", "Sample"], [[k, *map(_f, e.values()), half_size(c)] for k, e in c["error_on_half"].items()])
         r = c["r_between_halves"]
         out += [f"Correlation between the halves: level {_f(r['level'])}, light shift {_f(r['light'])}, sound shift {_f(r['sound'])} ({half_size(c)}).", ""]
-        out += _failure(m["failure"], question) if m["failure"] else []
+        out += [line for f in m["failures"] for line in _failure(f, question)]
         rows, low = m["pictures"], summary["exclusion_rules"]["claims"]["min_ratings_per_picture"]
         enough = [p for p in rows if "refused" not in p]
         out += [f"Single pictures: {len(enough)} of {len(rows)} stimuli have the {low} ratings that a statement about one picture needs.",
