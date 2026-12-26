@@ -13,6 +13,6 @@ Done means:
 - `.gitattributes` keeps text files on LF and marks media as binary, so file hashes match on Windows and in CI.
 - CI runs build, typecheck and test. The 12 existing tests still pass, unchanged.
 
-Limits: No visual redesign, no new features. `e2e` stays out of the default checks because workers may have no browser.
+Limits: No visual redesign, no new features. `e2e` stays out of the default checks because not every computer has a browser for it.
 Owns: package files, `.gitignore`, `.github/`, `e2e/`, `tsconfig.json`. App files only for the 404 fix.
-Route type: tests. Depends on: nothing.
+Depends on: nothing.

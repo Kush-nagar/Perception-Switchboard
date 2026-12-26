@@ -242,11 +242,11 @@ These are planned ablations. The current engine menu exposes local search and th
 
 The following is a proposed development plan. Treat the acceptance checks as definitions of done.
 
-### Milestone 1 · Own the baseline
+### Milestone 1 · Understand the baseline
 
-- Rebuild the portable app, run the test suite and diagram one pass on paper. Change a loss weight, predict what will happen, and verify on both supplied scenes.
-- Collect a few opt-in practice pairs and inspect the JSON. Write a fixture that reproduces a rating order bug or a model failure you actually observe.
-- Finish when you can explain every column of a trace and reproduce one selected edit from the source and controls. Add a browser test for reload, consent, cancellation and split alignment.
+- Rebuild the portable app, run the test suite and trace one pass by hand. Change a loss weight, predict what will happen, and verify on both supplied scenes.
+- Collect a few opt-in practice pairs and inspect the JSON. Write a fixture that reproduces a rating order bug or a model failure that was actually observed.
+- Finish when every column of a trace is explained and one selected edit can be reproduced from the source and controls. Add a browser test for reload, consent, cancellation and split alignment.
 
 ### Milestone 2 · Make the vision agent accountable
 

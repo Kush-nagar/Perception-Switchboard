@@ -15,4 +15,4 @@ Done means:
 
 Limits: Behavior stays the same apart from that label. All existing tests and `npm run e2e` pass.
 Owns: everything. Nothing else runs at the same time.
-Route type: architecture. Depends on: T01.
+Depends on: T01.

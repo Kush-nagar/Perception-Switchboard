@@ -13,4 +13,4 @@ Done means:
 
 Limits: No claim that is not in the report. The earlier informal pilot (about 18 people) may be mentioned as motivation only, described as informal and without recovered data. Making the repo public needs Kushagra's yes.
 Owns: `README.md`, `REPORT.md`, `docs/demo.md`.
-Route type: docs. Depends on: Study 1 data.
+Depends on: Study 1 data.

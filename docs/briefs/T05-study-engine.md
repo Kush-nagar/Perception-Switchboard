@@ -17,4 +17,4 @@ Done means:
 
 Limits: No names, emails or IP addresses stored. Operator routes stay on localhost and separate from participant routes.
 Owns: `server/study/**`, `tools/study.mjs`, study route files, their tests.
-Route type: backend. Depends on: T02.
+Depends on: T02.

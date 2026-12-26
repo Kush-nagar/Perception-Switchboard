@@ -14,4 +14,4 @@ Done means:
 
 Limits: Schedule live calls over several days inside the caps in PLAN.md section 9. If the call count makes 32 proposals unrealistic, propose a smaller design to Kushagra with numbers instead of quietly changing it.
 Owns: `tools/pressure.mjs`, `lab/switchlab/pressure.py`, new files for the pair question under `server/study/` and `public/study/`, tests. The contract change is a separate task that lands before this one.
-Route type: feature. Depends on: T06, T10.
+Depends on: T06, T10.

@@ -18,4 +18,4 @@ Done means:
 
 Limits: Dark, quiet look in line with the Studio. No countdowns, no scores, no hints about what a good answer is. The consent text is a draft for Kushagra to approve.
 Owns: `public/study/**`, its e2e tests.
-Route type: ui. Depends on: T05.
+Depends on: T05.

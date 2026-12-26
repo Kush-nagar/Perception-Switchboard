@@ -12,4 +12,4 @@ Done means:
 
 Limits: Only predictions as input, never ratings of the running study. The picks are used from the second study on, not in Study 1.
 Owns: `tools/scout.mjs`, `lab/switchlab/scout.py`, tests.
-Route type: feature. Depends on: T06, T07.
+Depends on: T06, T07.
