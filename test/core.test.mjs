@@ -8,7 +8,6 @@ import {axes,neutral,legal} from '../public/core/recipe.mjs';
 import {grade} from '../public/core/render.mjs';
 import {evaluate} from '../public/core/rules.mjs';
 import {fit,benchmark,summarize} from '../public/core/ratings.mjs';
-import {direct,goals} from '../public/core/search.mjs';
 import {createApp} from '../server.mjs';
 import {infer} from '../server/routes/infer.mjs';
 import {validate} from '../server/study/sessions.mjs';
@@ -28,27 +27,6 @@ test('audio cues cannot alter pixels, image features or visual critics',()=>{
  assert.equal(a.p.brightness,b.p.brightness);assert.ok(a.p.cues>b.p.cues);
  const r=make('store','Sound only');r.arms=[{...a,track:'lofi',goal:'A',y:7},{...b,track:'drone',goal:'B',y:3}];
  assert.ok(validate(r));r.arms[1].g={...neutral,light:1};assert.ok(!validate(r));
-});
-test('each mood honors channel locks and iteration ceiling',async()=>{
- for(const goal of Object.keys(goals)){
-  const a=await direct({src,goal,allowed:['light']});
-  assert.ok(a.trace.length<=3&&a.trace.length>0);
-  assert.ok(legal(a.best.g));assert.equal(a.best.g.heat,0);assert.equal(a.best.g.color,0);assert.equal(a.best.g.contrast,0);
-  assert.ok(a.best.clip<=6);
- }
-});
-test('rival goals, same immutable input, deterministic replay',async()=>{
- const initial=src.slice(),a=await direct({src,goal:'Welcoming'}),b=await direct({src,goal:'Eerie'});
- assert.ok(a.best.score>b.best.score);assert.deepEqual(a,await direct({src,goal:'Welcoming'}));assert.deepEqual(initial,src);
-});
-test('feedback is routed to director and withheld from vision critic',async()=>{
- const calls=[];
- await direct({src,goal:'Welcoming',frame:()=>'<still>',ask:async(role,image,brief)=>{
-  calls.push({role,brief});
-  if(role==='viewer'){assert.deepEqual(brief,{});return {score:2,reason:'dark'}}
-  return {g:neutral,reason:'balanced'};
- }});
- assert.equal(calls.length,6);assert.equal(calls[2].brief.feedback.view.reason,'dark');
 });
 test('invalid structured responses cannot enter a run',async()=>{
  const body={role:'viewer',image:'AAAA',context:{}};

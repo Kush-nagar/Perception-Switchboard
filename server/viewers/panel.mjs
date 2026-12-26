@@ -82,17 +82,19 @@ export function createPanel(viewers,{heldOut=heldOutViewer,cards=()=>readCards()
    * combined is null, with the reason in `note`, when a member is missing or all members come from one maker:
    * the average of a smaller panel would look like the real one.
    * @param {{stimulus:any, image:Buffer, audio?:Buffer|null, question?:string}} call
-   * @param {{repeats?:number}} [options] more repeats lower each viewer's noise and cost that many calls
+   * @param {{repeats?:number, only?:string|null, allowance?:import('./index.mjs').Allowance|null}} [options] more repeats lower each viewer's noise and cost that many calls.
+   *  only: the name of one member; the others are not asked, and combined stays null. allowance: see viewers/index.mjs
    */
-  async ask({stimulus,image,audio=null,question='inviting'},{repeats=1}={}){
+  async ask({stimulus,image,audio=null,question='inviting'},{repeats=1,only=null,allowance=null}={}){
    if(!Number.isInteger(repeats)||repeats<1)throw Error('repeats must be 1 or more');
-   const {members}=look();
+   const members=look().members.filter(m=>only===null||m.name===only);
+   if(!members.length&&only!==null)throw new ViewerError('setup',only+' has no passing scorecard. Run node tools/blindness.mjs');
    if(!members.length)throw new ViewerError('setup','no viewer has a passing scorecard. Run node tools/blindness.mjs');
    const viewers=await Promise.all(members.map(async m=>{
     const results=[];let problem=null;
     // One after the other, so the limits of a provider are kept in order.
     for(let repeat=0;repeat<repeats&&!problem;repeat++){
-     try{results.push(await m.viewer.ask({stimulus,image,audio,question,repeat}))}
+     try{results.push(await m.viewer.ask({stimulus,image,audio,question,repeat,allowance}))}
      catch(e){if(!e.kind)throw e;problem={kind:e.kind,message:e.message}}
     }
     const dist=results.length?average(results.map(r=>r.dist)):null;
