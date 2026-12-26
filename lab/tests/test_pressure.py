@@ -274,6 +274,7 @@ def test_who_always_picks_the_same_side_leaves_the_main_result_only(made, tmp_pa
     alone = pressure.analyze(pressure.read(encode(without)), n=100)
     for key in ("points", "change_2_to_32", "left_picked"):
         assert summary[key] == alone[key] and summary["secondary_with_same_side"][key] == no_rule[key] != summary[key]
+    assert summary["secondary_with_same_side"]["sample"] == no_rule["sample"]
     assert no_rule["secondary_with_same_side"] is None and no_rule["sample"]["people_excluded"] == {"did not finish": 2}
     assert no_rule["stamp"]["exclusions_sha256"] != summary["stamp"]["exclusions_sha256"]
 

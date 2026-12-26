@@ -126,7 +126,7 @@ def read(source, rules_path=RULES) -> Data:
     if rules["pairs"]["drop_same_side"]:
         sides = rows.groupby("person").left.nunique()    # everyone in rows has all 18 choices
         same = set(sides.index[sides == 1])
-        everyone, data.excluded = data, {**data.excluded, SAME_SIDE: len(same)}
+        everyone, data = data, replace(data, excluded={**data.excluded, SAME_SIDE: len(same)})
         if same:
             data = replace(data, choices=rows[~rows.person.isin(same)].reset_index(drop=True), with_same_side=everyone)
     return data
