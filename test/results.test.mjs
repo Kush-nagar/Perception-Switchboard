@@ -25,7 +25,7 @@ function summary({id='s1',simulated=false,state='closed',frozen='2026-02-01T00:0
  for(const q of /** @type {any[]} */(Object.values(r.questions))){
   q.scores=Object.fromEntries(Object.entries(q.scores).filter(([k])=>k!=='fake:sim-sees-only').map(([k,v])=>[k==='fake:sim-hears'?viewer:k,v]));
   q.pictures=q.failure.stimuli.map(s=>({stimulus:s.stimulus,n_ratings:10,refused:'fewer than 20 ratings'}));
-  q.failure.viewer=viewer;
+  q.failure.viewer=viewer;q.failures=[q.failure];delete q.failure;
  }
  return {...r,simulated,study:{id,status:state,frozen_at:frozen},participants:['secret-person']};
 }
@@ -53,6 +53,14 @@ test('the newest closed real report wins, an open study stays hidden, a broken f
  assert.match(body.problems.join(),/bad could not be read/);assert.match(body.problems.join(),/open was still open/);
  assert.doesNotMatch(JSON.stringify(body),/secret-person/);
 });
+test('a report from before "the largest miss of each viewer" is not shown, and the page says what to do',t=>{
+ const dir=place(t),s=summary({id:'older'});
+ for(const q of /** @type {any[]} */(Object.values(s.questions))){q.failure=q.failures[0];delete q.failures}
+ put(dir,s);
+ const {body}=readResults(status,dir);
+ assert.deepEqual(body.report,sample.report);
+ assert.equal(body.problems.length,1);assert.match(body.problems[0],/older was made by an older version of the lab.*Make the report again/);
+});
 test('a report without a clear "simulated: false" counts as simulated',()=>{
  const {simulated,...s}=summary();
  assert.equal(pickReport(s).made_up.people,true);
@@ -73,7 +81,10 @@ test('nothing of the held-out viewer but its name reaches the browser',async t=>
  for(const q of /** @type {any[]} */(Object.values(s.questions)))for(const id of [out,old]){
   q.scores[id]=structuredClone(q.scores['gemini:g']);q.scores[id].shift.light.predicted=8.765;q.scores[id].spread.ratio=5.432;
   q.ceiling.error_on_half[id]={level:6.543,light:6.543,sound:6.543};
-  q.failure.viewer=old;q.failure.predicted=8.765;q.failure.stimuli[0].answers[0].reason='planted-reason';
+  // It has the largest miss on both questions, so it comes first in the file.
+  const worst=structuredClone(q.failures.at(-1));
+  worst.viewer=id;worst.predicted=8.765;worst.scene='planted-scene';worst.picked_from=1000;worst.stimuli[0].answers[0].reason='planted-reason';
+  q.failures.unshift(worst);
  }
  put(dir,s);
  const ask=async panel=>{let reply;await route(/** @type {any} */({panel}),dir)({method:'GET',url:'/api/results',json:null,send:(_,data)=>{reply=data;return true}});return reply};
@@ -82,7 +93,11 @@ test('nothing of the held-out viewer but its name reaches the browser',async t=>
  assert.deepEqual(reply.viewers.at(-1),{id:out,role:'held-out',card:null});
  assert.doesNotMatch(text,/planted|7\.654|4\.321|8\.765|5\.432|6\.543|older-model/);
  assert.equal(text.split(out).length,2,'its name appears once');
- assert.equal(reply.report.questions.inviting.failure,null);assert.equal(reply.report.questions.inviting.failure_kept_back,true);
+ for(const [k,q] of Object.entries(reply.report.questions)){
+  const own=s.questions[k].failures.at(-1);
+  assert.equal(q.failure.viewer,'gemini:g');assert.equal(q.failure.predicted,own.predicted);assert.equal(q.failure.stimuli.length,4);
+  assert.equal(q.failure.picked_from,own.picked_from,'the count leaves out the held-out viewer too');
+ }
  // A damaged scorecard: the error names the file, the reply does not.
  const broken=createPanel(Object.fromEntries(Object.entries(ids).map(([name,id])=>[name,{name,id,hears:false}])),{cards:()=>{throw Error('planted-file 7.654')}});
  const after=await ask(broken);
@@ -91,11 +106,11 @@ test('nothing of the held-out viewer but its name reaches the browser',async t=>
 test('pictures and sounds: only those of the shown miss, and only while they are unchanged',async t=>{
  const dir=place(t),s=summary(),at=join(dir,'studies','s1');
  const png=pictures().blank,{sha256}=await import('../contracts/index.mjs'),sound=Buffer.from('RIFF simulated'),other=Buffer.from('not asked for');
- for(const x of s.questions.inviting.failure.stimuli)x.render_sha=sha256(png);
+ for(const x of s.questions.inviting.failures[0].stimuli)x.render_sha=sha256(png);
  mkdirSync(at,{recursive:true});put(dir,s);
  for(const b of [png,sound,other])writeFileSync(join(at,sha256(b)),b);
  writeFileSync(join(at,'set.json'),JSON.stringify({media:Object.fromEntries([png,sound,other].map(b=>[sha256(b),sha256(b)])),
-  stimuli:s.questions.inviting.failure.stimuli.map(x=>({id:x.stimulus,track_sha:sha256(sound)}))}));
+  stimuli:s.questions.inviting.failures[0].stimuli.map(x=>({id:x.stimulus,track_sha:sha256(sound)}))}));
  const handler=route(/** @type {any} */({panel:status}),dir);
  const get=async url=>{let out;await handler({method:'GET',url,json:null,send:(code,data,type)=>{out={code,data,type};return true}});return out};
  const shown=(await get('/api/results')).data.report.questions.inviting.failure.stimuli[0];

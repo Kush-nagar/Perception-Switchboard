@@ -18,6 +18,14 @@ const each=(from,change)=>Object.fromEntries(Object.entries(from).map(([k,v])=>[
 export function pickReport(s,heldOut){
  // By provider, so that a report from before a change of its model is covered too.
  const secret=id=>Boolean(heldOut)&&id.split(':')[0]===heldOut.split(':')[0];
+ // The lab writes the largest miss of each viewer, largest first. The page shows the first one of a viewer it may show.
+ const pickMiss=q=>{
+  const misses=q.failures.filter(f=>!secret(f.viewer)),f=misses[0];
+  return f?{...only(f,'viewer','effect','scene','predicted','actual','n_people','n_ratings'),picked_from:misses.reduce((n,x)=>n+x.picked_from,0),
+   stimuli:f.stimuli.map(x=>({...only(x,'stimulus','light','sound','track','render_sha','recipe','n_ratings'),
+    people:only(q.pictures.find(p=>p.stimulus===x.stimulus)??{},'mean','interval','refused'),
+    answers:x.answers.map(a=>only(a,'repeat','mean','sd','dist','reason','place_visible','heard_audio','prompt_version'))}))}:null;
+ };
  const open=from=>Object.fromEntries(Object.entries(from).filter(([id])=>!secret(id)));
  return {
   // Anything but a clear "false" counts as made up.
@@ -29,11 +37,7 @@ export function pickReport(s,heldOut){
    scores:each(open(q.scores),v=>({...only(v,'kind','hears'),spread:v.spread&&only(v.spread,'ratio','interval'),
     shift:each(v.shift,x=>({...only(x,'predicted','actual'),by_scene:x.by_scene.map(p=>only(p,'scene','predicted','actual','n_ratings'))}))})),
    ceiling:{...only(q.ceiling,'half_size','n_people','n_scenes','n_ratings'),error_on_half:open(q.ceiling.error_on_half)},
-   failure_kept_back:Boolean(q.failure&&secret(q.failure.viewer)),
-   failure:q.failure&&!secret(q.failure.viewer)?{...only(q.failure,'viewer','effect','picked_from','scene','predicted','actual','n_people','n_ratings'),
-    stimuli:q.failure.stimuli.map(x=>({...only(x,'stimulus','light','sound','track','render_sha','recipe','n_ratings'),
-     people:only(q.pictures.find(p=>p.stimulus===x.stimulus)??{},'mean','interval','refused'),
-     answers:x.answers.map(a=>only(a,'repeat','mean','sd','dist','reason','place_visible','heard_audio','prompt_version'))}))}:null
+   failure:pickMiss(q)
   }))
  };
 }
@@ -70,7 +74,11 @@ function newest(folder,heldOut){
  try{names=readdirSync(join(folder,'reports'),{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>d.name)}catch(e){if(e.code!=='ENOENT')throw e}
  for(const name of names){
   let report;
-  try{report=pickReport(JSON.parse(readFileSync(join(folder,'reports',name,'summary.json'),'utf8')),heldOut)}
+  try{
+   const file=JSON.parse(readFileSync(join(folder,'reports',name,'summary.json'),'utf8'));
+   if(Object.values(file.questions).some(q=>!('failures' in q))){problems.push('The report '+name+' was made by an older version of the lab, which did not write the largest miss of each viewer. Make the report again to show it.');continue}
+   report=pickReport(file,heldOut);
+  }
   catch(e){if(e.code!=='ENOENT')problems.push('The report '+name+' could not be read, so it is not shown.');continue}
   // Nobody looks at the main result while people can still take part.
   if(!report.made_up.people&&report.study.status!=='closed')problems.push('Study '+report.study.id+' was still open when its report was made. Close it, then export it and make the report again.');
