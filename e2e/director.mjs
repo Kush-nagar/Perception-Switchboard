@@ -17,7 +17,7 @@ async function fakeViewers(page, { list = members, refused = [], score = answer(
     const body = route.request().postDataJSON();
     sent[path.slice(1)].push(body);
     if (path === '/score') return score(route, body, sent.score.length);
-    if (path === '/stop') return route.fulfill({ json: { stopped: true } });
+    if (path === '/stop') return route.fulfill({ json: { calls: 7 } });
     if (start) return start(route, sent.start.length);
     const ids = body.engine === 'panel' ? list.map((m) => m.id) : [list.find((m) => m.name === body.viewer).id];
     return route.fulfill({ json: { run: 'fake-run', viewers: ids, margin: 0.5, budget: Math.floor((12 / ids.length - 1) / body.directors), calls: 12 } });
@@ -105,6 +105,13 @@ export default async function director({ browser, page, origin }) {
   await assertSliders(page, json.run[1].best?.recipe ?? { global: { light: 0, heat: 0, color: 0, contrast: 0 }, regions: [] });
   assert.ok(json.run.some((r) => r.best?.recipe.regions.length), 'a region was edited');
   assert.match(await info(page), /^Finished/);
+  // A slider moved by hand ends the run, but its story stays, and Run JSON still gives the run.
+  await page.locator('#toStory').click();
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'story');
+  await page.locator('#region-lights-light').press('ArrowRight');
+  assert.equal(await page.locator('#edited').isVisible(), true);
+  assert.equal(await passes(page, 0).count(), 8);
+  assert.deepEqual(await runJSON(page), json);
   console.log('PASS D1. Contrarian on rules: two stories, 8 passes each, newest open, sliders filled from the recipe');
 
   // f. 390 px with that story, every pass open
@@ -162,7 +169,26 @@ export default async function director({ browser, page, origin }) {
   }
   assert.equal(await page.locator('#log img').count(), 0, 'Text of a viewer is never read as HTML');
   assert.equal(await page.evaluate(() => /** @type {any} */ (window).pwned), undefined);
-  console.log('PASS D4. Panel: both reasons as text, no goal in any request');
+  // Solo with a viewer, then the practice test: both predictions come from that viewer. Simulated ratings 3 and 8.
+  await page.locator('[data-mode="solo"]').click();
+  await page.locator('#engine').selectOption('viewer:groq');
+  await page.locator('#run').click();
+  await finished(page);
+  const { run: solo } = await runJSON(page);
+  let saved;
+  await page.route('**/api/sessions', (route) => { saved = route.request().postDataJSON(); return route.fulfill({ status: 201, json: { id: saved.id } }); });
+  await page.locator('#start').click();
+  await page.locator('#begin').click();
+  for (const n of [3, 8]) {
+    await page.locator('#scale button').nth(n - 1).click();
+    await page.locator('#advance').click();
+  }
+  await page.locator('#done').click();
+  await page.unroute('**/api/sessions');
+  await duel(page);
+  assert.deepEqual(saved.arms.map((x) => x.score), [solo[1].source.score, solo[1].best.score]);
+  assert.deepEqual(saved.arms.map((x) => x.judged_by), [solo[1].engine.viewers, solo[1].engine.viewers]);
+  console.log('PASS D4. Panel: both reasons as text, no goal in any request; a practice test saves who predicted');
 
   // g. An imported picture
   await page.locator('#image').setInputFiles(fileURLToPath(new URL('../public/media/coast.webp', import.meta.url)));
@@ -205,6 +231,7 @@ export default async function director({ browser, page, origin }) {
   await finished(p);
   assert.match(await info(p), /^Cancelled/);
   assert.deepEqual(silent.stop, [{ run: 'fake-run' }]);
+  assert.equal(await p.locator('#callsNote').innerText(), '7 of at most 12 calls were sent');
   for (const side of [0, 1]) {
     assert.equal(await passes(p, side).count(), done[side]);
     assert.equal(await p.locator('#log .side').nth(side).locator('.problem').innerText(), `Cancelled: ${done[side]} of 5 proposals finished.`);

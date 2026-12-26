@@ -211,7 +211,7 @@ test('route: stop ends the run before its next request; a new run ends the old o
  const {data}=await call('/start',{scene:'store',engine:'viewer',viewer:'groq',directors:1});assert.equal(data.budget,11);
  const recipe=toRecipe(neutral),first=call('/score',{run:data.run,recipe}),second=call('/score',{run:data.run,recipe:toRecipe({...neutral,light:9})});
  while(!sent.length)await new Promise(ok=>setImmediate(ok));
- assert.equal((await call('/stop',{run:data.run})).status,200);resolve({});
+ assert.deepEqual(await call('/stop',{run:data.run}),{status:200,data:{calls:1}});resolve({});
  assert.equal((await first).status,200);
  const cut=await second;assert.equal(cut.status,502);assert.match(cut.data.error,/this run was stopped/);assert.equal(sent.length,1);
  assert.equal((await call('/score',{run:data.run,recipe})).status,409);

@@ -3,7 +3,7 @@
 //   GET  /api/viewers         who may score, and why the others may not
 //   POST /api/viewers/start   {scene,engine:'viewer'|'panel',viewer?,directors:1|2}  ->  {run,viewers,margin,budget,calls}
 //   POST /api/viewers/score   {run,recipe}  ->  {score,calls,viewers}
-//   POST /api/viewers/stop    {run}
+//   POST /api/viewers/stop    {run}  ->  {calls}, the one under way included
 //
 // The browser names a scene of the library and a recipe; the picture is made here. An imported picture never leaves the browser.
 // No request carries the goal. One run at a time, and a run may send at most 12 requests, repeated ones included.
@@ -40,7 +40,7 @@ export default ({panel})=>{
    return send(200,{run:run.id,viewers:engine.viewers,margin:engine.margin,budget,calls:mostCalls});
   }
   if(!run||body?.run!==run.id)throw new HttpError(409,'This run has ended');
-  if(url.endsWith('stop')){end();return send(200,{stopped:true})}
+  if(url.endsWith('stop')){const {allowance}=run;end();return send(200,{calls:allowance.used})}
   if(!legalRecipe(body.recipe))throw new HttpError(400,'Invalid recipe');
   // One question after the other, so that two directors take turns and the source is not asked twice.
   const mine=run,answer=mine.queue.then(()=>mine.engine.score({recipe:body.recipe}));

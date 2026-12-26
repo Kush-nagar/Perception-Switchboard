@@ -6,13 +6,19 @@ import {display,render} from './stage.mjs';
 import {sync} from './controls.mjs';
 import {checkSound,preview} from './director.mjs';
 let selected=0,session,order,step;
+/** The predicted score of a side and who gave it. In Solo, A has no run of its own, but the viewers of B did judge the original. */
+function predicted(i,arm){
+ const own=state.run[i],other=state.run[1-i],same=other?.source&&JSON.stringify(other.source.recipe)===JSON.stringify(arm.recipe);
+ const judged=own?.source?[own,own.best??own.source]:same?[other,other.source]:null;
+ return judged?{score:judged[1].score,judged_by:judged[0].engine.viewers}:{score:arm.score,judged_by:['rules:baseline']};
+}
 function beginStudy(){
  if(!state.raw||!checkSound())return;
  if(!hasSound()&&JSON.stringify(state.recipes[0])===JSON.stringify(state.recipes[1]))return tell('Make two different edits or run the director first.');
  audio.pause();order=crypto.getRandomValues(new Uint8Array(1))[0]%2?[0,1]:[1,0];
  session={id:crypto.randomUUID(),scene:state.scene,condition:condition(),time:new Date().toISOString(),order:order[0]?'BA':'AB',engine:state.engineId,
   // x and critics always come from the rules baseline; score is that of the engine that picked the edit.
-  arms:[0,1].map(i=>{const {goal,recipe,score,x,critics}=preview(i);return {g:{...recipe.global},recipe,track:cues(i),goal,score:(state.run[i]?.best??state.run[i]?.source)?.score??score,x,critics}})};
+  arms:[0,1].map(i=>{const arm=preview(i),{goal,recipe,x,critics}=arm;return {g:{...recipe.global},recipe,track:cues(i),goal,...predicted(i,arm),x,critics}})};
  $('step').textContent='BLIND TEST';$('consent').hidden=false;$('trial').hidden=$('thanks').hidden=true;
  $('audioNote').textContent=hasSound()?'Use headphones at a comfortable volume. Each clip starts automatically.':'Both scenes are silent.';
  $('warning').textContent='';$('study').showModal();

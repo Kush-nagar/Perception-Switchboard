@@ -1,7 +1,7 @@
 // Wires the Studio page.
 import {$,all,el,fingerprint,saveFile,saveJSON,tell} from '../dom.mjs';
 import {axes} from '../core/recipe.mjs';
-import {audio,condition,cues,sceneList,state,tracks} from './state.mjs';
+import {audio,sceneList,state,tracks} from './state.mjs';
 import {board,display,show} from './stage.mjs';
 import {clearRun,edit,reset,sync} from './controls.mjs';
 import {loadScene} from './scenes.mjs';
@@ -51,6 +51,7 @@ export function initStudio(){
  $('listen').onclick=()=>audio.paused?playTrack(state.view==='B'?1:0).catch(()=>tell('Unsupported audio. Try WAV or MP3.')):audio.pause();
  audio.onplay=audio.onpause=display;audio.onended=ended;audio.ontimeupdate=()=>{if(audio.currentTime>=16){audio.pause();ended()}};
  $('export').onclick=()=>board.toBlob(b=>saveFile('switchboard-'+state.view+'.png',b,'image/png'));
- $('saveTrace').onclick=()=>saveJSON('director-run',{scene:state.scene,condition:condition(),engineId:state.engineId,run:state.run,tracks:[cues(0),cues(1)]});
+ $('saveTrace').onclick=()=>saveJSON('director-run',state.saved);
+ $('toStory').onclick=()=>{$('story').scrollIntoView();$('story').focus({preventScroll:true})};
  initBlindTest();
 }

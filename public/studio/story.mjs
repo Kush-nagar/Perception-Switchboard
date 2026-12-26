@@ -25,8 +25,8 @@ function verdict(run){
  const {best}=run,{sense}=goals[run.goal],word=sense>0?'more inviting':'less inviting';
  const step=best&&points(run.source.score)+' → '+points(best.score);
  const said=!best?'No proposal beat the original.'
-  :best.change*sense>=run.engine.margin?word[0].toUpperCase()+word.slice(1)+' than the original: '+step
-  :`A little ${word}, but within the margin of ${run.engine.margin}: ${step}`;
+  :best.change*sense>=run.engine.margin?'Scored '+word+' than the original: '+step
+  :`Scored a little ${word}, but within the margin of ${run.engine.margin}: ${step}`;
  return running?'So far: '+said:said;
 }
 function picture(recipe,label,parent){
@@ -91,6 +91,7 @@ function column(parent,title){
 export function openStory(sides,feedback){
  const box=$('log');box.replaceChildren();
  if(!feedback)line('Feedback was off: every proposal was fixed before the first score. The best one was still picked by score.',box,'note');
+ line('Newest pass first. The original is at the end.',box,'fine');
  const grid=el('div','',box),duel=sides.length>1;grid.className=duel?'stories duel':'stories';
  return sides.map(([i,goal])=>column(grid,duel?(i?'B · Pessimist · ':'A · Optimist · ')+goal:goal));
 }

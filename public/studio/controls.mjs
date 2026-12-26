@@ -8,16 +8,18 @@ import {show} from './stage.mjs';
 let regionKnobs=[];
 const aiOptions=[];
 export function clearRun(){
- state.run=[];state.engineId='manual';state.calls='';
- $('log').textContent='Run a director to see each proposal, what judged it and what changed. Manual edits replace the current run.';
+ state.run=[];state.engineId='manual';state.calls='';state.saved=null;$('toStory').hidden=$('edited').hidden=true;
+ $('log').textContent='Run a director to see each proposal, what judged it and what changed.';
  $('saveTrace').disabled=true;
 }
 export function reset(){
  state.recipes=[toRecipe(neutral),toRecipe(neutral)];clearRun();show('A');sync();
 }
-/** A manual edit of B replaces the current run. */
+/** A manual edit of B ends the run, but its story stays to be read and saved. */
 export function edit(recipe){
- state.recipes[1]=recipe;clearRun();show(state.view==='split'?'split':'B');sync();
+ state.recipes[1]=recipe;
+ if(state.saved){state.run=[];state.engineId='manual';$('edited').hidden=false}else clearRun();
+ show(state.view==='split'?'split':'B');sync();
 }
 const regionValue=(recipe,mask,axis)=>recipe.regions.find(r=>r.mask===mask)?.[axis]??0;
 /** A region with nothing to do leaves the recipe. */
@@ -26,10 +28,10 @@ function withRegion(recipe,mask,axis,v){
  return {...recipe,regions:[...recipe.regions.filter(r=>r.mask!==mask),next].filter(r=>r.light||r.heat).sort((a,b)=>a.mask<b.mask?-1:1)};
 }
 /** Exposure and temperature for each mask of the scene. Built once per scene, so that a slider keeps its focus. */
-export function buildRegions(){
+export function buildRegions(failed=false){
  const box=$('regions');box.replaceChildren();regionKnobs=[];
  const masks=Object.keys(state.masks);
- if(!masks.length)el('p','This scene has no masks, so only the whole picture can be edited.',box).className='fine';
+ if(!masks.length)el('p',(failed?'The masks of this scene did not load':'This scene has no masks')+', so only the whole picture can be edited.',box).className='fine';
  for(const mask of masks){
   const set=el('fieldset','',box),name=placeName(mask);
   el('legend',name[0].toUpperCase()+name.slice(1),set);

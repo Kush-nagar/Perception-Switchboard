@@ -5,11 +5,11 @@ import {neutral,toRecipe} from '../core/recipe.mjs';
 import {render} from '../core/render.mjs';
 import {rate} from '../core/rules.mjs';
 import {direct,rulesEngine} from '../core/search.mjs';
-import {audio,cues,hasSound,labelFor,permitted,state,tag,tracks} from './state.mjs';
+import {audio,condition,cues,hasSound,labelFor,permitted,state,tag,tracks} from './state.mjs';
 import {display,show} from './stage.mjs';
-import {sync} from './controls.mjs';
+import {clearRun,sync} from './controls.mjs';
 import {cueStory,openStory} from './story.mjs';
-let abort,viewerRun,held=[];
+let abort,viewerRun,stopped,held=[];
 export function checkSound(){
  if(!hasSound())return true;
  if(!tracks.every(Boolean)){tell('Choose both audio files first.');return false}
@@ -30,7 +30,13 @@ function lock(on){
 const paint=()=>new Promise(ok=>document.hidden?setTimeout(ok):requestAnimationFrame(()=>setTimeout(ok)));
 function cancel(){
  abort.abort();
- if(viewerRun)api('viewers/stop','POST',{run:viewerRun}).catch(()=>{});
+ // The question under way was already sent, so only the server knows what the run really cost.
+ if(viewerRun)stopped=api('viewers/stop','POST',{run:viewerRun},AbortSignal.timeout(3000)).catch(()=>null);
+}
+/** The finished run for Run JSON. A later edit by hand must not change it. */
+function keep(){
+ state.saved={scene:state.scene,condition:condition(),engineId:state.engineId,run:state.run,tracks:[cues(0),cues(1)]};
+ $('saveTrace').disabled=$('toStory').hidden=false;$('edited').hidden=true;
 }
 /** The Run button: starts the directors, or cancels them while they run. */
 export async function execute(){
@@ -39,13 +45,14 @@ export async function execute(){
  audio.pause();
  if(!permitted().length){
   state.run=[{...preview(0),goal:'Source'},{...preview(1),goal:'Audio B'}];state.engineId='rules baseline';
-  show('split');cueStory(state.run);sync();$('saveTrace').disabled=false;return;
+  show('split');cueStory(state.run);sync();keep();return;
  }
  const duel=state.mode==='duel',sides=(duel?[0,1]:[1]).map(i=>[i,duel?['Welcoming','Eerie'][i]:$('goal').value]);
  const choice=$('engine').value,ai=choice!=='rules',feedback=$('feedback').checked,label=ai?$('engine').selectedOptions[0].text:'rules baseline';
  const {signal}=abort=new AbortController();
  state.active=true;lock(true);$('run').textContent='Cancel';
- let outcome;
+ let outcome,calls='';
+ stopped=null;
  try{
   /** @type {(i:number)=>any} */
   let engine=i=>rulesEngine({sound:tag(i)}),budget=+$('budget').value;
@@ -54,11 +61,12 @@ export async function execute(){
    const [kind,viewer]=choice.split(':');
    const start=await api('viewers/start','POST',{scene:state.scene,engine:kind,viewer,directors:sides.length},signal);
    viewerRun=start.run;budget=start.budget;
-   $('callsNote').textContent=state.calls=budget+' proposals'+(duel?' each':'')+', at most '+start.calls+' calls';
+   calls=budget+' proposals'+(duel?' each':'')+', at most '+start.calls+' calls';
    const viewers={kind,viewers:start.viewers,margin:start.margin,score:({recipe,signal})=>api('viewers/score','POST',{run:start.run,recipe},signal)};
    engine=()=>viewers;
   }
-  state.run=[null,null];state.engineId=label;
+  clearRun();state.run=[null,null];state.engineId=label;
+  $('callsNote').textContent=state.calls=calls;
   for(const [i] of sides)state.recipes[i]=toRecipe(neutral);
   state.view=duel?'split':'B';display();
   const update=openStory(sides,feedback);
@@ -69,7 +77,9 @@ export async function execute(){
     display();update[n](run);
     if(pending)$('info').textContent=goal+' · '+(run.source?'proposal '+(run.trace.length+1)+' of '+run.budget:'judging the original')+' · '+(ai?'waiting for the viewers':'scoring');
     return paint();
-   }})));
+   }}).then(run=>{update[n](run);return run})));
+  const spent=(await stopped)?.calls;
+  if(spent!==undefined)state.calls=spent+' of at most 12 calls were sent';
   sides.forEach(([i],n)=>{state.run[i]=runs[n];state.recipes[i]=runs[n].best?.recipe??toRecipe(neutral);update[n](runs[n])});
   show('split');
   const failed=runs.find(r=>r.status==='incomplete');
@@ -80,7 +90,7 @@ export async function execute(){
   abort.abort();tell(outcome);
  }finally{
   state.active=false;viewerRun=null;lock(false);sync();display();
-  $('saveTrace').disabled=!state.run.length;
+  if(state.run.length)keep();
   $('info').textContent=outcome;
  }
 }

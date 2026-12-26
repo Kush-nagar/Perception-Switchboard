@@ -126,7 +126,7 @@ export async function direct({src,width=256,masks={},goal,allowed=axes,budget=8,
       for(const against of [true,false])for(const h of said)if((h.level!==wanted(h.axis))===against&&(against||h.mask)){
         const k=knob(h.axis,h.mask);
         if(!k?.open||k.dir!==wanted(k.axis))continue;
-        const next=push(k,(a,b)=>`${h.viewer} called ${h.mask&&k.mask?placeName(k.mask):'it'} "${h.word}", which ${against?'works against':'helps'} the goal: ${called(k)} goes from ${signed(a)} to ${signed(b)}.`);
+        const next=push(k,(a,b)=>`${h.viewer==='rules:baseline'?'The rules baseline':h.viewer} called ${h.mask&&k.mask?placeName(k.mask):'it'} "${h.word}", which ${against?'works against':'helps'} the goal: ${called(k)} goes from ${signed(a)} to ${signed(b)}.`);
         if(next)return next;
       }
       if(last===base&&last.move?.open){

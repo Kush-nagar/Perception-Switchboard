@@ -36,12 +36,13 @@
 <div class="fine" id="feedbackHelp">Off makes the same number of proposals, all fixed before the first score.</div></div>
 <button class="primary" id="run">✧ &nbsp; Run director</button>
 <div class="fine" id="info" aria-live="polite"></div>
+<button class="link" id="toStory" hidden>↓ Go to the story</button>
 <div class="line"></div><div class="row spread"><h3 id="manual">Manual grade · B</h3><button class="link" id="pin">Set B as A</button></div>
 <div id="sliders"></div>
 <div id="regions"></div>
 <button class="wide" id="start">Start blind test &nbsp; →</button>
 </aside>
-<section class="trace"><div class="row spread"><h2>The story of the run</h2><button id="saveTrace">↓ Run JSON</button></div><div id="log"></div>
+<section class="trace"><div class="row spread"><h2 id="story" tabindex="-1">The story of the run</h2><button id="saveTrace">↓ Run JSON</button></div><p id="edited" class="note" hidden>You changed the picture by hand after this run. The story and Run JSON still show the run.</p><div id="log"></div>
 <p class="fine">Scores estimate invitingness. The rules baseline uses average color and does not see the scene. AI viewers judge the silent picture. Only people's answers count as evidence.</p></section></div>
 </main>
 <main id="report" hidden><div class="top"><div><div class="eyebrow">STUDY REPORT AND PRACTICE TESTS</div><h1>Results</h1></div><div class="row"><button id="csv">↓ CSV</button><button id="json">↓ JSON</button></div></div>

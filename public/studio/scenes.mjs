@@ -42,7 +42,7 @@ export async function loadScene(id){
   $('number').textContent='SCENE '+String(Object.keys(sceneList).indexOf(id)+1).padStart(2,'0')+' / '+String(Object.keys(sceneList).length).padStart(2,'0');
   $('title').textContent=sceneList[id].title;
   for(const b of all('[data-scene]'))b.classList.toggle('picked',b.dataset.scene===id);
-  buildRegions();reset();
+  buildRegions(failed);reset();
   if(failed)tell('The masks of this scene did not load. Only the whole picture can be edited.');
  }finally{if(token===loadId)$('run').disabled=false}
 }
