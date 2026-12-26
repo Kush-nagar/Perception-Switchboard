@@ -171,6 +171,32 @@ test('a rate limit waits as told, and a daily one stops',async()=>{
  const always=setup([limit({'retry-after':'1'})]);
  await assert.rejects(always.viewers.gemini.ask(call),{kind:'budget'});assert.equal(always.calls.length,6);
 });
+test('after a 503 a patient viewer sends the same call again after 1, 2, 5 and 10 minutes, then stops',async()=>{
+ const down=()=>new Response('{"error":{"message":"overloaded"}}',{status:503}),inside=()=>Response.json({error:{code:503,message:'overloaded'}});
+ const run=(steps,more={})=>{const lines=[];return {lines,...setup(steps,{patient:x=>lines.push(x),...more})}};
+ const once=run([down,good]);
+ assert.equal((await once.viewers.groq.ask(call)).mean,6);
+ assert.deepEqual(once.naps,[60000]);assert.deepEqual(once.lines,['groq: HTTP 503. Try 2 of 5 in 1 minute.']);
+ for(const [name,step] of /** @type {const} */([['gemini',down],['groq',down],['openrouter',inside]])){
+  const s=run([step]);
+  await assert.rejects(s.viewers[name].ask(call),{kind:'budget',message:/^HTTP 503 in all 5 tries overloaded$/});
+  assert.deepEqual(s.naps,[1,2,5,10].map(m=>m*60000));assert.equal(s.lines.length,4);assert.match(s.lines[3],/Try 5 of 5 in 10 minutes/);
+  assert.equal(new Set(s.calls.map(c=>c.url+c.init.body)).size,1,'the same model and the same question every time');
+  assert.equal(s.calls.length,5);assert.equal(s.viewers[name].left(),file[name].per_day-5,'every try counts');
+  assert.equal(s.viewers[name].state(call),null,'not recorded, so the next run asks again');
+ }
+ // The cap of 3 is reached during the waits: no fourth try, and no wait for it.
+ const capped=run([down],{config:{groq:{...file.groq,per_day:3}}});
+ await assert.rejects(capped.viewers.groq.ask(call),{kind:'budget',message:/daily cap of 3/});
+ assert.equal(capped.calls.length,3);assert.deepEqual(capped.naps,[60000,120000]);
+ // Another run uses up the cap while this one waits.
+ const store=openStore(':memory:'),config={groq:{...file.groq,per_day:2}},other=setup([good],{store,config});
+ const shared=run([down],{store,config,sleep:()=>other.viewers.groq.ask(call)});
+ await assert.rejects(shared.viewers.groq.ask({...call,repeat:1}),{kind:'budget',message:/daily cap of 2/});assert.equal(shared.calls.length,1);
+ // Everything else fails at once, and so does a 503 where somebody is waiting for the answer.
+ const broken=run([()=>new Response('{}',{status:500})]);await assert.rejects(broken.viewers.groq.ask(call),{kind:'trouble'});assert.deepEqual([broken.calls.length,broken.lines],[1,[]]);
+ const quick=setup([down]);await assert.rejects(quick.viewers.groq.ask(call),{kind:'trouble'});assert.deepEqual([quick.calls.length,quick.naps],[1,[]]);
+});
 test('never a paid or a different model',async()=>{
  const load=(name,more)=>()=>setup([good],{config:{[name]:{...file[name],...more}}});
  assert.throws(load('openrouter',{model:'google/gemma-4-31b-it'}),/paid model/);
@@ -347,4 +373,6 @@ test('live check sends one request per model, also when limited',async()=>{
  assert.equal(calls.length,4);assert.ok(lines.every(l=>l.startsWith('OK')));
  const limited=setup([()=>Response.json({},{status:429,headers:{'retry-after':'0'}})],{maxWait:0});
  assert.equal(await liveCheck(['groq'],{viewers:limited.viewers,log(){}}),false);assert.equal(limited.calls.length,1);
+ const down=setup([()=>new Response('{}',{status:503})],{maxWait:0});
+ assert.equal(await liveCheck(['groq'],{viewers:down.viewers,log(){}}),false);assert.deepEqual([down.calls.length,down.naps],[1,[]]);
 });

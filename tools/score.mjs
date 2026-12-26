@@ -66,7 +66,7 @@ export async function main(argv,{viewers=undefined,log=console.log}={}){
  const {values:o}=parseArgs({args:argv,options:{set:{type:'string'},viewers:{type:'string'},questions:{type:'string',default:'inviting'},
   repeats:{type:'string',default:'3'},out:{type:'string'},'dry-run':{type:'boolean'},'retry-failed':{type:'boolean'}}});
  if(!o.set||!o.viewers)throw Error('Use: node tools/score.mjs --set <file> --viewers <names> [--questions inviting,bright] [--repeats 3] [--out <file>] [--dry-run] [--retry-failed]');
- viewers??=loadViewers();
+ viewers??=loadViewers({patient:log});
  const names=[...new Set(o.viewers.split(','))],asked=[...new Set(o.questions.split(','))],repeats=Number(o.repeats),retryFailed=!!o['retry-failed'];
  for(const n of names)if(!Object.hasOwn(viewers,n))throw Error('Unknown viewer '+n+'. Configured: '+Object.keys(viewers).join(', '));
  for(const q of asked)if(!Object.hasOwn(questions,q))throw Error('Unknown question '+q+'. Known: '+Object.keys(questions).join(', '));

@@ -15,7 +15,7 @@ import {openStore} from './store.mjs';
 /**
  * Why there is no answer:
  * `failed` the model answered twice with something unusable. Recorded, not asked again.
- * `budget` the daily cap is reached or the provider says to come back much later. Nothing more is sent.
+ * `budget` the daily cap is reached or the provider says to come back much later, or it was still overloaded after all waits. Nothing more is sent.
  * `setup`  a key is missing, or Ollama is not running.
  * `trouble` the provider or the network failed. Not recorded, so the next run asks again.
  */
@@ -23,6 +23,9 @@ export class ViewerError extends Error{
  /** @param {'failed'|'budget'|'setup'|'trouble'} kind @param {string} message */
  constructor(kind,message){super(message);this.kind=kind}
 }
+
+/** Minutes to wait before a patient viewer sends the same call again after an HTTP 503. */
+const waits503=[1,2,5,10];
 
 const readConfig=()=>JSON.parse(readFileSync(new URL('config.json',import.meta.url),'utf8')).viewers;
 function check(name,v){
@@ -38,14 +41,15 @@ function check(name,v){
 /**
  * The configured viewers by name. Nothing is opened or sent until the first question.
  * maxWait: the longest rate-limit pause to sit out, in ms.
+ * patient: for long runs only. After an HTTP 503 the call is sent again after 1, 2, 5 and 10 minutes, and patient gets a line to print before each wait.
  * @param {{config?:Record<string,any>, env?:Record<string,string|undefined>, request?:typeof fetch, store?:ReturnType<typeof openStore>,
- *  path?:string, sleep?:(ms:number)=>Promise<any>, now?:()=>number, maxWait?:number}} [options]
+ *  path?:string, sleep?:(ms:number)=>Promise<any>, now?:()=>number, maxWait?:number, patient?:((line:string)=>void)|null}} [options]
  * @returns {Record<string,Viewer>}
  */
-export function loadViewers({config=readConfig(),env=process.env,request=fetch,store,path,sleep=pause,now=Date.now,maxWait=300000}={}){
+export function loadViewers({config=readConfig(),env=process.env,request=fetch,store,path,sleep=pause,now=Date.now,maxWait=300000,patient=null}={}){
  const db=()=>store??=openStore(path);
  for(const name in config)check(name,config[name]);
- return Object.fromEntries(Object.entries(config).map(([name,v])=>[name,createViewer(name,v,{env,request,db,sleep,now,maxWait})]));
+ return Object.fromEntries(Object.entries(config).map(([name,v])=>[name,createViewer(name,v,{env,request,db,sleep,now,maxWait,patient})]));
 }
 
 /** Replaces the key in a text, also where JSON escapes spell it, at any depth. Only a text that hides the key comes back unescaped. */
@@ -59,7 +63,7 @@ function redact(text,secret){
 
 /** @typedef {{left:number, used:number, why?:string}} Allowance */
 /** @typedef {ReturnType<typeof createViewer>} Viewer */
-function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
+function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
  const adapter=adapters[config.adapter],id=config.adapter+':'+config.model;
  const limits={id,per_day:config.per_day,per_minute:config.per_minute,day_zone:config.day_zone};
  const hears=!!config.audio;
@@ -76,10 +80,11 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
   const secret=adapter.key?env[adapter.key]:'';
   if(adapter.key&&!secret)throw new ViewerError('setup',adapter.key+' is not set');
   const hide=text=>clean(text).slice(0,300);
-  for(let limited=0;;){
+  const capped=()=>new ViewerError('budget','the daily cap of '+config.per_day+' calls is reached');
+  for(let limited=0,busy=0;;){
    spend();
    for(let wait;(wait=db().book(limits,now()))!==0;){
-    if(wait===null)throw new ViewerError('budget','the daily cap of '+config.per_day+' calls is reached');
+    if(wait===null)throw capped();
     if(wait>maxWait)throw new ViewerError('budget','a limit asks us to wait another '+Math.ceil(wait/1000)+' s');
     await sleep(wait);
     spend();
@@ -105,6 +110,16 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
    const code=status===200&&inside?Number(inside.code)||500:status;
    if(code===200)return {text:readText(body),ms};
    const said=hide(inside?.message??(typeof inside==='string'?inside:''));
+   if(code===503&&patient){
+    const tries=waits503.length+1,minutes=waits503[busy++];
+    if(!minutes)throw new ViewerError('budget',`HTTP 503 in all ${tries} tries ${said}`);
+    // No use in waiting for a try that may not be sent. book() above looks again after the wait.
+    spend();
+    if(db().left(limits,now())<1)throw capped();
+    patient(`${name}: HTTP 503. Try ${busy+1} of ${tries} in ${minutes} ${minutes===1?'minute':'minutes'}.`);
+    await sleep(minutes*60000);
+    continue;
+   }
    if(code!==429)throw new ViewerError('trouble','HTTP '+code+' '+said);
    const wait=toldWait(headers,body,now());
    db().pause(limits,wait,now());
