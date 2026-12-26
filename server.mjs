@@ -20,7 +20,6 @@ import {folder} from './server/static.mjs';
 import pages from './server/routes/pages.mjs';
 import library from './server/routes/library.mjs';
 import sessions from './server/routes/sessions.mjs';
-import infer from './server/routes/infer.mjs';
 import participant from './server/routes/participant.mjs';
 import operator from './server/routes/operator.mjs';
 import viewers from './server/routes/viewers.mjs';
@@ -32,13 +31,13 @@ function open(path){
  return db;
 }
 /** The Studio. It answers neither the participant pages nor their routes. */
-export function createApp(path=':memory:',model=process.env.PS_MODEL||''){
+export function createApp(path=':memory:'){
  const db=open(path);
  const loaded=loadViewers();
- const context={model,sessions:createSessions(db),study:createStudyEngine(openStudyStore(db)),viewers:loaded,panel:createPanel(loaded)};
+ const context={sessions:createSessions(db),study:createStudyEngine(openStudyStore(db)),viewers:loaded,panel:createPanel(loaded)};
  /** @type {import('./server/http.mjs').Handler} */
  const noStudy=({url,send})=>{if(url.startsWith('/study/'))return send(404,{error:'Unknown route'})};
- return serve(db,[noStudy,...[pages,library,sessions,infer,operator,viewers,results].map(group=>group(context))]);
+ return serve(db,[noStudy,...[pages,library,sessions,operator,viewers,results].map(group=>group(context))]);
 }
 /** What a participant can reach: public/study/ and the participant routes. A new route group is never added here by itself. @param {string} path the database file of the Studio */
 export function createStudyApp(path){

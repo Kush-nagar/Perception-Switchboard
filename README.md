@@ -4,7 +4,7 @@ Would you walk into the same store if the soundtrack changed?
 
 ![Rainy corner shop](public/media/store.webp)
 
-A local experiment studio for editing a still, comparing competing mood directions and measuring how people actually respond. Two original AI-generated scenes ship with the app. No participants, ratings, audio clips or model weights are bundled.
+A local experiment studio for editing a still, comparing competing mood directions and measuring how people actually respond. Two original AI-generated scenes ship with the app, with masks for the foreground, the distance and the light sources, and six generated placeholder tracks for the study. No participants, real ratings or model weights are bundled. The Results story shows made-up data, labeled as simulated, until a real study report exists.
 
 ## Run
 
@@ -26,17 +26,19 @@ This opens only the study, at [http://127.0.0.1:4174/study/](http://127.0.0.1:41
 
 To let invited people take part from their own device, read [the hosted study guide](deploy/README.md).
 
-For the portable edition run `npm ci`, then `npm run build`, and open `Perception-Switchboard.html` in a modern desktop browser. The portable edition uses browser storage and omits the model service. Storage can vary by file location and browser. Export before moving the file.
+For the portable edition run `npm ci`, then `npm run build`, and open `Perception-Switchboard.html` in a modern desktop browser. The portable edition uses browser storage and has the rules baseline only: AI viewers need the local server. Storage can vary by file location and browser. Export before moving the file.
 
 ## First run
 
 1. Open **After hours**, select **Contrarian**, then **Run both directors**.
-2. Drag the split. Read the agent notebook and download Run JSON.
+2. Drag the split. Read the story of the run, pass by pass, and download Run JSON.
 3. Hand the screen to someone who has not seen the edits. Use **Start blind test**. Ratings persist only after both answers.
 4. Open **Results** to see the paired difference. The story of the project has its own page at [/results/](http://127.0.0.1:4173/results/). Use **Sound only** with two local recordings you have permission to use. The pixels stay fixed.
-5. Export JSON for a complete analysis record. CSV gives a flat row per rating.
+5. Export JSON for a complete analysis record. CSV gives a flat row per rating, with the edited regions and who made the prediction.
 
-The default director is bounded search against the **rules baseline**: hand-written scores from average color and a track label. The rules baseline does not see the scene. A ridge model learns from local labels after four completed sessions. Set PS_MODEL to an installed, local Ollama vision model to enable image-based planning and critique. The application does not download a model. Select Vision in the engine menu after restarting.
+A director is a bounded search with one goal, Welcoming or Eerie: a more, or less, inviting picture than the original. It changes light and color only, on the whole picture or, through masks, on the foreground, the distance and the light sources. A Guard without a model refuses edits that clip too much or hide detail. The story shows why each proposal was made, what changed and what judged it. Cancel keeps the finished passes.
+
+Without any key the **rules baseline** judges: hand-written scores from average color and a track label. The rules baseline does not see the scene. AI viewers appear in the engine menu only after they pass the blindness suite (`node tools/blindness.mjs --viewers gemini,groq`, with your own API keys). They judge the silent picture of a library scene, never an imported one, with at most 12 calls a run. The Director never sees human ratings.
 
 ## Develop
 
@@ -47,8 +49,8 @@ npm run e2e          # needs installed Chrome or Edge
 uv run python -m pytest -q     # the Python lab
 ```
 
-`contracts/` holds the JSON Schemas that JavaScript and Python both check against. [The plan](docs/PLAN.md) explains the folders. A file that says "Task T.." is still to be filled in by that task. Restart the server after adding a file to `public/` or `library/`.
+`contracts/` holds the JSON Schemas that JavaScript and Python both check against. [The plan](docs/PLAN.md) explains the folders. Restart the server after adding a file to `public/` or `library/`.
 
-Read [the build guide](Build-Guide.md) for contracts, assumptions, evaluation, failure modes and a development backlog. Use [the release checklist](CHECKS.md) before making claims about a deployment.
+[docs/PLAN.md](docs/PLAN.md) is the current plan and holds the contracts. [Build-Guide.md](Build-Guide.md) describes build 0.1; where they differ, the plan wins. Use [the release checklist](CHECKS.md) before making claims about a deployment.
 
 This is a single-operator local project. Do not publish the database or expose the local API to the public internet. Only use media you are authorized to process. The two stills were created for this project. No film frames or commercial songs are required.

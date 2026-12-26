@@ -1,3 +1,5 @@
+> This guide describes build 0.1. The current plan is [docs/PLAN.md](docs/PLAN.md); where they differ, the plan wins.
+
 # Perception Switchboard | Engineering and experiment guide
 
 **Build 0.1 · Local research studio · December 2026**

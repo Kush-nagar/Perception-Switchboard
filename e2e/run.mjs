@@ -14,6 +14,7 @@ import { createApp, createStudyApp } from '../server.mjs';
 import participant from './participant.mjs';
 import pairs from './pairs.mjs';
 import results from './results.mjs';
+import director from './director.mjs';
 
 const GOAL_NAMES = /\b(welcoming|eerie|nostalgic|lonely|energetic)\b/i;
 
@@ -78,12 +79,15 @@ async function waitForStudioReady(page) {
 async function runContrarian(page) {
   await page.locator('[data-mode="duel"]').click();
   await page.locator('#run').click();
-  await page.waitForFunction(
+  await runFinished(page);
+}
+
+const runFinished = (page) =>
+  page.waitForFunction(
     () =>
-      !document.getElementById('lab')?.hasAttribute('inert') &&
+      document.getElementById('run')?.textContent !== 'Cancel' &&
       !document.getElementById('saveTrace')?.hasAttribute('disabled')
   );
-}
 
 async function assertStudyHidesGoals(page, phase) {
   const text = await page.locator('#study').innerText();
@@ -113,7 +117,7 @@ async function assertNoOverflow(page, label, checkDialog = false) {
 
 const browser = await launchBrowser();
 const tmpDir = mkdtempSync(join(tmpdir(), 'ps-e2e-'));
-const server = createApp(join(tmpDir, 'sessions.db'), '');
+const server = createApp(join(tmpDir, 'sessions.db'));
 const study = createStudyApp(join(tmpDir, 'sessions.db'));
 const issues = [];
 
@@ -173,8 +177,7 @@ try {
   // 1. Contrarian run
   await runContrarian(page);
   const headings = await page.locator('#log h3').allTextContents();
-  assert.ok(headings.some((h) => /A\s*·\s*Welcoming/.test(h)), `Missing A · Welcoming in notebook: ${headings}`);
-  assert.ok(headings.some((h) => /B\s*·\s*Eerie/.test(h)), `Missing B · Eerie in notebook: ${headings}`);
+  assert.deepEqual(headings, ['A · Optimist · Welcoming', 'B · Pessimist · Eerie']);
   assert.equal(await page.locator('[data-view="split"]').evaluate((el) => el.classList.contains('on')), true);
   assert.equal(await page.locator('#divider').isVisible(), true);
   assert.equal(await page.locator('#saveTrace').isEnabled(), true);
@@ -254,11 +257,7 @@ try {
   await page.locator('#tone0').selectOption('1');
   await page.locator('#tone1').selectOption('-1');
   await page.locator('#run').click();
-  await page.waitForFunction(
-    () =>
-      !document.getElementById('lab')?.hasAttribute('inert') &&
-      !document.getElementById('saveTrace')?.hasAttribute('disabled')
-  );
+  await runFinished(page);
   await page.locator('#start').click();
   await page.locator('#begin').waitFor({ state: 'visible' });
   await page.locator('#begin').click();
@@ -366,7 +365,7 @@ try {
   await file.goto(pathToFileURL(fileURLToPath(new URL('../Perception-Switchboard.html', import.meta.url))).href);
   await file.locator('#status', { hasText: 'Browser storage' }).waitFor();
   await runContrarian(file);
-  assert.match(await file.locator('#log').innerText(), /rules baseline/i, 'The old critics are named rules baseline');
+  assert.match(await file.locator('#log').innerText(), /rules baseline/i, 'The rules engine is named rules baseline');
   await file.locator('#start').click();
   await file.locator('#begin').click();
   for (const n of [3, 8]) { // simulated ratings
@@ -384,6 +383,7 @@ try {
   await participant({ page, origin: studyOrigin });
   await pairs({ page });
   await results(env);
+  await director({ browser, ...env });
 
   assert.equal(issues.length, 0, `Browser/network issues detected:\n${issues.join('\n')}`);
 } finally {

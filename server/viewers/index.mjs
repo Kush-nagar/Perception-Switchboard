@@ -57,6 +57,7 @@ function redact(text,secret){
  return plain.includes(secret)?plain.replaceAll(secret,'[key]'):seen;
 }
 
+/** @typedef {{left:number, used:number, why?:string}} Allowance */
 /** @typedef {ReturnType<typeof createViewer>} Viewer */
 function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
  const adapter=adapters[config.adapter],id=config.adapter+':'+config.model;
@@ -70,16 +71,20 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
  const key=({stimulus,question,repeat})=>sha256(canonical({render:stimulus.render_sha,track:heard(stimulus)?stimulus.track_sha:null,
   viewer:id,prompt:promptVersion,question,repeat}));
 
- async function send(input){
+ async function send(input,allowance){
+  const spend=()=>{if(allowance&&allowance.left<1)throw new ViewerError('budget',allowance.why??'this run has used all its calls')};
   const secret=adapter.key?env[adapter.key]:'';
   if(adapter.key&&!secret)throw new ViewerError('setup',adapter.key+' is not set');
   const hide=text=>clean(text).slice(0,300);
   for(let limited=0;;){
+   spend();
    for(let wait;(wait=db().book(limits,now()))!==0;){
     if(wait===null)throw new ViewerError('budget','the daily cap of '+config.per_day+' calls is reached');
     if(wait>maxWait)throw new ViewerError('budget','a limit asks us to wait another '+Math.ceil(wait/1000)+' s');
     await sleep(wait);
+    spend();
    }
+   if(allowance){allowance.left--;allowance.used++}
    const start=performance.now();
    let status=0,headers=new Headers(),body;
    try{
@@ -125,9 +130,10 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
   /**
    * Asks once, or returns the stored answer. Reads only the hashes and the id of the stimulus.
    * fresh: neither read nor write the cache. again: ask even if this call is recorded as failed. tries: requests before an unusable answer counts as failed.
-   * @param {{stimulus:any, image:Buffer, audio?:Buffer|null, question?:string, repeat?:number, fresh?:boolean, again?:boolean, tries?:number}} call
+   * allowance: {left,used} shared by all questions of one run. Every request counts, also a repeated one. Setting left to 0 stops the run before its next request.
+   * @param {{stimulus:any, image:Buffer, audio?:Buffer|null, question?:string, repeat?:number, fresh?:boolean, again?:boolean, tries?:number, allowance?:Allowance|null}} call
    */
-  async ask({stimulus,image,audio=null,question='inviting',repeat=0,fresh=false,again=false,tries=2}){
+  async ask({stimulus,image,audio=null,question='inviting',repeat=0,fresh=false,again=false,tries=2,allowance=null}){
    if(!Object.hasOwn(questions,question))throw Error('Unknown question '+question);
    if(!Number.isInteger(repeat)||repeat<0)throw Error('repeat must be 0 or more');
    const at=key({stimulus,question,repeat}),sound=heard(stimulus);
@@ -147,7 +153,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait}){
    const input={text:promptText(question,sound),image:cleanImage(image),audio:sound?cleanAudio(audio):null};
    let answer;
    for(let n=1;n<=tries;n++){
-    const {text,ms}=await send(input);
+    const {text,ms}=await send(input,allowance);
     try{answer={...readAnswer(text,clean),ms};break}
     catch(e){answer={failed:e.message,text:clean(text??'').slice(0,2000)}}
    }

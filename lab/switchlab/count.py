@@ -4,7 +4,7 @@
     python -m switchlab count <export.json or ->
 
 Ratings are read only because the exclusion rules need them (one number for everything). Only counts of people leave this file.
-A pair study (Study 2) has no exclusion rules: whoever finished is usable, and no choice leaves this file either.
+The same goes for the choices of a pair study (Study 2), which are read only to find people who chose the same side every time.
 """
 import argparse
 import json
@@ -28,14 +28,15 @@ def lines(data) -> list[str]:
 
 
 def pair_lines(data) -> list[str]:
-    usable = [p["list"] for p in data.people if p["status"] == "complete"]
+    kept = set(data.choices.person)
+    usable = [p["list"] for p in data.people if p["code"] in kept]
     each = [usable.count(i) for i in range(len(data.study["lists"]))]
     low, high = min(each, default=0), max(each, default=0)
     return [*([f"{data.label}."] if data.label else []),
             f"Usable people: {len(usable)} of {PAIR_TARGET}",
             f"Lists: {len(each)}, each with {low if low == high else f'{low} to {high}'} usable {'person' if high == 1 else 'people'}",
             f"Joined: {len(data.people)}. Not counted:",
-            f"  did not finish (or still taking part): {len(data.people) - len(usable)}",
+            *(f"  {reason}{' (or still taking part)' if reason == 'did not finish' else ''}: {n}" for reason, n in data.excluded.items()),
             f"People with a picture that failed to load: {len({f['participant'] for f in data.failed})}"]
 
 

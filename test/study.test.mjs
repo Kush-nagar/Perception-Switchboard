@@ -207,7 +207,7 @@ test('real HTTP keeps every trial blind, rejects invalid answers and erases with
  const practice={id:'a'.repeat(36),scene:'practice',time:'today',order:'AB',condition:'Light only',engine:'rules',
   arms:[0,1].map(light=>({g:{light,heat:0,contrast:0,color:0},track:'',goal:'Welcoming',y:5,score:5,x:[1,0,0,0,0,0,0]}))};
  createSessions(connection).save(practice);
- const app=createStudyApp(db),studio=createApp(db,'');
+ const app=createStudyApp(db),studio=createApp(db);
  for(const server of [app,studio]){
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -424,7 +424,7 @@ test('a half finished repeat cannot be frozen',async t=>{
 });
 
 test('no address freezes, closes or exports a study, and the list says nothing about its content',async t=>{
- const {apps,db,id,engine}=await setup(t),app=createApp(db,''),{code}=await engine.claim(id);
+ const {apps,db,id,engine}=await setup(t),app=createApp(db),{code}=await engine.claim(id);
  app.listen(0,'127.0.0.1');
  await once(app,'listening');
  apps.push(app);
@@ -444,7 +444,7 @@ test('no address freezes, closes or exports a study, and the list says nothing a
 });
 
 test('the participant address serves the study and nothing else, and the Studio does not serve the study',async t=>{
- const {apps,db,id,bundle}=await setup(t),study=createStudyApp(db),studio=createApp(db,'');
+ const {apps,db,id,bundle}=await setup(t),study=createStudyApp(db),studio=createApp(db);
  for(const server of [study,studio]){
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -466,7 +466,7 @@ test('the participant address serves the study and nothing else, and the Studio 
   .map(e=>prefix+(e.parentPath+'/'+e.name).slice(dir.length).replaceAll('\\','/').replace(/^\/+/,''));
  const closed=[...files('public','/').filter(x=>!x.startsWith('/study/')),...files('library','/library/'),
   '/','/library/','/results/','/study/../library/tracks/manifest.json','/study/%2e%2e/library/tracks/manifest.json','/../library/tracks/manifest.json',
-  '/api/state','/api/sessions','/api/sessions/'+'a'.repeat(36),'/api/infer','/api/viewers','/api/results','/api/operator/studies','/api/operator/studies/'+id+'/export.json'];
+  '/api/state','/api/sessions','/api/sessions/'+'a'.repeat(36),'/api/viewers','/api/results','/api/operator/studies','/api/operator/studies/'+id+'/export.json'];
  assert.ok(closed.includes('/library/tracks/manifest.json')&&closed.includes('/library/tracks/tense-1.mp3')&&closed.includes('/index.html'));
  for(const path of closed)for(const method of ['GET','POST','DELETE']){
   const {status,text}=await ask(ports[0],method,path,method==='POST'?'{}':'');

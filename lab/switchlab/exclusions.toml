@@ -1,5 +1,5 @@
 # Which data counts. Freeze this file together with the study, before the first participant (docs/PLAN.md section 6).
-# The report stamps its hash, so a later change is visible.
+# The report stamps the hash of the rules it used, so a later change is visible. [pairs] is for Study 2, everything else for the other studies.
 
 [people]
 status = ["complete"]       # only people who finished
@@ -14,3 +14,6 @@ max_ms = 300000             # slower than this was a break
 
 [claims]
 min_ratings_per_picture = 20    # below this the report says nothing about a single picture. 20 is also the lowest value allowed.
+
+[pairs]                     # Study 2 only, and its only rule besides finishing
+drop_same_side = true       # drop a person who finished all 18 pairs and chose the left picture every time, or the right one every time. Their data stays.

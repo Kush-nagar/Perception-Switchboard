@@ -1,8 +1,8 @@
 // Practice sessions of build 0.1. They stay readable and never enter a study export.
 import {isSessionId,validate} from '../study/sessions.mjs';
 /** @param {import('../http.mjs').Context} context @returns {import('../http.mjs').Handler} */
-export default ({model,sessions})=>async({method,url,send,json})=>{
- if(method==='GET'&&url==='/api/state')return send(200,{model,records:sessions.list()});
+export default ({sessions})=>async({method,url,send,json})=>{
+ if(method==='GET'&&url==='/api/state')return send(200,{records:sessions.list()});
  if(method==='DELETE'&&url.startsWith('/api/sessions/')&&isSessionId(url.slice(14)))
   return send(200,{removed:sessions.remove(url.slice(14))});
  if(method!=='POST'||url!=='/api/sessions')return;

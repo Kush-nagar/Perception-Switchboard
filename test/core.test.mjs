@@ -4,13 +4,11 @@ import {randomUUID} from 'node:crypto';
 import {mkdtempSync,rmSync,readFileSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {axes,neutral,legal} from '../public/core/recipe.mjs';
+import {neutral} from '../public/core/recipe.mjs';
 import {grade} from '../public/core/render.mjs';
 import {evaluate} from '../public/core/rules.mjs';
-import {fit,benchmark,summarize} from '../public/core/ratings.mjs';
-import {direct,goals} from '../public/core/search.mjs';
+import {fit,benchmark,csvRows,pairKey,predictions,summarize} from '../public/core/ratings.mjs';
 import {createApp} from '../server.mjs';
-import {infer} from '../server/routes/infer.mjs';
 import {validate} from '../server/study/sessions.mjs';
 const src=Uint8ClampedArray.from({length:1024},(_,i)=>i%4===3?255:32+(i*11)%155);
 const make=(scene='store',condition='Visual mix')=>({
@@ -29,35 +27,6 @@ test('audio cues cannot alter pixels, image features or visual critics',()=>{
  const r=make('store','Sound only');r.arms=[{...a,track:'lofi',goal:'A',y:7},{...b,track:'drone',goal:'B',y:3}];
  assert.ok(validate(r));r.arms[1].g={...neutral,light:1};assert.ok(!validate(r));
 });
-test('each mood honors channel locks and iteration ceiling',async()=>{
- for(const goal of Object.keys(goals)){
-  const a=await direct({src,goal,allowed:['light']});
-  assert.ok(a.trace.length<=3&&a.trace.length>0);
-  assert.ok(legal(a.best.g));assert.equal(a.best.g.heat,0);assert.equal(a.best.g.color,0);assert.equal(a.best.g.contrast,0);
-  assert.ok(a.best.clip<=6);
- }
-});
-test('rival goals, same immutable input, deterministic replay',async()=>{
- const initial=src.slice(),a=await direct({src,goal:'Welcoming'}),b=await direct({src,goal:'Eerie'});
- assert.ok(a.best.score>b.best.score);assert.deepEqual(a,await direct({src,goal:'Welcoming'}));assert.deepEqual(initial,src);
-});
-test('feedback is routed to director and withheld from vision critic',async()=>{
- const calls=[];
- await direct({src,goal:'Welcoming',frame:()=>'<still>',ask:async(role,image,brief)=>{
-  calls.push({role,brief});
-  if(role==='viewer'){assert.deepEqual(brief,{});return {score:2,reason:'dark'}}
-  return {g:neutral,reason:'balanced'};
- }});
- assert.equal(calls.length,6);assert.equal(calls[2].brief.feedback.view.reason,'dark');
-});
-test('invalid structured responses cannot enter a run',async()=>{
- const body={role:'viewer',image:'AAAA',context:{}};
- await assert.rejects(()=>infer(body,'mock',async()=>Response.json({message:{content:'{"score":99,"reason":"bad"}'}})));
- const ok=await infer(body,'mock',async(url,options)=>{
-  assert.match(url,/127.0.0.1/);assert.equal(JSON.parse(options.body).format.properties.score.maximum,10);
-  return Response.json({message:{content:'{"score":4,"reason":"dim"}'}});
- });assert.equal(ok.score,4);
-});
 test('ridge stays off before 8 labels and holds out complete scenes',()=>{
  assert.equal(fit([]),null);
  const records=Array.from({length:4},()=>make());
@@ -68,11 +37,32 @@ test('opposing judgments survive a zero mean',()=>{
  const a=make(),b=make();b.arms.reverse();
  assert.deepEqual([summarize([a,b]).mean,summarize([a,b]).up,summarize([a,b]).down],[0,1,1]);
 });
+test('practice sessions: region light makes another pair, and one judge gives both predictions',()=>{
+ const recipe=(...regions)=>({version:2,global:{...neutral},regions}),lamps=recipe({mask:'lights',light:40,heat:0}),sky=recipe({mask:'far',light:40,heat:0});
+ // Simulated. A is the original, B an edit; only the regions of B differ between sessions.
+ const session=(edit,judges=[['rules:baseline'],['rules:baseline']])=>{const r=make();
+  r.arms.forEach((a,i)=>Object.assign(a,{g:{...neutral},recipe:i?edit:recipe(),score:3+i*4,judged_by:judges[i]}));return r};
+ assert.equal(pairKey(session(lamps)),pairKey(session(lamps)));assert.notEqual(pairKey(session(lamps)),pairKey(session(sky)));
+ // Saved before Director v2: no recipe and no judge.
+ const old=make();for(const a of old.arms){a.g={...neutral};a.score=5}
+ assert.equal(pairKey(old),pairKey(session(recipe())));
+ assert.deepEqual(predictions(old),[0,1].map(()=>({score:5,judge:'rules:baseline'})));
+ const model=/** @type {any} */(make());model.engine='Local vision';model.arms[0].trace=[];model.arms[1].trace=[{}];
+ assert.equal(predictions(model)[0],null);assert.equal(predictions(model)[1].judge,'Local vision');
+ // Only B was judged by the viewer: the rules score of A is missing, not half of an average.
+ const mixed=session(lamps,[['rules:baseline'],['groq:fake']]);
+ assert.deepEqual(predictions(mixed),[null,{score:7,judge:'groq:fake'}]);
+ assert.deepEqual(summarize([mixed,session(lamps)]).mae,[{judge:'groq:fake',mae:1},{judge:'rules:baseline',mae:1}]);
+ const [head,a,b,,c]=csvRows([mixed,old]),at=(row,name)=>row[head.indexOf(name)];
+ assert.deepEqual([at(a,'prediction'),at(a,'judged_by'),at(a,'regions')],['','','[]']);
+ assert.deepEqual([at(b,'prediction'),at(b,'judged_by'),JSON.parse(at(b,'regions'))],[7,'groq:fake',lamps.regions]);
+ assert.equal(at(c,'regions'),'[]');for(const row of [a,b,c])assert.equal(row.length,head.length);
+});
 test('SQLite API integrity, validation, origin restriction and persistence after reopening',async t=>{
  const folder=mkdtempSync(join(tmpdir(),'ps-test-')),path=join(folder,'test.db');
  let app,base;
  async function start(){
-  app=createApp(path,'');await new Promise(ok=>app.listen(0,'127.0.0.1',ok));base='http://127.0.0.1:'+app.address().port;
+  app=createApp(path);await new Promise(ok=>app.listen(0,'127.0.0.1',ok));base='http://127.0.0.1:'+app.address().port;
  }
  const stop=()=>new Promise(ok=>app.close(ok));
  t.after(async()=>{if(app?.listening)await stop();rmSync(folder,{recursive:true,force:true})});
@@ -85,7 +75,6 @@ test('SQLite API integrity, validation, origin restriction and persistence after
  const r=make();assert.equal((await post(r)).status,201);assert.equal((await post(r)).status,200);
  assert.equal((await post({...r,order:'BA'})).status,409);
  assert.equal((await post({...r,arms:[]})).status,422);
- assert.equal((await post({},'/api/infer')).status,503);
  await stop();await start();assert.deepEqual(await state(),[r]);
  assert.equal((await fetch(base+'/api/sessions/'+r.id,{method:'DELETE'})).status,200);
  assert.deepEqual(await state(),[]);
@@ -96,21 +85,4 @@ test('static controls referenced by code are present in the document',()=>{
    .map(f=>readFileSync(new URL('../public/'+f,import.meta.url),'utf8')).join('\n');
  assert.ok(js.includes("$('blind')"));
  for(const [,id] of js.matchAll(/\$\('([A-Za-z]+)'\)/g))assert.ok(html.includes('id="'+id+'"'),id);
-});
-/** @param {any} feedback */
-const directorPrompt=async feedback=>{
- let prompt='';
- await infer({role:'director',image:'AAAA',context:{goal:'Welcoming',allowed:axes,center:neutral,feedback}},'mock',async(_url,options)=>{
-  prompt=JSON.parse(options.body).messages[1].content;
-  return Response.json({message:{content:JSON.stringify({g:neutral,reason:'lamp'})}});
- });
- return prompt;
-};
-test('director prompt mentions a previous critique only when there is one',async()=>{
- assert.doesNotMatch(await directorPrompt(null),/previous|critique|feedback/i);
- const later=await directorPrompt({view:{score:2,reason:'dark'}});
- assert.match(later,/Respond to the previous critique/);assert.match(later,/"feedback":\{"view":\{"score":2,"reason":"dark"/);
-});
-test('director prompt states which way heat goes',async()=>{
- assert.match(await directorPrompt(null),/heat is red vs blue \(positive is warmer, negative is cooler\)/);
 });

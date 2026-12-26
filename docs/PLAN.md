@@ -233,6 +233,8 @@ The chart: AI score rises with budget. Does the human win rate rise with it, fla
 
 Plan for 24 people with 18 pairs each: about 48 choices per point on the chart, so roughly plus or minus 14 percentage points at best. Enough to see a large gap, not a small one. The lab's own test on made-up data came out wider, around plus or minus 22 points with 24 people and 8 scenes, because it resamples people and scenes. There, a planted 35-point fall was not clearly detected; with 96 people and 16 scenes it was.
 
+**Exclusion.** Anyone who finishes all 18 pairs and picks the same side every time leaves the main analysis. Their data stays, except when they withdraw. The report says how many people that removed and shows the main result without them (main) and with them (secondary). The rule is in `lab/switchlab/exclusions.toml`.
+
 ### Rules that keep it honest
 
 - Freeze stimuli, predictions, exclusion rules and analysis code before the first participant. Tag the commit.
