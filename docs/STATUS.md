@@ -38,7 +38,7 @@ Try the participant flow with `node e2e/demo-study.mjs`, or `node e2e/demo-study
 
 ## Next
 
-1. T11, second half: `tools/pressure.mjs`, when T10, Same side rule and Study 2 power have landed and Kushagra has seen the simulation. If 4 versions (rules and one AI viewer, budgets 2 and 32) are clearly better, the tool must be able to run only those. The plan's design changes only when Kushagra chooses.
+1. T11, second half: `tools/pressure.mjs`, when T10, Same side rule and Study 2 power have landed. It must be able to run either all 9 versions or only 4 (rules and one AI viewer, budgets 2 and 32). The plan's design changes only when Kushagra chooses.
 2. T15 Report, when there is real study data.
 
 ## Still open
