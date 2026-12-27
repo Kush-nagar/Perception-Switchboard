@@ -13,4 +13,4 @@ The [MIT license](LICENSE) covers the code. It does not cover photos, music or g
 
 **Edited CC BY-SA photos stay CC BY-SA.** That includes the crops here and every warm, cold or otherwise edited version that the app or the study makes of them: whoever shares one has to credit the author, say that it was changed, and use the same license.
 
-Every scene and track added to `library/` needs a source and a license in its manifest. `node tools/library.mjs check` fails without them.
+Every scene and track added to `library/` needs a source and a license in its manifest. `node tools/library.mjs check` fails without them. The last page of a study shows them as credits, so an approved item must have its title, author and links in the form that the tool describes.

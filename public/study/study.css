@@ -46,6 +46,9 @@ summary{cursor:pointer;color:var(--dim);padding:8px 0}
 #oldcode{font:16px Consolas,monospace;min-height:44px;width:16em;max-width:100%;padding:8px 12px;background:var(--panel);color:var(--ink);border:1px solid var(--control);border-radius:8px}
 .code{font:600 20px Consolas,monospace;letter-spacing:.06em;white-space:nowrap}
 .error{color:#ffc6ae}.error:empty{margin:0}
+#credits{margin-top:40px;border-top:1px solid var(--edge);padding-top:8px;font-size:14px;color:var(--dim);overflow-wrap:anywhere}
+#credits h2,#credits h3{font-size:16px;margin:12px 0 4px}#credits h3{font:600 14px/1.5 "Segoe UI",Arial,sans-serif}
+#credits p,#credits ul{margin:4px 0}#credits li{margin:10px 0}#credits a{color:inherit}
 footer{margin-top:32px;border-top:1px solid var(--edge);padding-top:8px}
 
 /* Two lines for the text above the questions, so that nothing moves when it changes. */

@@ -86,9 +86,10 @@ export async function main(argv,{data=join(root,'data'),url=process.env.PS_STORE
     media.push({sha,...file});
    }
    const stimuli=entry.stimuli.map(s=>({id:s.id,render_sha:s.render_sha,track_sha:s.track_sha,track:s.track&&'yes'}));
+   // The credits hold titles and places. The database gives them only to people who have finished, see ps_credits.
    // Of a pair the host learns only which picture is the edit.
    const pairs=entry.pairs?.map(p=>({id:p.id,source:{id:p.source.id},edit:{id:p.edit.id}}));
-   if(!await remote.createStudy({study:entry.study,stimuli,pairs,conditions:{},places:entry.places,media}))log('Was already published.');
+   if(!await remote.createStudy({study:entry.study,stimuli,pairs,conditions:{},places:entry.places,credits:entry.credits,media}))log('Was already published.');
    // Again after an interrupted run: only a missing invite is made.
    const old=await remote.rpc('ps_invite',{p_study:id});
    return say(old??await remote.rpc('ps_invite',{p_study:id,p_token:token(),p_hourly:hourly??30,p_open:false}));

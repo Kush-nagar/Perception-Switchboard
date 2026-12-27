@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {sha256} from '../contracts/index.mjs';
-import {gaps,isStudyReady,target} from '../library/ready.mjs';
+import {credit,gaps,isStudyReady,target} from '../library/ready.mjs';
 import {add,check,placeholders} from '../tools/library.mjs';
 const home=fileURLToPath(new URL('../library/',import.meta.url));
 const tool=fileURLToPath(new URL('../tools/library.mjs',import.meta.url));
@@ -23,7 +23,7 @@ function sandbox(t){
  cpSync(home,root,{recursive:true});
  return {root,at:name=>join(dir,name)};
 }
-const facts={source:'made by this test',license:'made up',approvedBy:'made up'};
+const facts={source:'"Test" by this test',license:'Made for this project',approvedBy:'made up'};
 
 test('a placeholder or a missing item is not ready for a study',()=>{
  const item={id:'store',file:'store.webp',sha256:'0'.repeat(64),source:'made up',license:'made up',approved_by:'made up'};
@@ -116,4 +116,35 @@ test('a playlist cannot make ffmpeg open a network address',needs,async t=>{
  assert.throws(()=>add(at('list.m3u8'),{...facts,cue:'calm'},root));
  // spawnSync blocks this process, so give a waiting connection the time to show up.
  await new Promise(done=>setTimeout(done,100));assert.equal(asked,0);
+});
+test('a credit is read from the source and license, or refused',()=>{
+ const by='https://creativecommons.org/licenses/by/4.0',item=(source,license)=>credit({source,license});
+ assert.deepEqual(item('"A \"big\" hall.jpg" by Ann (Annie) from Paris, France, https://example.org/a_%28b%29.jpg (cropped)','CC BY 4.0, '+by),
+  {title:'A "big" hall',author:'Ann (Annie) from Paris, France',link:'https://example.org/a_%28b%29.jpg',license:'CC BY 4.0',terms:by});
+ const from='"Hall" by Ann, https://example.org/hall';
+ assert.deepEqual(item(from,'Public domain'),{title:'Hall',author:'Ann',link:'https://example.org/hall',license:'Public domain',terms:null});
+ assert.equal(item(from,'CC0, http://creativecommons.org/publicdomain/zero/1.0/').license,'CC0');
+ assert.deepEqual(item('"Lamp" by an AI image generator','Made for this project'),{title:'Lamp',author:'an AI image generator',link:null,license:'Made for this project',terms:null});
+ for(const [source,license] of [['simulated','Public domain'],['"Hall" by Ann','CC BY 4.0, '+by],[from,'CC BY 4.0'],[from,'CC BY 4.0 '+by],['"Hall" by Ann','Public domain'],
+  ['"Hall", https://example.org/hall','CC BY 4.0, '+by],['"Hall" by Ann, javascript:alert(1)','CC BY 4.0, '+by],[from+' (cropped','CC BY 4.0, '+by],[from,'CC BY 4.0, ftp://example.org'],[from,'']])
+  assert.equal(item(source,license),null,source+' | '+license);
+ assert.equal(credit(undefined),null);
+});
+test('the credits of the shipped library match CREDITS.md and name no film, mood or file of ours',()=>{
+ const rows=readFileSync(join(home,'CREDITS.md'),'utf8').split(/\r?\n/).filter(l=>/^\| [a-z0-9-]+\.(png|mp3) /.test(l)).map(l=>l.split('|').map(x=>x.trim()));
+ const items=['scenes','tracks'].flatMap(kind=>read(home,kind).items).filter(isStudyReady),shown=JSON.stringify(items.map(credit));
+ assert.ok(items.length>=15);
+ for(const item of items){
+  const row=rows.find(r=>r[1]===item.file),{title,author,link,license,terms}=credit(item),line=row.join(' | ');
+  for(const part of [title,link,terms??license])assert.ok(line.includes(part),item.id+': '+part);
+  assert.ok(row.includes(author),item.id+': '+author);
+  assert.ok(!shown.includes(item.file),item.file);
+ }
+ for(const row of rows.filter(r=>r[1].endsWith('.png')))for(const word of row[2].split(': '))assert.ok(!shown.includes(word),word);
+ assert.doesNotMatch(shown,/calm|tense|warm|cold/i);
+});
+test('the check names an approved item that nobody could be credited for',t=>{
+ const {root}=sandbox(t),list=read(root,'scenes'),item=list.items.find(x=>x.approved_by);
+ item.license='CC BY 4.0';write(root,'scenes',list);
+ assert.match(check(root).join('\n'),new RegExp(`${item.id}: approved, but has no usable credit`));
 });

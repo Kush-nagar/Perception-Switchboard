@@ -4,12 +4,12 @@ Lets invited people take the study from their own device. **Nothing here is onli
 
 ```
 phone or laptop  ->  site (Vercel)              ->  database (Supabase, Postgres)
-                     pages + participant routes     tables closed, eleven open functions
+                     pages + participant routes     tables closed, twelve open functions
                      holds the public key
 your computer    ->  deploy/study.mjs, secret key ->  publish, invite, backup, export
 ```
 
-Conditions, predictions, scene names and track names stay on your computer. `export` adds them to the ratings there. In a study of pairs the site also knows which picture is the edit, because it saves what was on the left. It never tells the browser, and it doesn't know the budget or what the edit was made for.
+Conditions, predictions, scene names and track names stay on your computer. `export` adds them to the ratings there. The credits do go to the database, because the last page shows them: titles, authors and licenses. The database gives them only to a person who has answered everything. In a study of pairs the site also knows which picture is the edit, because it saves what was on the left. It never tells the browser, and it doesn't know the budget or what the edit was made for.
 
 ## Which host
 

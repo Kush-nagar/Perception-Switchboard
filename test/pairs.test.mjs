@@ -28,7 +28,7 @@ function world(t,scenes=8){
  for(let i=0;i<scenes;i++){
   const id='private-scene-'+i,bytes=encode({width:1,height:1,rgba:new Uint8ClampedArray([60+i*7,90,140,255])});
   writeFileSync(join(library,'scenes',id+'.png'),bytes);
-  items.push({id,file:id+'.png',sha256:sha256(bytes),license:'made up',source:'simulated',approved_by:'made up'});
+  items.push({id,file:id+'.png',sha256:sha256(bytes),license:'CC BY 4.0, https://creativecommons.org/licenses/by/4.0',source:`"Made-up place ${i}" by Nobody, https://example.org/${i}`,approved_by:'made up'});
  }
  const list=()=>writeFileSync(join(library,'scenes','manifest.json'),JSON.stringify({version:1,items}));
  list();

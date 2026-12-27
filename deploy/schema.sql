@@ -97,7 +97,7 @@ $$;
 
 -- For the participant site --------------------------------------------------------------------------------------------
 
--- What the site needs to run a study: never a scene name, a condition or a prediction. Found by its invite while that is on,
+-- What the site needs to run a study: never a scene name, a credit, a condition or a prediction. Found by its invite while that is on,
 -- or by its id, which no participant ever gets. Of a pair the site must know which picture is the edit, to save what was on the left.
 -- It never tells the browser, and does not know the budget or what the edit was made for.
 create or replace function public.ps_open_study(p_ref text) returns jsonb language sql stable security definer set search_path='' as $$
@@ -280,6 +280,13 @@ begin
  return 'created';
 end $$;
 
+-- Whom to credit for the pictures and the music. The titles name places, so nobody gets them before their last answer.
+create or replace function public.ps_credits(p_code text) returns jsonb language sql stable security definer set search_path='' as $$
+ select coalesce(s.bundle->'credits','[]'::jsonb) from study.participants p join study.studies s on s.id=p.study
+ where p.code=p_code and p.answered>=jsonb_array_length(s.study->'lists'->p.list)
+  and (s.study ? 'pairs' or (select count(*) from study.recognized r where r.code=p.code)>=jsonb_array_length(s.study->'lists'->p.list))
+$$;
+
 -- Everything of this person goes with them.
 create or replace function public.ps_withdraw(p_code text) returns boolean language plpgsql security definer set search_path='' as $$
 begin
@@ -316,10 +323,12 @@ begin
  return found;
 end $$;
 
-create or replace function public.ps_freeze(p_study jsonb, p_list jsonb, p_before jsonb) returns boolean
+-- The version before there were credits.
+drop function if exists public.ps_freeze(jsonb,jsonb,jsonb);
+create or replace function public.ps_freeze(p_study jsonb, p_list jsonb, p_before jsonb, p_credits jsonb default '[]') returns boolean
 language plpgsql security definer set search_path='' as $$
 begin
- update study.studies set predictions=p_list, study=study||jsonb_build_object('status','frozen',
+ update study.studies set predictions=p_list, bundle=bundle||jsonb_build_object('credits',p_credits), study=study||jsonb_build_object('status','frozen',
    'frozen_at',p_study->'frozen_at','predictions_sha',p_study->'predictions_sha')
   where id=p_study->>'id' and predictions=p_before and study->>'status'='draft';
  return found;
@@ -400,7 +409,7 @@ do $$
 declare f record;
 begin
  for f in select p.oid::regprocedure as name, p.proname in ('ps_open_study','ps_start','ps_participant','ps_seen','ps_media',
-   'ps_save_answer','ps_save_attention','ps_save_recognized','ps_save_choice','ps_save_failed','ps_withdraw') as guest
+   'ps_save_answer','ps_save_attention','ps_save_recognized','ps_save_choice','ps_save_failed','ps_credits','ps_withdraw') as guest
   from pg_catalog.pg_proc p where p.pronamespace='public'::regnamespace and p.proname like 'ps\_%'
  loop
   execute format('revoke all on function %s from public, anon, authenticated, service_role',f.name);

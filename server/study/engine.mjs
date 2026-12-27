@@ -1,7 +1,7 @@
 // The study engine: predictions, freeze, places, trials, answers, export. Practice sessions of build 0.1 are never read here.
 import {randomBytes,randomInt} from 'node:crypto';
 import {attentionOutcome,canonical,problems,schemas,sha256,spread} from '../../contracts/index.mjs';
-import {isStudyReady} from '../../library/ready.mjs';
+import {credit,creditForm,isStudyReady} from '../../library/ready.mjs';
 import {HttpError} from '../http.mjs';
 import {cleanAudio} from '../viewers/media.mjs';
 import {home,manifest,shuffle} from './design.mjs';
@@ -40,6 +40,17 @@ function trialId(id){
  if(!match)fail(404,'Unknown trial');
  return {handle:match[1],position:Number(match[2])};
 }
+/** What the last page says about each kind of material. It names what the study did to it, so it is as secret as the credits until then. */
+const creditGroups={scenes:{heading:'Pictures',note:'All pictures were cropped and their light was changed. A changed picture keeps the license of its original.'},
+ tracks:{heading:'Music',note:'All music was cut to a short part and fades in and out.'}};
+/** The library items of a study, once each. @returns {any[]} */
+const itemsOf=(stimuli,library,kind)=>{
+ const names=unique(stimuli.map(s=>kind==='scenes'?s.scene:s.track).filter(Boolean));
+ return names.length?manifest(library,kind).filter(x=>names.includes(x.id)):[];
+};
+/** The credits as the last page shows them, for the whole study and in an order drawn by the seed: by title, all calm tracks would come first today. */
+const creditsOf=({study,stimuli},library)=>Object.entries(creditGroups).map(([kind,group])=>({...group,
+ items:shuffle(itemsOf(stimuli,library,kind).map(credit).sort((a,b)=>compare(canonical(a),canonical(b))),study.seed,'credits:'+kind)})).filter(g=>g.items.length);
 function readiness(entry,library){
  const {study,stimuli,conditions,predictions}=entry,errors=[];
  if(study.status!=='draft')errors.push('Study is no longer a draft');
@@ -51,6 +62,7 @@ function readiness(entry,library){
    if(!name)continue;
    const item=items.find(x=>x.id===name);
    if(!isStudyReady(item))errors.push(name+(!item?' is not in the library':item.placeholder?' is a placeholder':!item.approved_by?' is not approved':' is incomplete'));
+   else if(!credit(item))errors.push(name+' has no usable credit. '+creditForm);
    if(item?.sha256!==(kind==='scenes'?s.source_sha:s.track_sha))errors.push(name+' manifest hash mismatch');
    if(kind==='tracks'&&item&&item.cue!==conditions[s.id].sound)errors.push(name+' is now marked '+item.cue+'. Create the study again.');
   }
@@ -175,7 +187,7 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    const predictions=sorted(entry.predictions);
    const study={...entry.study,status:'frozen',predictions_sha:hash(predictions),frozen_at:new Date(now()).toISOString()};
    check(problems(contract(study),study));
-   if(!await store.freeze(study,predictions,entry.predictions))fail(409,'The study was changed at the same moment. Try again.');
+   if(!await store.freeze(study,predictions,entry.predictions,creditsOf(entry,library)))fail(409,'The study was changed at the same moment. Try again.');
    return unique(predictions.map(p=>p.viewer));
   },
   async close(id){
@@ -280,6 +292,12 @@ export function createStudyEngine(store,{library=home,now=Date.now}={}){
    if(!body||typeof body.id!=='string'||typeof body.code!=='string'||Object.keys(body).length!==2)fail(422,'Invalid answer');
    const p=await person(body.code),{position}=await pairOf(p,body.id);
    return told(await store.saveFailed({participant:p.code,position},now()),p);
+  },
+  /** Whom to credit for the pictures and the music. Only for a person who has finished, and also after the study is closed. */
+  async credits(value){
+   const p=await person(value),found=await store.credits(p.code);
+   if(!found)fail(409,'Not finished');
+   return found;
   },
   async withdraw(value){
    if(!await store.withdraw(value.trim().toUpperCase()))fail(404,'Unknown code');

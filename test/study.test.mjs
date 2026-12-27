@@ -20,6 +20,7 @@ import {main as scoreMain,readSet} from '../tools/score.mjs';
 import {loadViewers} from '../server/viewers/index.mjs';
 import {openStore} from '../server/viewers/store.mjs';
 import {sha256,problems} from '../contracts/index.mjs';
+import {credit} from '../library/ready.mjs';
 
 const read=file=>JSON.parse(readFileSync(file,'utf8'));
 const write=(file,data)=>writeFileSync(file,JSON.stringify(data));
@@ -38,7 +39,7 @@ function fixture(t,places=10){
    const id='simulated-private-'+kind+'-'+i,file=id+(kind==='scenes'?'.png':'.mp3');
    const bytes=kind==='scenes'?encode({width:1,height:1,rgba:[50+i*6,90,140,255]}):Buffer.from([255,251,144,i]);
    writeFileSync(join(dir,file),bytes);
-   items.push({id,file,sha256:sha256(bytes),license:'made up',source:'simulated',approved_by:'made up',
+   items.push({id,file,sha256:sha256(bytes),license:'CC BY 4.0, https://creativecommons.org/licenses/by/4.0',source:`"Made-up ${kind} ${i}.jpg" by Nobody ${i}, https://example.org/${kind}/${i} (cropped)`,approved_by:'made up',
     ...kind==='tracks'?{cue:i<3?'calm':'tense',seconds:15,lufs:-23}:{}});
   }
   write(join(dir,'manifest.json'),{version:1,items});
@@ -510,4 +511,73 @@ test('each start command opens its own address only, and the study warns when th
  assert.match(study.lines[1],/^Rule: never run the Studio/);
  assert.deepEqual([await status(port,'/library/tracks/manifest.json'),await status(studyPort,'/study/')],['closed',200]);
  await assert.rejects(start(/** @type {any} */('studdy'),db),/Use:/);
+});
+
+test('credits: only after the last answer, for the whole study, and fixed by the freeze',async t=>{
+ const f=fixture(t),{engine}=f.open(),files=['scenes','tracks'].map(kind=>join(f.library,kind,'manifest.json')),[scenes,tracks]=files.map(read);
+ const items=[...scenes.items,...tracks.items];
+ Object.assign(scenes.items[0],{license:'Public domain'});
+ Object.assign(scenes.items[1],{license:'CC0, https://creativecommons.org/publicdomain/zero/1.0/'});
+ write(files[0],scenes);
+ await engine.create(f.bundle);
+ await engine.importPredictions(f.predictions);
+ write(files[1],{items:tracks.items.map((x,i)=>i?x:{...x,license:'CC BY 4.0'})});
+ await assert.rejects(engine.freeze(f.id),/^Error: simulated-private-tracks-0 has no usable credit\. The source must read/);
+ write(files[1],tracks);
+ await engine.freeze(f.id);
+ // Later changes of the library do not matter.
+ for(const [i,list] of [scenes,tracks].entries())write(files[i],{items:list.items.map(x=>({...x,source:'"Other" by Other, https://example.org/other'}))});
+
+ const app=createStudyApp(f.db);
+ app.listen(0,'127.0.0.1');
+ await once(app,'listening');
+ f.apps.push(app);
+ const origin='http://127.0.0.1:'+/** @type {any} */(app.address()).port,wire=[];
+ const post=async(action,body)=>{
+  const res=await fetch(origin+'/api/study/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),text=await res.text();
+  if(action!=='credits'||res.status!==200)wire.push(text+JSON.stringify([...res.headers]));
+  return {status:res.status,data:JSON.parse(text)};
+ };
+ const refused=async code=>assert.deepEqual(await post('credits',{code}),{status:409,data:{error:'Not finished'}});
+ await post('about',{study:f.id});
+ const {code}=(await post('claim',{study:f.id})).data,other=(await post('claim',{study:f.id})).data.code;
+ for(let next;(next=(await post('next',{code})).data).trial||next.recognition;){
+  await refused(code);
+  if(next.attention)await post('attention',{code,choice:2});
+  if(next.trial){
+   for(const url of [next.trial.image,next.trial.audio])wire.push(JSON.stringify([...(await fetch(origin+url)).headers]));
+   await post('answer',answer(code,next.trial.id));
+  }else await post('recognize',{code,id:next.recognition.id,recognized:'no'});
+ }
+ const {status,data}=await post('credits',{code});
+ assert.equal(status,200);
+ await refused(other);
+ assert.equal((await post('credits',{code:'NOBODY'})).status,404);
+ for(const body of [{},{code,more:1},{code:1},{study:f.id}])assert.equal((await post('credits',body)).status,400);
+
+ assert.deepEqual(data.map(g=>[g.heading,g.items.length]),[['Pictures',12],['Music',6]]);
+ assert.match(data[0].note,/cropped and their light was changed/);
+ assert.match(data[1].note,/cut .* fades/);
+ const shown=data.flatMap(g=>g.items),text=JSON.stringify(data);
+ for(const item of items){
+  const [,title,author,link]=item.source.match(/^"(.+)\.jpg" by (.+), (https\S+) /),[license,terms=null]=item.license.split(', ');
+  assert.deepEqual(shown.filter(x=>x.link===link),[{title,author,link,license,terms}]);
+  for(const word of [item.id,item.file,item.sha256])assert.ok(!text.includes(word),word);
+ }
+ assert.doesNotMatch(text,/calm|tense|warm|\bcold|simulated-private/);
+ for(const word of ['Made-up','Nobody ','example.org','creativecommons','cropped','Credit'])assert.ok(!wire.join('\n').includes(word),word);
+ // Everybody gets the same list, and closing the study does not take it away.
+ await engine.close(f.id);
+ assert.deepEqual((await post('credits',{code})).data,data);
+ await refused(other);
+ await post('withdraw',{code});
+ assert.equal((await post('credits',{code})).status,404);
+});
+
+test('the pages hold no credit, place or film before the server gives one',()=>{
+ const pages=readdirSync('public/study').filter(x=>/\.(mjs|html|css|md)$/.test(x)).map(x=>readFileSync('public/study/'+x,'utf8')).join('\n');
+ const words=['scenes','tracks'].flatMap(kind=>read(`library/${kind}/manifest.json`).items).filter(x=>x.approved_by).flatMap(x=>[x.id,credit(x).title,credit(x).author]);
+ const films=[...readFileSync('library/CREDITS.md','utf8').matchAll(/^\| \S+\.png \| ([^|:]+)/gm)].map(m=>m[1].trim());
+ assert.ok(words.length>=45&&films.length>=9);
+ for(const word of [...words,...films,'wikimedia','creativecommons','cropped'])assert.ok(!pages.includes(word),word);
 });

@@ -30,7 +30,7 @@ function world(t,{scenes=8,cap=100000}={}){
  for(let i=0;i<scenes;i++){
   const rgba=new Uint8ClampedArray(32*18*4).map((_,p)=>p%4===3?255:50+i*8+p*7%90),bytes=encode({width:32,height:18,rgba}),id='made-up-'+i;
   writeFileSync(join(library,'scenes',id+'.png'),bytes);
-  items.push({id,file:id+'.png',sha256:sha256(bytes),license:'made up',source:'simulated',approved_by:'made up'});
+  items.push({id,file:id+'.png',sha256:sha256(bytes),license:'CC BY 4.0, https://creativecommons.org/licenses/by/4.0',source:`"Made-up place ${i}" by Nobody, https://example.org/${i}`,approved_by:'made up'});
  }
  const list=()=>writeFileSync(join(library,'scenes','manifest.json'),JSON.stringify({version:1,items}));
  list();
