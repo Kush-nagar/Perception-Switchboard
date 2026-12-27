@@ -52,9 +52,17 @@ export default async function hosted({page:studio}){
   const again=page.locator('#credits button');
   await again.waitFor();
   assert.ok((await page.locator('.code').first().innerText()).includes(code));
+  const focused=()=>page.evaluate(()=>document.activeElement.textContent);
+  await again.focus();
+  const failed=page.waitForEvent('requestfailed');
+  await page.keyboard.press('Enter');
+  await failed;
+  await page.locator('#credits button',{hasText:'Try again'}).waitFor();
+  assert.equal(await focused(),'Try again','The keyboard stays where it was');
   await context.unroute('**/api/study/credits');
-  await again.click();
+  await page.keyboard.press('Enter');
   await page.locator('#credits li').nth(17).waitFor();
+  assert.equal(await focused(),'Credits');
   const text=await page.locator('#credits').innerText();
   assert.match(text,/Snowdrop by Kevin MacLeod\. CC BY 3\.0 us/);
   assert.match(text,/part 6 by an AI image generator/);
@@ -78,6 +86,10 @@ export default async function hosted({page:studio}){
   assert.equal(await tab.evaluate(()=>document.referrer+String(opener)),'null');
   assert.deepEqual(asked,[{url:links.at(-1),referrer:undefined}]);
   assert.equal(await page.locator('main').getAttribute('data-view'),'thanks');
+  // The long list does not hide the question that comes before deleting.
+  await page.locator('#delete').click();
+  const warning=await page.locator('.error',{hasText:'Press again to delete'}).boundingBox();
+  assert.ok(warning.y>=0&&warning.y+warning.height<=844,'The warning is in sight');
   console.log('PASS 21. Hosted: the credits come only after the last answer, at 390 px, by keyboard, in a new tab without a referrer');
  }finally{
   await context.close();
