@@ -196,8 +196,15 @@ export default async function participant({page:studio,origin}){
   await p.page.reload();
   await p.view('recognize');
   assert.match(await p.page.locator('main').innerText(),/7 of 12/);
+  const early=await p.page.evaluate(async code=>{const r=await fetch('/api/study/credits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});return r.status},code);
+  assert.equal(early,409,'No credits before the last question is answered');
+  assert.equal(await p.page.locator('#credits').count(),0);
   await p.recognize(6);
   await p.view('thanks');
+  const credits=p.page.locator('#credits');
+  await credits.locator('li').nth(17).waitFor();
+  assert.deepEqual(await credits.locator('h3').allInnerTexts(),['Pictures','Music']);
+  assert.match(await credits.innerText(),/After hours, part 1 by an AI image generator\. Made for this project[^]*Test tone 1 by/);
   assert.deepEqual(await p.sounds(),[],'No sound plays with the last questions');
   assert.match(await p.page.locator('.code').first().innerText(),new RegExp(code));
   await p.page.reload();
@@ -249,8 +256,12 @@ export default async function participant({page:studio,origin}){
   // A picture that cannot be shown ends the last questions, not the study.
   await p.recognize(2);
   await p.context.route('**/image',route=>route.abort());
+  const asked=p.page.waitForResponse('**/api/study/credits');
   await p.page.reload();
   await p.view('thanks');
+  // Not everything was answered, so there is nothing to see, and nothing is said about it.
+  assert.equal((await asked).status(),409);
+  assert.equal(await p.page.locator('#credits').isVisible(),false);
   const {rows,check,person:record}=await rowsOf(demo,p.posts('answer')[0].code);
   assert.equal(record.status,'complete');
   assert.equal(rows[0].audio_ok,false,'A playback failure is recorded');
@@ -414,6 +425,7 @@ export default async function participant({page:studio,origin}){
   await read();
   await p.recognize(total);
   await p.view('thanks');
+  await p.page.locator('#credits li').nth(9).waitFor();
   await read();
   for(const text of texts)assert.doesNotMatch(text,/sound|headphone|listen|hear|volume|silent/i);
   assert.equal(await outputs(),0);

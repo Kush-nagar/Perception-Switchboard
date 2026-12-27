@@ -36,15 +36,15 @@ export function createPostgresStore(address,{key=process.env.PS_STORE_KEY,guest=
  }
  return {
   kind:'postgres',rpc,getMedia,
-  async createStudy({study,stimuli,conditions,places,media,design,pairs,simulated}){
+  async createStudy({study,stimuli,conditions,places,media,design,pairs,simulated,credits}){
    // One request per file: all of them together would be too large. A file without a study does no harm.
    for(const m of media)await rpc('ps_put_media',{p_sha:m.sha,p_type:m.type,p_data:Buffer.from(m.data).toString('base64')});
-   return rpc('ps_create_study',{p_study:study,p_bundle:{stimuli,conditions,places,design,pairs,simulated}});
+   return rpc('ps_create_study',{p_study:study,p_bundle:{stimuli,conditions,places,design,pairs,simulated,credits}});
   },
   getStudy:id=>guest?rpc('ps_open_study',{p_ref:id}):rpc('ps_get_study',{p_id:id}),
   listStudies:()=>rpc('ps_list_studies'),
   setPredictions:(id,list,before)=>rpc('ps_set_predictions',{p_id:id,p_list:list,p_before:before}),
-  freeze:(study,predictions,before)=>rpc('ps_freeze',{p_study:study,p_list:predictions,p_before:before}),
+  freeze:(study,predictions,before,credits=[])=>rpc('ps_freeze',{p_study:study,p_list:predictions,p_before:before,p_credits:credits}),
   close:id=>rpc('ps_close',{p_id:id}),
   async claim(id,{code,handle,now,stale}){
    if(!guest)return rpc('ps_claim',{p_id:id,p_code:code,p_handle:handle,p_now:now,p_stale:stale});
@@ -60,6 +60,7 @@ export function createPostgresStore(address,{key=process.env.PS_STORE_KEY,guest=
   saveFailed:({participant,position},now)=>rpc('ps_save_failed',{p_code:participant,p_position:position,p_now:now}),
   saveAttention:(record,now)=>rpc('ps_save_attention',{p_record:record,p_now:now}),
   saveRecognized:({participant,position,recognized},now)=>rpc('ps_save_recognized',{p_code:participant,p_position:position,p_answer:recognized,p_now:now}),
+  credits:code=>rpc('ps_credits',{p_code:code}),
   withdraw:code=>rpc('ps_withdraw',{p_code:code}),
   results:id=>rpc('ps_results',{p_id:id})
  };

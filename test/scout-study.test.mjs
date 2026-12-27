@@ -29,7 +29,7 @@ function world(t,scenes=12){
   const id='simulated-scene-'+i,bytes=encode({width:8,height:1,rgba:Array.from({length:8},(_,x)=>[20+x*28+i,30+x*25,60+x*18,255]).flat()});
   writeFileSync(join(dir,id+'.png'),bytes);
   // The last one waits for approval.
-  return {id,file:id+'.png',sha256:sha256(bytes),source:'simulated',license:'made up',approved_by:i<scenes?'made up':null};
+  return {id,file:id+'.png',sha256:sha256(bytes),source:`"Made-up place ${i}" by Nobody, https://example.org/${i}`,license:'CC BY 4.0, https://creativecommons.org/licenses/by/4.0',approved_by:i<scenes?'made up':null};
  });
  write(join(dir,'manifest.json'),{version:1,items});
  mkdirSync(join(library,'tracks'));

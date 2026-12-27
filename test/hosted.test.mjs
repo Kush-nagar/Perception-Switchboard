@@ -21,7 +21,7 @@ import {createSqliteStore} from '../server/study/sqlite.mjs';
 import {keys,openPostgres,schema} from './postgres.mjs';
 import {storeSuite} from './study-store-suite.mjs';
 
-const guestFunctions=['ps_media','ps_open_study','ps_participant','ps_save_answer','ps_save_attention','ps_save_choice','ps_save_failed','ps_save_recognized','ps_seen','ps_start','ps_withdraw'];
+const guestFunctions=['ps_credits','ps_media','ps_open_study','ps_participant','ps_save_answer','ps_save_attention','ps_save_choice','ps_save_failed','ps_save_recognized','ps_seen','ps_start','ps_withdraw'];
 /** @type {Awaited<ReturnType<typeof openPostgres>>} */
 let pg;
 let dir;
@@ -53,7 +53,7 @@ test('postgres: no rating or start is lost or doubled when everything arrives at
  await Promise.all([store.saveAnswer({...response,position:1,stimulus:stimuli[1]},3),store.claim(id,{code:'PARALLEL2',handle:'f'.repeat(32),now:3,stale:0}),store.close(id)]);
 });
 
-test('the public role may call eleven functions and touch nothing else',async()=>{
+test('the public role may call twelve functions and touch nothing else',async()=>{
  const {rows}=await pg.owner.query(`select r.name as role, p.proname from pg_proc p cross join (values('anon'),('authenticated')) r(name)
   where (p.pronamespace='study'::regnamespace or p.proname like 'ps\\_%') and has_function_privilege(r.name,p.oid,'execute') order by 2`);
  assert.deepEqual(rows,guestFunctions.map(proname=>({role:'anon',proname})));
@@ -97,7 +97,7 @@ async function frozen(places,change=(x,_library)=>x){
    const id='simulated-private-'+kind+'-'+i,file=id+(kind==='scenes'?'.png':'.mp3');
    const bytes=kind==='scenes'?encode({width:1,height:1,rgba:[50+i*6,90,140,255]}):Buffer.from([255,251,144,i]);
    writeFileSync(join(library,kind,file),bytes);
-   items.push({id,file,sha256:sha256(bytes),license:'made up',source:'simulated',approved_by:'made up',...kind==='tracks'?{cue:i<3?'calm':'tense',seconds:15,lufs:-23}:{}});
+   items.push({id,file,sha256:sha256(bytes),license:'CC BY 4.0, https://creativecommons.org/licenses/by/4.0',source:`"Made-up ${kind} ${i}.jpg" by Nobody ${i}, https://example.org/${kind}/${i} (cropped)`,approved_by:'made up',...kind==='tracks'?{cue:i<3?'calm':'tense',seconds:15,lufs:-23}:{}});
   }
   writeFileSync(join(library,kind,'manifest.json'),JSON.stringify({version:1,items}));
  }
@@ -154,7 +154,7 @@ test('the packed site has the participant pages and routes, and nothing of the o
   const status=await new Promise((done,fail)=>http.request(origin,{path,method,headers:{'Content-Type':'application/json'}},r=>{r.resume();done(r.statusCode)}).on('error',fail).end(/^P/.test(method)?'{}':undefined));
   assert.equal(status,404,method+' '+path);
  }
- for(const action of ['about','claim','next','answer','attention','recognize','choose','failed','withdraw'])assert.equal((await fetch(origin+'/api/study/'+action)).status,404);
+ for(const action of ['about','claim','next','answer','attention','recognize','choose','failed','credits','withdraw'])assert.equal((await fetch(origin+'/api/study/'+action)).status,404);
  const page=await fetch(origin+'/study/?from=chat');
  assert.equal(page.status,200);
  assert.match(page.headers.get('content-security-policy'),/default-src 'self'/);
@@ -176,7 +176,9 @@ test('the packed site has the participant pages and routes, and nothing of the o
   assert.ok(!wire.join('\n').includes(word),word);
  // What the public key itself can read has no condition, prediction, scene or track name either.
  const seen=JSON.stringify(await guest().getStudy(token));
- for(const word of ['fake','calm','tense','warm','simulated-private','recipe',bundle.stimuli[0].source_sha])assert.ok(!seen.includes(word),word);
+ for(const word of ['fake','calm','tense','warm','simulated-private','recipe',bundle.stimuli[0].source_sha,'credit','Made-up','example.org'])assert.ok(!seen.includes(word),word);
+ assert.deepEqual(await post(origin,'credits',{code}),{status:409,data:{error:'Not finished'}});
+ assert.equal(await guest().credits(code),null,'the public key gets no more than the site');
  // Nor did the operator tool send any of it to the host.
  const stored=JSON.stringify(await operator().getStudy(id));
  for(const word of ['fake','calm','tense','warm','simulated-private','recipe'])assert.ok(!stored.includes(word),word);
@@ -256,6 +258,7 @@ test('pairs: 24 simulated people on the packed site, export, backup and restore'
   const ask=async(action,body)=>{const r=await post(origin,action,body);assert.equal(r.status,200,action+' '+JSON.stringify(r.data));return r.data};
   const {code}=await ask('claim',{study:token}),mine=[];
   for(let next;(next=await ask('next',{code})).pair;){
+   if(next.done===17)assert.equal((await post(origin,'credits',{code})).status,409);
    await Promise.all(['left','right'].map(async side=>assert.equal((await fetch(origin+next.pair[side])).status,200)));
    if(next.done===n%18)await ask('failed',{code,id:next.pair.id});
    const body={code,id:next.pair.id,choice:(n+next.done)%2?'left':'right',ms:1000+n},replies=await Promise.all([ask('choose',body),ask('choose',body)]);
@@ -263,6 +266,9 @@ test('pairs: 24 simulated people on the packed site, export, backup and restore'
    mine.push(body.choice);
   }
   given.set(code,mine);
+  const credits=await ask('credits',{code});
+  assert.deepEqual(credits.map(g=>[g.heading,g.items.length]),[['Pictures',12]],'no music in a silent study');
+  assert.doesNotMatch(JSON.stringify(credits),/budget|rules|panel|simulated-private/);
  }
  await Promise.all(Array.from({length:24},(_,n)=>person(n)));
  assert.deepEqual((await post(origin,'claim',{study:token})).data,{error:'Study full'});
@@ -356,6 +362,10 @@ test('rehearsal: 40 simulated people at once, balanced lists, every answer kept,
    await ask('recognize',{code,id:next.id,recognized:said.at(-1)});
   }
   known.set(code,said);
+  // Only who answered every last question has finished everything.
+  const credits=await post(origin,'credits',{code});
+  assert.equal(credits.status,said.length===total?200:409);
+  if(said.length===total)assert.deepEqual(credits.data.map(g=>[g.heading,g.items.length]),[['Pictures',12],['Music',6]]);
  }
  await Promise.all(Array.from({length:40},(_,n)=>person(n)));
  t.diagnostic(`40 people, ${given.size*12} ratings in ${Date.now()-began} ms`);

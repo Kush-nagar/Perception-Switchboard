@@ -68,22 +68,23 @@ export function madeUpPairs(library,design='A'){
 /** Every score that a study of made-up pairs needs. They say nothing. @param {any[]} pairs */
 export const madeUpScores=pairs=>['rules:baseline','fake:one','fake:two','fake:held-out'].flatMap(viewer=>stimuliOf(pairs).map(s=>({stimulus:s.id,viewer,question:'inviting',repeat:0,
  dist:[0,0,0,100,0,0,0,0,0,0],mean:4,sd:0,heard_audio:false,place_visible:true,prompt_version:'v1',reason:'simulated',ms:1,cached:false})));
-/** @param {{silent?:boolean,pairs?:number,sounds?:Buffer[],places?:number,port?:number}} [options] pairs: a study of pairs from that many scenes. sounds: six, the first three count as calm. Without them the placeholder tracks play. */
+/** @param {{silent?:boolean,pairs?:number,sounds?:Buffer[],places?:number,port?:number}} [options] pairs: a study of pairs from that many scenes. sounds: six, the first three count as calm. Without them the tracks of the library play. The result has `data`, the folder for deploy/study.mjs. */
 export async function demoStudy({silent=false,pairs=0,sounds,places=15,port=0}={}){
- const dir=mkdtempSync(join(tmpdir(),'ps-demo-')),library=join(dir,'library'),file=join(dir,'demo.db');
+ const dir=mkdtempSync(join(tmpdir(),'ps-demo-')),library=join(dir,'library'),file=join(dir,'sessions.db');
  const add=(kind,ending,list,more=(/** @type {number} */_)=>({}))=>{
   mkdirSync(join(library,kind),{recursive:true});
   const items=list.map((data,i)=>{
    const id=`demo-${kind}-${i}`;
    writeFileSync(join(library,kind,id+ending),data);
-   return {id,file:id+ending,sha256:sha256(data),source:'demo',license:'demo',approved_by:'nobody, demo only',...more(i)};
+   return {id,file:id+ending,sha256:sha256(data),license:'Made for this project',approved_by:'nobody, demo only',...more(i)};
   });
   writeFileSync(join(library,kind,'manifest.json'),JSON.stringify({version:1,items}));
  };
- add('scenes','.png',pairs?pictures().slice(0,pairs):pictures());
+ add('scenes','.png',pairs?pictures().slice(0,pairs):pictures(),
+  i=>({source:`"${i<6?'After hours':'Last light'}, part ${i%6+1}" by an AI image generator`}));
  const tracks=manifest(home,'tracks').toSorted((a,b)=>a.cue<b.cue?-1:a.cue>b.cue?1:0);
  add('tracks',sounds?'.wav':'.mp3',sounds??tracks.map(t=>readFileSync(new URL('tracks/'+t.file,home))),
-  i=>({cue:i<3?'calm':'tense',seconds:15,lufs:-23}));
+  i=>({cue:i<3?'calm':'tense',seconds:15,lufs:-23,...sounds?{source:`"Test tone ${i+1}" by the browser test of this project`}:{source:tracks[i].source,license:tracks[i].license}}));
  const db=new DatabaseSync(file),engine=createStudyEngine(openStudyStore(db),{library});
  /** @type {any} */
  let bundle;
@@ -109,7 +110,7 @@ export async function demoStudy({silent=false,pairs=0,sounds,places=15,port=0}={
   throw e;
  }
  const origin='http://127.0.0.1:'+server.address().port;
- return {id,origin,link:`${origin}/study/#${id}`,engine,bundle,
+ return {id,data:dir,origin,link:`${origin}/study/#${id}`,engine,bundle,
   async close(){
    server.closeAllConnections();
    await new Promise(done=>server.close(done));

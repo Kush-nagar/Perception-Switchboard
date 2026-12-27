@@ -13,6 +13,7 @@ import { chromium } from 'playwright-core';
 import { createApp, createStudyApp } from '../server.mjs';
 import participant from './participant.mjs';
 import pairs from './pairs.mjs';
+import hosted from './hosted.mjs';
 import results from './results.mjs';
 import director from './director.mjs';
 
@@ -382,6 +383,7 @@ try {
   const env = { page, origin };
   await participant({ page, origin: studyOrigin });
   await pairs({ page });
+  await hosted({ page });
   await results(env);
   await director({ browser, ...env });
 

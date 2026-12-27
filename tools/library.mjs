@@ -6,7 +6,7 @@ import {basename,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {sha256} from '../contracts/index.mjs';
-import {gaps,isStudyReady,target} from '../library/ready.mjs';
+import {credit,creditForm,gaps,isStudyReady,target} from '../library/ready.mjs';
 /** @typedef {import('../library/ready.mjs').LibraryItem} LibraryItem */
 /** @typedef {{source?:string,license?:string,id?:string,approvedBy?:string,cue?:string,start?:string|number,placeholder?:boolean}} Facts */
 const home=fileURLToPath(new URL('../library/',import.meta.url));
@@ -15,6 +15,7 @@ const usage=`Usage:
   node tools/library.mjs add <audio> --cue calm|tense --source "..." --license "..." [--approved-by NAME] [--id ID] [--start SECONDS]
   node tools/library.mjs placeholders   makes the placeholder tones that are missing
   node tools/library.mjs check
+${creditForm}
 A new item may replace a placeholder with the same id. To replace a real one, delete its manifest entry first.`;
 // A playlist can point to the internet. ffmpeg refuses that by itself today; this makes it a rule of ours.
 const local=['-protocol_whitelist','file'];
@@ -96,6 +97,7 @@ export function check(root=home){
    if(seen.has(item.id))say('the id is used twice');
    seen.add(item.id);
    if(missing.length)say('missing or invalid '+missing.join(', '));
+   else if(isStudyReady(item)&&!credit(item))say('approved, but has no usable credit. '+creditForm);
    if(!/^[a-z0-9][a-z0-9-]*$/.test(item.id)||item.file!==item.id+(kind==='scenes'?'.png':'.mp3')){say('the file name must be the id plus .png or .mp3');continue}
    let data;
    try{data=readFileSync(join(root,kind,item.file))}catch{say('the file is missing');continue}

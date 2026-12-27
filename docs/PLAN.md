@@ -179,6 +179,13 @@ The browser sends only the trial `id`, `choice` and `ms`, with the person's code
 ```
 Each list holds the 18 pairs one person sees, all different. Freezing works as for a Study.
 
+**Credits** (what the last page shows, stored next to the study and not a contract of the lab)
+```json
+[{"heading": "Pictures", "note": "All pictures were cropped ...",
+  "items": [{"title": "...", "author": "...", "link": "https://...", "license": "CC BY 4.0", "terms": "https://..."}]}]
+```
+Freezing reads them from the `source` and `license` of every library item in the study and fails if an item has no usable credit. After that they don't change. They name places and say that the light was changed, so the server refuses them until that person has answered everything, including the recognition question. They cover the whole study, in an order drawn from its seed, and never say what a person got or which track has which mood.
+
 ## 6. The research design
 
 ### Rules for every viewer: the blindness suite

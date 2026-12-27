@@ -16,7 +16,8 @@ export function storeSuite(name,open){
   assert.equal(await store.setPredictions(id,[2],[]),false,'someone else changed them first');
   const frozen={...study,status:'frozen',predictions_sha:stimulus,frozen_at:new Date(0).toISOString()};
   assert.equal(await store.freeze(frozen,[1],[]),false);
-  assert.equal(await store.freeze(frozen,[1],[1]),true);
+  const credits=[{heading:'Pictures',note:'Made up',items:[{title:'Somewhere'}]}];
+  assert.equal(await store.freeze(frozen,[1],[1],credits),true);
   assert.equal(await store.freeze(frozen,[1],[1]),false);
   assert.equal(await store.setPredictions(id,[],[1]),false);
   assert.deepEqual(await claim('AAAAAA'),{list:0});
@@ -24,7 +25,9 @@ export function storeSuite(name,open){
   assert.equal(await claim('CCCCCC'),'full');
   const response={study:id,participant:'AAAAAA',list:0,position:0,stimulus,answers:{inviting:5},audio_ok:true,ms:1};
   assert.equal(await store.saveAnswer({...response,position:1},2),'order');
+  assert.equal(await store.credits('AAAAAA'),null,'nothing is rated');
   assert.equal(await store.saveAnswer(response,2),'created');
+  assert.equal(await store.credits('AAAAAA'),null,'the recognition question is missing');
   const check={study:id,participant:'AAAAAA',position:1,expected:2,answer:2,outcome:'passed'};
   const known={participant:'AAAAAA',position:0,recognized:'yes'};
   assert.equal(await store.saveRecognized({...known,participant:'BBBBBB'},2),'order','ratings come first');
@@ -33,6 +36,9 @@ export function storeSuite(name,open){
   assert.equal((await store.participant({code:'AAAAAA'})).recognized,0);
   assert.deepEqual((await store.results(id)).responses,[response]);
   assert.equal(await store.saveRecognized(known,2),'created');
+  assert.deepEqual(await store.credits('AAAAAA'),credits);
+  assert.equal(await store.credits('BBBBBB'),null);
+  assert.equal(await store.credits('NOBODY'),null);
   assert.equal(await store.saveRecognized({...known,position:1},2),'order');
   assert.equal((await store.participant({code:'AAAAAA'})).recognized,1);
   assert.equal((await store.participant({code:'AAAAAA'})).attention,false);
@@ -53,6 +59,7 @@ export function storeSuite(name,open){
   assert.equal(await store.saveAttention({...check,participant:'BBBBBB',position:0},22),'gone');
   assert.equal(await store.saveAttention({...check,participant:'DDDDDD',position:0},22),'closed');
   assert.deepEqual((await store.results(id)).attention,[check]);
+  assert.deepEqual(await store.credits('AAAAAA'),credits,'also after the study is closed');
   assert.equal(await store.saveRecognized(known,22),'same');
   assert.equal(await store.saveRecognized({...known,recognized:'no'},22),'conflict');
   assert.equal(await store.saveRecognized({...known,participant:'BBBBBB'},22),'gone');
@@ -109,8 +116,10 @@ export function storeSuite(name,open){
   assert.equal(await store.saveChoice({...choice,ms:9},2),'same');
   assert.equal(await store.saveChoice({...choice,choice:'right'},2),'conflict');
   assert.equal((await store.participant({code:'PAIRAA'})).answered,1);
+  assert.equal(await store.credits('PAIRAA'),null);
   assert.equal(await store.saveChoice({...choice,position:1,pair:pairs[1]},3),'created');
   assert.equal(await store.saveChoice({...choice,position:2},3),'order');
+  assert.deepEqual(await store.credits('PAIRAA'),[],'frozen without credits');
   assert.equal(await store.saveFailed({...failed,position:2},3),'order');
   const found=await store.results(id);
   assert.deepEqual(found.responses,[choice,{...choice,position:1,pair:pairs[1]}]);

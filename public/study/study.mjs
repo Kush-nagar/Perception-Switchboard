@@ -427,12 +427,49 @@ function thanks(){
 <p>With this code your answers can be deleted later. Keep it if you may want that. To delete them, open the study link again, or give the code to the person who invited you.</p>
 <p>If you would like to know more about the study, ask the person who invited you.</p>
 <button type="button" id="delete">Delete my answers</button>${another}`,{leave:false});
+ // Below the line for messages, so that a long list does not push that out of sight.
+ main.insertAdjacentHTML('beforeend','<section id="credits" hidden></section>');
+ credits();
  $('#copy').onclick=async()=>{
   try{
    await navigator.clipboard.writeText(person.code);
    $('#copied').textContent='Copied.';
   }catch{$('#copied').textContent='Please write the code down.'}
  };
+}
+
+/** Whom to thank for the material. The server says it only to someone who has finished, so nothing of it is in this file. */
+async function credits(again=false){
+ const mine=turn,reply=await post('credits',{code:person.code}),place=$('#credits');
+ if(mine!==turn)return;
+ const add=(parent,tag,text='',more={})=>parent.appendChild(Object.assign(document.createElement(tag),{textContent:text},more));
+ const link=(parent,text,href)=>href?add(parent,'a',text,{href,target:'_blank',rel:'noopener noreferrer'}):parent.append(text);
+ place.replaceChildren();
+ if(lost(reply)){
+  add(place,'p','The credits did not load. ');
+  const button=add(place,'button','Try again',{type:'button',onclick(){
+   // Not disabled: that would take the focus away.
+   button.onclick=null;
+   button.textContent='One moment…';
+   credits(true);
+  }});
+ }else if(reply.status===200&&reply.data.length){
+  add(place,'h2','Credits',{tabIndex:-1});
+  for(const {heading,note,items} of reply.data){
+   add(place,'h3',heading);
+   add(place,'p',note);
+   const list=add(place,'ul');
+   for(const {title,author,link:original,license,terms} of items){
+    const line=add(list,'li');
+    link(line,title,original);
+    line.append(' by '+author+'. ');
+    link(line,license,terms);
+   }
+  }
+ }
+ place.hidden=!place.hasChildNodes();
+ // The pressed button is gone. The keyboard goes on from what took its place.
+ if(again)place.querySelector(/** @type {any} */('button,h2'))?.focus({preventScroll:true});
 }
 
 function resume(done){

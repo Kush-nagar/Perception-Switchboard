@@ -6,7 +6,7 @@ import {demoStudy} from './demo-study.mjs';
 
 const total=18,question='Which place would you rather wait in?';
 /** What the answers of the server, the requests and what a person sees must never contain. */
-const secret=/budget|optimi[sz]er|rules|viewer|panel|edit|source|score|fake|demo-|[a-f0-9]{64}/i;
+const secret=/budget|optimi[sz]er|rules|viewer|panel|(?<!cr)edit|source|score|fake|demo-|[a-f0-9]{64}/i;
 /** The page files are the same for every study. They use "source", "panel", "rules" and "edit" in their ordinary senses. */
 const inFiles=/budget|optimi[sz]er|viewer|score|fake|demo-|[a-f0-9]{64}/i;
 
@@ -161,6 +161,9 @@ export default async function pairs({page:studio}){
   }
   await p.view('thanks');
   assert.match(await p.text(),/Your choices are saved\./);
+  await p.page.locator('#credits li').nth(7).waitFor();
+  assert.deepEqual(await p.page.locator('#credits h3').allInnerTexts(),['Pictures'],'No music in a silent study');
+  assert.match(await p.page.locator('#credits').innerText(),/After hours, part 1 by an AI image generator\. Made for this project/);
   await p.page.reload();
   await p.view('thanks');
   assert.equal(await p.page.title(),'Compare some places');

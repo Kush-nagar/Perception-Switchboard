@@ -64,9 +64,9 @@ export function createSqliteStore(db){
  }
  return {
   kind:'sqlite',getStudy,participant,seen,
-  createStudy({study,stimuli,conditions,places,media,design,pairs,simulated}){
+  createStudy({study,stimuli,conditions,places,media,design,pairs,simulated,credits}){
    return transaction(()=>{
-    if(!run('INSERT OR IGNORE INTO studies VALUES (?,?,?,?)',study.id,json(study),json({stimuli,conditions,places,design,pairs,simulated}),'[]'))return false;
+    if(!run('INSERT OR IGNORE INTO studies VALUES (?,?,?,?)',study.id,json(study),json({stimuli,conditions,places,design,pairs,simulated,credits}),'[]'))return false;
     for(const m of media)run('INSERT OR IGNORE INTO media VALUES (?,?,?)',m.sha,m.type,m.data);
     return true;
    });
@@ -76,11 +76,12 @@ export function createSqliteStore(db){
   setPredictions(id,list,before){
    return !!run("UPDATE studies SET predictions=? WHERE id=? AND predictions=? AND json_extract(study,'$.status')='draft'",json(list),id,json(before));
   },
-  freeze({id,frozen_at,predictions_sha},predictions,before){
+  freeze({id,frozen_at,predictions_sha},predictions,before,credits=[]){
    return transaction(()=>{
-    const entry=getStudy(id),study=entry?.study;
-    if(study?.status!=='draft'||json(entry.predictions)!==json(before))return false;
-    run('UPDATE studies SET study=?,predictions=? WHERE id=?',json({...study,status:'frozen',frozen_at,predictions_sha}),json(predictions),id);
+    const entry=getStudy(id);
+    if(entry?.study.status!=='draft'||json(entry.predictions)!==json(before))return false;
+    const {study,predictions:_,...bundle}=entry;
+    run('UPDATE studies SET study=?,bundle=?,predictions=? WHERE id=?',json({...study,status:'frozen',frozen_at,predictions_sha}),json({...bundle,credits}),json(predictions),id);
     return true;
    });
   },
@@ -159,6 +160,12 @@ export function createSqliteStore(db){
     seen(code,now);
     return 'created';
    });
+  },
+  credits(code){
+   const p=participant({code});
+   if(!p)return null;
+   const {study,credits=[]}=getStudy(p.study),total=study.lists[p.list].length;
+   return p.answered<total||!('pairs' in study)&&p.recognized<total?null:credits;
   },
   withdraw(code){
    const removed=transaction(()=>{
