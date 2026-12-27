@@ -24,7 +24,7 @@ node server.mjs study
 
 This opens only the study, at [http://127.0.0.1:4174/study/](http://127.0.0.1:4174/study/) (one port above `PORT`, or `STUDY_PORT`). A participant needs the link of a frozen study. **Never run the Studio on a computer while someone takes part on it:** it can reveal which soundtrack is which. The command warns you if the Studio is still running.
 
-To try the pages with demo pictures, placeholder sounds and simulated predictions, run `node e2e/demo-study.mjs` and open the link it prints. Add `pairs` for the pages of Study 2. All answers are deleted when you stop it with Ctrl+C.
+To try the pages with demo pictures, the tracks of the library and simulated predictions, run `node e2e/demo-study.mjs` and open the link it prints. Add `pairs` for the pages of Study 2. All answers are deleted when you stop it with Ctrl+C.
 
 To let invited people take part from their own device, read [the hosted study guide](../deploy/README.md). Nothing is online yet.
 

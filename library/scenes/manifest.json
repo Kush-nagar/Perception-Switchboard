@@ -50,6 +50,78 @@
           "sha256": "e6a8d24f4d89557828a49ee728b8d62c1073b5df8a52c6d57ecb8e00a495e71e"
         }
       ]
+    },
+    {
+      "id": "gloucester",
+      "file": "gloucester.png",
+      "sha256": "20b47daf7d5a20b034fa7322474177d63e68995172e2412c2429d80b16aad33d",
+      "source": "\"Gloucester cathedral cloister 02.jpg\" by David James (Double0sable), https://commons.wikimedia.org/wiki/File:Gloucester_cathedral_cloister_02.jpg (cropped)",
+      "license": "CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0",
+      "approved_by": "Kushagra"
+    },
+    {
+      "id": "glenfinnan",
+      "file": "glenfinnan.png",
+      "sha256": "698b117e26d48e1de64ea67fc743806f61ddc8ae2db79c0440059116de736566",
+      "source": "\"Jacobite Steam Train passing Glenfinnan Viaduct (2025) (1).jpg\" by S. Perquin, https://commons.wikimedia.org/wiki/File:Jacobite_Steam_Train_passing_Glenfinnan_Viaduct_%282025%29_%281%29.jpg (cropped)",
+      "license": "CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0",
+      "approved_by": "Kushagra"
+    },
+    {
+      "id": "goathland",
+      "file": "goathland.png",
+      "sha256": "2c5711596b2cefd07c9b07affa0c9de63aee5cbd4eef2da0a79eb628b90790ca",
+      "source": "\"Goathland Railway Station.jpg\" by Misterweiss, https://commons.wikimedia.org/wiki/File:Goathland_Railway_Station.jpg (cropped)",
+      "license": "Public domain",
+      "approved_by": "Kushagra"
+    },
+    {
+      "id": "leadenhall",
+      "file": "leadenhall.png",
+      "sha256": "ff26e398faa091b356696da9a3e9763a1caea108a1ae5816dcbb9a163f7f2878",
+      "source": "\"Leadenhall Market In London - Feb 2006 rotated.jpg\" by Diliff, https://commons.wikimedia.org/wiki/File:Leadenhall_Market_In_London_-_Feb_2006_rotated.jpg (cropped)",
+      "license": "CC BY 2.5, https://creativecommons.org/licenses/by/2.5",
+      "approved_by": "Kushagra"
+    },
+    {
+      "id": "liege",
+      "file": "liege.png",
+      "sha256": "1a7e1c010afbf86ee22b720013e8b4ac8fa09bb93d35bb15007201a7347af3c3",
+      "source": "\"Liège - Gare des Guillemins (49356710456).jpg\" by Fred Romero from Paris, France, https://commons.wikimedia.org/wiki/File:Li%C3%A8ge_-_Gare_des_Guillemins_%2849356710456%29.jpg (cropped)",
+      "license": "CC BY 2.0, https://creativecommons.org/licenses/by/2.0",
+      "approved_by": "Kushagra"
+    },
+    {
+      "id": "bradbury",
+      "file": "bradbury.png",
+      "sha256": "d4316cd8488074fe6ab2070ca4e8099b583264392e839e94ebb92471bb2ea434",
+      "source": "\"Bradbury Atrium.jpg\" by Stephen Weissberger, https://commons.wikimedia.org/wiki/File:Bradbury_Atrium.jpg (cropped)",
+      "license": "CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0",
+      "approved_by": "Kushagra"
+    },
+    {
+      "id": "dark-hedges",
+      "file": "dark-hedges.png",
+      "sha256": "04c5853908252aae2643ecf2f85bdb1dfe08654b3aeb3a6b3eedc890f0a1226b",
+      "source": "\"Dark Hedges near Armoy, Co Antrim.jpg\" by Colin Park, https://commons.wikimedia.org/wiki/File:Dark_Hedges_near_Armoy%2C_Co_Antrim.jpg (cropped)",
+      "license": "CC BY-SA 2.0, https://creativecommons.org/licenses/by-sa/2.0",
+      "approved_by": "Kushagra"
+    },
+    {
+      "id": "hobbiton",
+      "file": "hobbiton.png",
+      "sha256": "4d5ed762e3de1c3f1e1716a4a6fee5c9cbb9211afdd90bfbc7df98171fb6a74b",
+      "source": "\"Hobbiton Movie Set, Matamata.jpg\" by Andres Iga, https://commons.wikimedia.org/wiki/File:Hobbiton_Movie_Set%2C_Matamata.jpg (cropped)",
+      "license": "CC0, http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "approved_by": "Kushagra"
+    },
+    {
+      "id": "fort-bard",
+      "file": "fort-bard.png",
+      "sha256": "01c4b636fc9f0b7d0332b751eebeb41f4a19360c8b4eabddb0d5a34e6841cefc",
+      "source": "\"Fort Bard, AO, Italy.jpg\" by Ypetrachenko, https://commons.wikimedia.org/wiki/File:Fort_Bard%2C_AO%2C_Italy.jpg (cropped)",
+      "license": "CC BY-SA 3.0, http://creativecommons.org/licenses/by-sa/3.0/",
+      "approved_by": "Kushagra"
     }
   ]
 }

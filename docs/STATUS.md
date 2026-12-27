@@ -9,7 +9,7 @@ Updated 26 December 2026.
 | **Built** | The Studio with two directors, the Guard, the scene library, region light, the AI viewer adapters, the blindness suite, the study tools for Study 1 and Study 2, the participant pages, the analysis lab, the Scout, the Results page, and the hosted version of the study (tested on one computer only) |
 | **Real** | The blindness suite results of the rules baseline (failed, as it should) and of Groq (passed): [results/blindness](../results/blindness/README.md) |
 | **Simulated** | All people, ratings and study charts. Also the chances of finding an effect in Study 1 ([plan](PLAN.md#study-1-light-and-sound)) and Study 2 ([simulation](study-2-power/power.md)) |
-| **Open** | Both human studies, 12 approved scenes, 6 real tracks, the consent text, hosting, and the live runs of Gemini, Omni and the held-out viewer |
+| **Open** | Both human studies, 3 of the 12 scenes, the consent text, hosting, and the live runs of Gemini, Omni and the held-out viewer |
 
 The app tests, the lab tests and the browser tests pass. The [README](../README.md#tests-and-checks) has the commands.
 
@@ -94,8 +94,9 @@ Each viewer needs its own API key: `PS_GEMINI_API_KEY`, `PS_GROQ_API_KEY` or `PS
 - Confirm the Gemini model. No Study 1 Gemini scoring before that.
 
 **Gate G2: scenes and tracks**
-- Add and approve 12 scenes. None is approved yet. `store` and `coast` are demo scenes only.
-- Choose 3 calm and 3 tense tracks with a license that allows this use, and save each license page. The six tracks in the library are placeholders.
+- Add and approve the last 3 of 12 scenes, planned as Cyberpunk 2077 screenshots. 9 photos of real places were approved on 26 December 2026. `store` and `coast` are demo scenes only.
+- Study 1 is not frozen, and its AI scoring does not start, before all 12 scenes are in and Kushagra says go.
+- The 3 calm and 3 tense tracks are in and approved. Sources and licenses: [credits](../library/CREDITS.md).
 
 **Before the freeze**
 - Set the final cut-offs in `lab/switchlab/exclusions.toml`.

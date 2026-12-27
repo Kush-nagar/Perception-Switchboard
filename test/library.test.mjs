@@ -92,6 +92,7 @@ test('a scene is cropped to 1280 x 720 around its center and loses its metadata'
 test('a loud and a quiet track end up equally loud and 15 seconds long',needs,t=>{
  const {root,at}=sandbox(t);
  ffmpeg('-f','lavfi','-i','sine=300:d=20,volume=15dB',at('loud.wav'));ffmpeg('-f','lavfi','-i','sine=500:d=20,volume=-20dB',at('quiet.wav'));
+ const list=read(root,'tracks');list.items.find(x=>x.id==='tense-1').placeholder=true;write(root,'tracks',list);
  const loud=add(at('loud.wav'),{...facts,cue:'tense',id:'tense-1'},root),quiet=add(at('quiet.wav'),{...facts,cue:'calm',start:4},root);
  for(const x of [loud,quiet]){assert.ok(Math.abs(x.lufs-target.lufs)<=.5);assert.equal(x.seconds,15);assert.equal(isStudyReady(x),true)}
  assert.equal(read(root,'tracks').items.filter(x=>x.id==='tense-1').length,1,'takes the place of the placeholder');

@@ -163,7 +163,7 @@ test('freeze aggregates readiness errors and seals the exact checked predictions
  await assert.rejects(engine.freeze(id),/tracks-0 is now marked tense/);
  write(tracks,b);
  await assert.rejects(createStudyEngine(store).freeze(id),/not in the library/);
- assert.throws(()=>buildLightSound(),/Found 0 approved scenes/);
+ assert.throws(()=>buildLightSound({scenes:['store','coast']}),/Not ready for a study.*store, coast/);
  await engine.freeze(id);
  const before=await store.getStudy(id);
  await assert.rejects(engine.freeze(id),/draft/);

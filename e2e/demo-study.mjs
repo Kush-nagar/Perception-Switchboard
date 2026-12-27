@@ -1,6 +1,6 @@
 // A study made of DEMO material, for the browser test and for trying the participant pages:
 //   node e2e/demo-study.mjs [silent|pairs]
-// The 12 pictures are cut-outs of the two demo scenes, the sounds are the placeholder tracks and the predictions are simulated.
+// The 12 pictures are cut-outs of the two demo scenes, the sounds are the tracks of the library and the predictions are simulated.
 // Everything lives in a temporary folder and is deleted at the end. It never opens data/, where real studies are.
 import {once} from 'node:events';
 import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
@@ -119,7 +119,7 @@ export async function demoStudy({silent=false,pairs=0,sounds,places=15,port=0}={
 if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
  try{
   const kind=process.argv[2],demo=await demoStudy({silent:kind==='silent',pairs:kind==='pairs'?12:0,port:Number(process.env.STUDY_PORT||4174)});
-  console.log('DEMO study with demo pictures, '+(kind==='pairs'?'made-up edits':kind==='silent'?'no sounds':'placeholder sounds')+' and simulated predictions. Not a real study.');
+  console.log('DEMO study with demo pictures, '+(kind==='pairs'?'made-up edits':kind==='silent'?'no sounds':'the tracks of the library')+' and simulated predictions. Not a real study.');
   console.log('Open: '+demo.link);
   console.log('Stop with Ctrl+C. All answers given here are then deleted.');
   process.once('SIGINT',async()=>{await demo.close();process.exit()});

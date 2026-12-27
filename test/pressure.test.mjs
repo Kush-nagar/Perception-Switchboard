@@ -254,7 +254,7 @@ test('it switches the waiting after an HTTP 503 on, for the search and for the h
 
 test('what it refuses, before anything is sent',async t=>{
  const w=world(t);
- await assert.rejects(main([],{...w.options,library:undefined}),/8 approved scenes or more\. The library has 0\. Nothing was made or sent/,'the real library has no approved scene');
+ await assert.rejects(main(['--scenes','store,coast'],{...w.options,library:undefined}),/not approved: store, coast/,'the demo scenes of the real library are never used');
  await assert.rejects(w.run('--design','C'),/Unknown design C/);
  await assert.rejects(w.run('--viewer','openrouter'),/held-out viewer/);
  // With the real names, and a passing scorecard for each.
