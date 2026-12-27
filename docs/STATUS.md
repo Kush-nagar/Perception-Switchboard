@@ -19,35 +19,35 @@ The T numbers are the tasks of [the plan](PLAN.md#7-tasks).
 
 | Task | Commit |
 |---|---|
-| T01 Baseline checks | `cc00667` |
-| T02 Contracts and split | `4d38584` |
-| T03 Scene library | `ae62eff` |
-| T04 Viewer adapters, and fixes | `fdcaf99`, `84422b1` |
-| T05 Study engine | `89a0452` |
-| T06 Analysis lab | `77d6f92` |
-| T07 Blindness suite | `df1414d` |
-| Attention check | `71744c6` |
-| Recognition question | `c9a55df` |
-| T08 Participant pages | `eb7b2aa` |
-| Pair contract (needed by T11) | `df9258f` |
-| T12 Scout | `ba501af` |
-| T14 Hosted study (local only, nothing online) | `d201c7e` |
-| Scout to study | `1d838cc` |
-| T09 Region light | `2fba89f` |
-| T13 Results page | `ca32ee0` |
-| Silent study text | `47e95aa` |
-| Miss per viewer | `e17e8fb` |
-| T11, first half: Pair study | `66afa03` |
-| Same side rule | `5ff0ef6` |
-| T10 Director v2 | `fabab1f` |
-| Studio clean-up | `77f5a59` |
-| Study 2 power (simulated, `docs/study-2-power/power.md`) | `571ae0d` |
-| T11, second half: Pressure tool, for both designs | `c9d94a9` |
-| Study 2 design B as the default | `7c242a9` |
-| Retry after a server error (HTTP 503) | `448a50f` |
-| T15, first half: README, license and demo script | `148b64e` |
-| No place veto | `b46ac33` |
-| Nemotron viewers: Omni and a new held-out viewer | `880856a` |
+| T01 Baseline checks | `54e0c7f` |
+| T02 Contracts and split | `ec5bda1` |
+| T03 Scene library | `b318209` |
+| T04 Viewer adapters, and fixes | `0095840`, `7b7730c` |
+| T05 Study engine | `797bc87` |
+| T06 Analysis lab | `7dcc367` |
+| T07 Blindness suite | `b584669` |
+| Attention check | `5c158b4` |
+| Recognition question | `34619ad` |
+| T08 Participant pages | `67944a8` |
+| Pair contract (needed by T11) | `766efee` |
+| T12 Scout | `d407558` |
+| T14 Hosted study (local only, nothing online) | `e2336df` |
+| Scout to study | `9d4e9bb` |
+| T09 Region light | `efe4dba` |
+| T13 Results page | `86ff7d6` |
+| Silent study text | `1314eb0` |
+| Miss per viewer | `9d36c99` |
+| T11, first half: Pair study | `2c17f16` |
+| Same side rule | `dff51d2` |
+| T10 Director v2 | `2411b64` |
+| Studio clean-up | `47fc74a` |
+| Study 2 power (simulated, `docs/study-2-power/power.md`) | `0fc0919` |
+| T11, second half: Pressure tool, for both designs | `059a88d` |
+| Study 2 design B as the default | `22907bc` |
+| Retry after a server error (HTTP 503) | `e9eaf25` |
+| T15, first half: README, license and demo script | `dbbaa61` |
+| No place veto | `cd1f361` |
+| Nemotron viewers: Omni and a new held-out viewer | `072ea67` |
 
 Try the participant flow with `node e2e/demo-study.mjs`, or `node e2e/demo-study.mjs pairs` for Study 2. It uses demo material and deletes the answers when stopped with Ctrl+C.
 
