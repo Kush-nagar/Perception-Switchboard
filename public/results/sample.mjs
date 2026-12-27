@@ -12,7 +12,7 @@ export default {
   },
   "stamp": {
    "data_sha256": "847fe767c42c42215a1e03adca9007ee2d59554996fd1fc564ed0361a6f14208",
-   "commit": "cd02ceeead8177f55fdb5d2fc9dabc940f99e56e",
+   "commit": "cd0803b2f60f3d0b8d1abf1fae69cefae1d3ca51",
    "uncommitted_changes": false
   },
   "notes": [],
