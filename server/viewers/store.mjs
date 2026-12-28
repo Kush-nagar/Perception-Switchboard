@@ -18,6 +18,8 @@ export function openStore(path=defaultPath){
   CREATE INDEX IF NOT EXISTS sent_by_day ON sent(viewer,day);`);
  const get=db.prepare('SELECT body FROM clean_answers WHERE key=?'),put=db.prepare('INSERT OR REPLACE INTO clean_answers VALUES(?,?)');
  const today=db.prepare('SELECT count(*) n FROM sent WHERE viewer=? AND day=?'),add=db.prepare('INSERT INTO sent VALUES(?,?,?)');
+ // A row without a day counts for its minute only.
+ const undated=db.prepare("UPDATE sent SET day='' WHERE rowid=(SELECT rowid FROM sent WHERE viewer=? AND at=? AND day<>'' LIMIT 1)");
  const paused=db.prepare('SELECT until FROM pauses WHERE viewer=? AND until>?'),setPause=db.prepare('INSERT INTO pauses VALUES(?,?) ON CONFLICT(viewer) DO UPDATE SET until=max(until,excluded.until)');
  const recent=db.prepare('SELECT at FROM sent WHERE viewer=? AND at>? ORDER BY at DESC LIMIT 1 OFFSET ?');
  const left=(/** @type {Limits} */v,now=Date.now())=>Math.max(0,v.per_day-Number(today.get(v.id,dayIn(v.day_zone,now)).n));
@@ -48,6 +50,8 @@ export function openStore(path=defaultPath){
     return wait;
    }catch(e){db.exec('ROLLBACK');throw e}
   },
+  /** Gives a booked call back to its day. It still counts for its minute. @param {Limits} v @param {number} at the time it was booked with */
+  refund(v,at){undated.run(v.id,at)},
   close(){db.close()}
  };
 }

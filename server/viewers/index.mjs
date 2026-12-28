@@ -43,6 +43,7 @@ function check(name,v){
  * The configured viewers by name. Nothing is opened or sent until the first question.
  * maxWait: the longest rate-limit pause to sit out, in ms.
  * patient: for long runs only. After an HTTP 503 the call is sent again after 1, 2, 5 and 10 minutes, and patient gets a line to print before each wait.
+ * A try that ends in a 503 counts toward the limit per minute, not toward the daily cap or the allowance of a run.
  * @param {{config?:Record<string,any>, env?:Record<string,string|undefined>, request?:typeof fetch, store?:ReturnType<typeof openStore>,
  *  path?:string, sleep?:(ms:number)=>Promise<any>, now?:()=>number, maxWait?:number, patient?:((line:string)=>void)|null}} [options]
  * @returns {Record<string,Viewer>}
@@ -90,7 +91,8 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
   const capped=()=>new ViewerError('budget','the daily cap of '+config.per_day+' calls is reached');
   for(let limited=0,busy=0;;){
    spend();
-   for(let wait;(wait=db().book(limits,now()))!==0;){
+   let booked=now();
+   for(let wait;(wait=db().book(limits,booked))!==0;booked=now()){
     if(wait===null)throw capped();
     if(wait>maxWait)throw new ViewerError('budget','a limit asks us to wait another '+Math.ceil(wait/1000)+' s');
     await sleep(wait);
@@ -117,6 +119,11 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
    const code=status===200&&inside?Number(inside.code)||500:status;
    if(code===200)return {...readText(body),ms};
    const said=hide(inside?.message??(typeof inside==='string'?inside:''));
+   if(code===503){
+    db().refund(limits,booked);
+    // A run that was stopped meanwhile gets nothing back.
+    if(allowance&&!allowance.why){allowance.left++;allowance.used--}
+   }
    if(code===503&&patient){
     const tries=waits503.length+1,minutes=waits503[busy++];
     if(!minutes)throw new ViewerError('budget',`HTTP 503 in all ${tries} tries ${said}`);
@@ -156,7 +163,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
   /**
    * Asks once, or returns the stored answer. Reads only the hashes and the id of the stimulus.
    * fresh: neither read nor write the cache. again: ask even if this call is recorded as failed. tries: requests before an unusable answer counts as failed.
-   * allowance: {left,used} shared by all questions of one run. Every request counts, also a repeated one. Setting left to 0 stops the run before its next request.
+   * allowance: {left,used} shared by all questions of one run. Every request counts, also a repeated one, but not one that ends in an HTTP 503. Setting left to 0 and why to the reason stops the run before its next request.
    * @param {{stimulus:any, image:Buffer, audio?:Buffer|null, question?:string, repeat?:number, fresh?:boolean, again?:boolean, tries?:number, allowance?:Allowance|null}} call
    */
   async ask({stimulus,image,audio=null,question='inviting',repeat=0,fresh=false,again=false,tries=2,allowance=null}){

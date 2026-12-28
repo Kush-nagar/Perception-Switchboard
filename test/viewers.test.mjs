@@ -190,17 +190,34 @@ test('after a 503 a patient viewer sends the same call again after 1, 2, 5 and 1
   await assert.rejects(s.viewers[name].ask(call),{kind:'budget',message:/^HTTP 503 in all 5 tries overloaded$/});
   assert.deepEqual(s.naps,[1,2,5,10].map(m=>m*60000));assert.equal(s.lines.length,4);assert.match(s.lines[3],/Try 5 of 5 in 10 minutes/);
   assert.equal(new Set(s.calls.map(c=>c.url+c.init.body)).size,1,'the same model and the same question every time');
-  assert.equal(s.calls.length,5);assert.equal(s.viewers[name].left(),file[name].per_day-5,'every try counts');
+  assert.equal(s.calls.length,5);assert.equal(s.viewers[name].left(),file[name].per_day,'a 503 costs nothing of the day');
   assert.equal(s.viewers[name].state(call),null,'not recorded, so the next run asks again');
  }
- // The cap of 3 is reached during the waits: no fourth try, and no wait for it.
- const capped=run([down],{config:{groq:{...file.groq,per_day:3}}});
- await assert.rejects(capped.viewers.groq.ask(call),{kind:'budget',message:/daily cap of 3/});
- assert.equal(capped.calls.length,3);assert.deepEqual(capped.naps,[60000,120000]);
+ // One call left today and one in the run: enough for four 503s and the answer, which uses up both.
+ const last=run([down,down,inside,down,good],{config:{groq:{...file.groq,per_day:1}}}),allowance={left:1,used:0};
+ assert.equal((await last.viewers.groq.ask({...call,allowance})).mean,6);
+ assert.deepEqual([last.calls.length,last.viewers.groq.left(),allowance],[5,0,{left:0,used:1}]);
+ // If the provider counts those tries itself, its 429 ends the run as always. The 429 counts.
+ for(const refused of [()=>Response.json({},{status:429,headers:{'retry-after':'3600'}}),
+  ()=>Response.json({error:{message:'quota',details:[{violations:[{quotaId:'GenerateRequestsPerDayPerProjectPerModel-FreeTier'}]}]}},{status:429})]){
+  const s=run([down,refused,good]),some={left:5,used:0};
+  await assert.rejects(s.viewers.gemini.ask({...call,allowance:some}),{kind:'budget',message:/the provider limits us/});
+  await assert.rejects(s.viewers.gemini.ask({...call,allowance:some}),{kind:'budget',message:/a limit asks us to wait/});
+  assert.deepEqual([s.calls.length,s.naps,s.viewers.gemini.left(),some],[2,[60000],file.gemini.per_day-1,{left:4,used:1}]);
+ }
+ // It still counts for its minute, also without the waiting.
+ const fast=setup([down,down,good],{config:{groq:{...file.groq,per_day:5,per_minute:2}}});
+ for(let i=0;i<2;i++)await assert.rejects(fast.viewers.groq.ask(call),{kind:'trouble'});
+ assert.deepEqual([fast.viewers.groq.left(),fast.naps],[5,[]]);
+ await fast.viewers.groq.ask(call);assert.deepEqual([fast.viewers.groq.left(),fast.naps],[4,[60000]]);
+ // A run that was stopped while the call was out stays stopped.
+ const stopped=/** @type {any} */({left:3,used:0}),halted=run([()=>{stopped.left=0;stopped.why='this run was stopped';return down()},good]);
+ await assert.rejects(halted.viewers.groq.ask({...call,allowance:stopped}),{kind:'budget',message:/run was stopped/});
+ assert.deepEqual([halted.calls.length,stopped.left],[1,0]);
  // Another run uses up the cap while this one waits.
- const store=openStore(':memory:'),config={groq:{...file.groq,per_day:2}},other=setup([good],{store,config});
+ const store=openStore(':memory:'),config={groq:{...file.groq,per_day:1}},other=setup([good],{store,config});
  const shared=run([down],{store,config,sleep:()=>other.viewers.groq.ask(call)});
- await assert.rejects(shared.viewers.groq.ask({...call,repeat:1}),{kind:'budget',message:/daily cap of 2/});assert.equal(shared.calls.length,1);
+ await assert.rejects(shared.viewers.groq.ask({...call,repeat:1}),{kind:'budget',message:/daily cap of 1/});assert.equal(shared.calls.length,1);
  // Everything else fails at once, and so does a 503 where somebody is waiting for the answer.
  const broken=run([()=>new Response('{}',{status:500})]);await assert.rejects(broken.viewers.groq.ask(call),{kind:'trouble'});assert.deepEqual([broken.calls.length,broken.lines],[1,[]]);
  const quick=setup([down]);await assert.rejects(quick.viewers.groq.ask(call),{kind:'trouble'});assert.deepEqual([quick.calls.length,quick.naps],[1,[]]);
@@ -240,10 +257,10 @@ test('openrouter: one daily cap and one limit per minute for both viewers, also 
   await one.viewers.openrouter.ask(call);await one.viewers.omni.ask(call);await one.viewers.openrouter.ask({...call,repeat:1});
   assert.deepEqual([one.viewers.openrouter.left(),one.viewers.omni.left(),one.naps],[2,2,[]]);
   await one.viewers.omni.ask({...call,repeat:1});assert.deepEqual(one.naps,[60000],'the fourth call of a minute waits');
-  // A new start, a 503 on the last call of the day, and both are done.
+  // A new start. A 503 leaves the last call of the day, the answer uses it up, and both are done.
   const two=open([()=>new Response('{}',{status:503}),good],{patient(){}});
-  await assert.rejects(two.viewers.openrouter.ask({...call,repeat:2}),{kind:'budget',message:/daily cap of 5/});
-  await assert.rejects(two.viewers.omni.ask({...call,repeat:2}),{kind:'budget'});assert.equal(two.calls.length,1);
+  await two.viewers.openrouter.ask({...call,repeat:2});
+  await assert.rejects(two.viewers.omni.ask({...call,repeat:2}),{kind:'budget',message:/daily cap of 5/});assert.equal(two.calls.length,2);
   two.clock.now+=86400000;
   await two.viewers.omni.ask({...call,repeat:2});assert.equal(two.viewers.openrouter.left(),4);
   // A pause told to one holds for the other. Groq has its own budget.
