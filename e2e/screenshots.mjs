@@ -3,7 +3,6 @@
 //   node e2e/screenshots.mjs
 //
 // Needs `npm ci` and an installed Chrome or Edge. No key, no network. It starts its own servers on free ports and stores nothing in data/.
-// The two results on the results page that it films are real runs. It stops if a chart with simulated data would be in the picture.
 // docs/images/demo.webp is the demo video, not made here.
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
@@ -49,14 +48,6 @@ try{
   await page.evaluate(()=>scrollTo(0,0));
   await save(page,'studio');
  };
- const results=async()=>{
-  const page=await open(origin+'/results/',1280,930);
-  await page.locator('.simulated').waitFor();
-  const top=await page.locator('.claim').boundingBox(),end=await page.locator('.part.real').boundingBox(),charts=await page.locator('h2',{hasText:'Can AI viewers predict'}).boundingBox();
-  const clip={x:56,y:top.y-24,width:1168,height:end.y-top.y-16};
-  assert.ok(clip.y+clip.height<charts.y,'Only the two real scores belong in this picture');
-  await save(page,'rectangle',{clip,fullPage:true});
- };
  const participant=async()=>{
   demo=await demoStudy();
   const page=await(await browser.newContext({viewport:{width:1000,height:850},deviceScaleFactor:2,reducedMotion:'reduce'})).newPage();
@@ -83,7 +74,7 @@ try{
   await rate();
   await save(page,'participant');
  };
- await Promise.all([studio(),results(),participant()]);
+ await Promise.all([studio(),participant()]);
 }finally{
  await browser.close();
  app.closeAllConnections();

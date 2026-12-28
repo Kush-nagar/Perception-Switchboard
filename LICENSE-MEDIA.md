@@ -8,7 +8,7 @@ The [MIT license](LICENSE) covers the code. It does not cover photos, music or g
 | Nine photos of real places: the other files in `library/scenes/` | Wikimedia Commons, cropped. CC BY-SA, CC BY, CC0 or public domain, one by one | [credits](library/CREDITS.md), [scenes](library/scenes/manifest.json) |
 | Region masks: `library/masks/` | Made by code from the two demo scenes, with the depth model Depth Anything V2 Small | [masks](library/masks/README.md) |
 | Six tracks: `library/tracks/` | Music by Kevin MacLeod from Wikimedia Commons, cut to 15 seconds. CC BY | [credits](library/CREDITS.md), [tracks](library/tracks/manifest.json) |
-| Screenshots of this app: `docs/images/` | Made by code (`node e2e/screenshots.mjs`). `studio.jpg` shows small versions of the nine photos. `participant.jpg` shows the Dark Hedges photo by Colin Park with changed light, CC BY-SA 2.0. The others show the two demo scenes | this file |
+| Screenshots of this app: `docs/images/` | Made by code (`node e2e/screenshots.mjs`). `studio.jpg` shows small versions of the nine photos. `participant.jpg` shows the Dark Hedges photo by Colin Park with changed light, CC BY-SA 2.0. | this file |
 | The demo video: `docs/demo.mp4` and `docs/images/demo.webp` | Made from the app, without sound. It shows the Glenfinnan photo by S. Perquin (CC BY-SA 4.0) and the Liège photo by Fred Romero (CC BY 2.0), cropped and with changed light, and small versions of the other photos. The video is shared under CC BY-SA 4.0 | this file |
 | Pictures inside `public/results/sample.mjs` | Made by code: the blank rectangle and simulated pictures | this file |
 

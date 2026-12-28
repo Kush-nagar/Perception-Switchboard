@@ -8,8 +8,6 @@ If you ask an AI model how inviting a place looks, it will always give you a num
 
 The project started with a mistake of my own. The first critic I wrote gave a blank beige rectangle 10 out of 10 for how inviting it looks. It gave the picture of a corner shop 5.55.
 
-![A blank beige rectangle with a score of 10 out of 10, next to a corner shop on a rainy evening with a score of 5.55](docs/images/rectangle.jpg)
-
 That critic was a handful of rules that score average color. It had no idea what was in the picture. Shuffle the pixels of the shop into noise and it still gives 5.55. An AI model could be guessing in much the same way, and its scores alone would never tell you. So before I let any model judge a picture, I test whether it can see.
 
 ## Step 1: check that the model is looking
