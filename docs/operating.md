@@ -73,6 +73,6 @@ uv run python -m pytest -q     # the Python lab, needs uv
 
 `contracts/` holds the JSON Schemas that JavaScript and Python both check against. Restart the server after adding a file to `public/` or `library/`.
 
-`node e2e/screenshots.mjs` makes the pictures in `docs/images/` again. It needs `npm ci` and Chrome or Edge. It refuses to save the charts without their "Simulated data" banner. Once a real report is in `data/`, change its checks and the captions in the README together.
+`node e2e/screenshots.mjs` makes the pictures in `docs/images/` again. It needs `npm ci` and Chrome or Edge. It films the two real scores on the results page and stops if a simulated chart would be in the picture.
 
 [PLAN.md](PLAN.md) is the current plan, explains the folders and holds the contracts. [Build-Guide.md](../Build-Guide.md) describes build 0.1; where they differ, the plan wins. Use [the release checklist](../CHECKS.md) before making claims about a deployment.

@@ -65,7 +65,7 @@ export default async function hosted({page:studio}){
   assert.equal(await focused(),'Credits');
   const text=await page.locator('#credits').innerText();
   assert.match(text,/Snowdrop by Kevin MacLeod\. CC BY 3\.0 us/);
-  assert.match(text,/part 6 by an AI image generator/);
+  assert.match(text,/detail by an AI image generator/);
   assert.doesNotMatch(text,/calm|tense|warm|\bcold|demo-/i);
   const sizes=await page.evaluate(()=>({wide:document.documentElement.scrollWidth<=innerWidth,h1:document.querySelector('h1').getBoundingClientRect().bottom,
    code:document.querySelector('.code').getBoundingClientRect().bottom,credits:document.getElementById('credits').getBoundingClientRect().top}));
@@ -74,7 +74,8 @@ export default async function hosted({page:studio}){
   if(process.env.E2E_SHOTS)await page.screenshot({path:process.env.E2E_SHOTS+'/credits-phone.png',fullPage:true});
   // Every link can be reached by keyboard, opens a new tab and does not say where it was clicked.
   const links=await page.locator('#credits a').evaluateAll(list=>list.map(a=>/** @type {HTMLAnchorElement} */(a).href));
-  assert.equal(links.length,12,'An original and a license for each of the six tracks');
+  // Goathland is in the public domain, so it has no address of a license.
+  assert.equal(links.length,2*6+2*9-1,'An original and a license for each of the six tracks and nine photos');
   await page.locator('#another').focus();
   for(const href of links){
    await page.keyboard.press('Tab');

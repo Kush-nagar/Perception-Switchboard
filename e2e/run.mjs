@@ -356,6 +356,21 @@ try {
   }
   console.log(`PASS 7. Version 1 and 2 render the same pixels; ${compared} of 2 full frames compared with build 0.1`);
 
+  // The photos of the library are in the Studio, with their credits, and a run works on them.
+  const listed = JSON.parse(readFileSync(new URL('../library/scenes/manifest.json', import.meta.url), 'utf8')).items;
+  await page.locator('#studio').click();
+  await page.waitForFunction((n) => document.querySelectorAll('[data-scene]').length >= n, listed.length);
+  const photo = listed.find((s) => !['store', 'coast'].includes(s.id));
+  assert.equal(await page.locator(`[data-scene="${photo.id}"]`).getAttribute('title'), `${photo.source}. ${photo.license}`);
+  await page.locator('#condition').selectOption('Visual mix');
+  const shown = await page.locator('#title').innerText();
+  await page.locator(`[data-scene="${photo.id}"]`).click();
+  await page.waitForFunction((t) => document.getElementById('title').textContent !== t && !(/** @type {any} */ (document.getElementById('run')).disabled), shown);
+  await runContrarian(page);
+  await page.locator('[data-scene="store"]').click();
+  await page.locator('#title', { hasText: 'After hours' }).waitFor();
+  console.log(`PASS 21. Library: ${listed.length} scenes in the Studio, with credits, and a Contrarian run on ${photo.id}`);
+
   // 8. The portable file works without any server
   execFileSync(process.execPath, [fileURLToPath(new URL('../bundle.mjs', import.meta.url))]);
   const portable = await browser.newContext({ offline: true });

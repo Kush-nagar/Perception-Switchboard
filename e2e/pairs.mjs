@@ -163,7 +163,7 @@ export default async function pairs({page:studio}){
   assert.match(await p.text(),/Your choices are saved\./);
   await p.page.locator('#credits li').nth(7).waitFor();
   assert.deepEqual(await p.page.locator('#credits h3').allInnerTexts(),['Pictures'],'No music in a silent study');
-  assert.match(await p.page.locator('#credits').innerText(),/After hours, part 1 by an AI image generator\. Made for this project/);
+  assert.match(await p.page.locator('#credits').innerText(),/Bradbury Atrium by Stephen Weissberger\. CC BY-SA 4\.0/);
   await p.page.reload();
   await p.view('thanks');
   assert.equal(await p.page.title(),'Compare some places');

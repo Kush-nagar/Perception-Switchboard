@@ -4,7 +4,7 @@ import {axes} from '../core/recipe.mjs';
 import {audio,sceneList,state,tracks} from './state.mjs';
 import {board,display,show} from './stage.mjs';
 import {clearRun,edit,reset,sync} from './controls.mjs';
-import {loadScene} from './scenes.mjs';
+import {addLibrary,addScene,loadScene} from './scenes.mjs';
 import {execute} from './director.mjs';
 import {ended,initBlindTest,playTrack} from './blind.mjs';
 export function initStudio(){
@@ -34,9 +34,8 @@ export function initStudio(){
   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15000000)return tell('Use JPEG, PNG or WebP under 15 MB.');
   const id=await fingerprint(file);
   if(!sceneList[id]){
-   const title='Import '+(Object.keys(sceneList).length-1),url=URL.createObjectURL(file);
-   sceneList[id]={title,url,imported:true};const b=el('button',title);b.dataset.scene=id;
-   const img=new Image();img.src=url;img.alt='';b.prepend(img);$('upload').before(b);
+   const title='Import '+(Object.values(sceneList).filter(s=>s.imported).length+1);
+   addScene(id,{title,url:URL.createObjectURL(file),imported:true});
   }
   await loadScene(id);
  };
@@ -53,5 +52,5 @@ export function initStudio(){
  $('export').onclick=()=>board.toBlob(b=>saveFile('switchboard-'+state.view+'.png',b,'image/png'));
  $('saveTrace').onclick=()=>saveJSON('director-run',state.saved);
  $('toStory').onclick=()=>{$('story').scrollIntoView();$('story').focus({preventScroll:true})};
- initBlindTest();
+ initBlindTest();addLibrary();
 }

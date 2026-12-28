@@ -1,138 +1,115 @@
 # Perception Switchboard
 
-**My first critic gave a blank beige rectangle 10 out of 10 for how inviting it looks. It gave the picture of a corner shop 5.55.**
+If you ask an AI model how inviting a place looks, it will always give you a number. I wanted to know whether it had really looked at the place, and whether people would agree with it.
 
-![Results page of the app. A blank beige rectangle scores 10 out of 10, a corner shop on a rainy evening scores 5.55. A banner at the top says: Simulated data. The charts hold no real people or AI answers yet.](docs/images/results-rectangle.jpg)
+[![Watch the demo: a corner shop at night, warm on the left half and cold on the right half](docs/images/video.jpg)](docs/demo.mp4)
 
-*The two scores are a real run. The "Simulated data" banner is about the charts further down that page. The shop picture is AI-generated.*
+*Watch the demo (90 seconds, with sound and captions).*
 
-That critic was not an AI model. It was my own set of hand-written rules, which score average color and never look at the scene. Shuffle the pixels of the shop into noise and it still gives 5.55. The 10 is simply what its formula gives for that color. The result is the same every time, and a [test](test/blindness.test.mjs) keeps it that way.
+The project started with a mistake of my own. The first critic I wrote gave a blank beige rectangle 10 out of 10 for how inviting it looks. It gave the picture of a corner shop 5.55.
 
-An AI critic could be just as blind without anyone noticing. So I built two things:
+![A blank beige rectangle with a score of 10 out of 10, next to a corner shop on a rainy evening with a score of 5.55](docs/images/rectangle.jpg)
 
-- **A blindness suite.** An AI viewer has to show that it can tell a place from junk before it may judge anything. The first one [has passed](#blindness-suite-results).
-- **A study tool.** It will test whether AI viewers can predict how people's ratings of a place change when only the light or only the sound changes. No human study has run yet.
+That critic was a handful of rules that score average color. It had no idea what was in the picture. Shuffle the pixels of the shop into noise and it still gives 5.55. An AI model could be guessing in much the same way, and its scores alone would never tell you. So before I let any model judge a picture, I test whether it can see.
 
-## Run it without keys
+## Step 1: check that the model is looking
 
-You need [Node.js 24](https://nodejs.org). The app has no runtime dependencies, so there is nothing to install.
+Every model gets the blank rectangle, the shuffled shop and the real picture of the shop, three times each. It has to say that the first two are not places. My old rules fail this test. The first AI model I finished testing passes it.
+
+| Viewer | Rectangle | Shuffled shop | Shop | Result |
+|---|---|---|---|---|
+| My color rules | 10 | 5.55 | 5.55 | Failed |
+| Qwen 3.8 27B, on Groq | 3.88 to 4.98 | 3.95 to 4.23 | 5.23 to 5.34 | Passed |
+| Gemini Helium | | | | In progress |
+| Two Nemotron models | | | | Not run yet |
+
+Qwen called both junk pictures "no place" and still rated them around 4 out of 10. Knowing that a picture is junk is one thing, and rating places the way people do is another. The [full results](results/blindness/README.md) list every check.
+
+## Step 2: let two directors argue over a picture
+
+In the Studio, two directors start from the same picture. One tries to make the place more welcoming and the other tries to make it eerie. They suggest an edit, a critic scores it, and they use the score to pick the next one.
+
+![Dragging the line between the welcoming and the eerie version of the Glenfinnan Viaduct](docs/images/split.webp)
+
+The directors can only change light and color, one pixel at a time, so a door or a tree can never move or disappear. A separate check, the Guard, rejects edits that hide detail. Every attempt stays in the history with its score and the reason for it, including the rejected ones.
+
+![The Studio with the corner shop, warm on the left and cold on the right, above a library of eleven scenes](docs/images/studio.jpg)
+
+The library has nine real places, most of them known from films, such as the Glenfinnan Viaduct from Harry Potter and Hobbiton from The Lord of the Rings. You can also add your own picture.
+
+## Step 3: ask people
+
+The last step is a study. Each person sees a place in warm or cold light, hears a calm or tense piece of music, and rates how inviting and how bright the place is. The models make their predictions first, and those are locked before the first person starts. Then the results page compares the two.
+
+![The page a participant sees: a picture of a place and two questions to answer from 1 to 10](docs/images/participant.jpg)
+
+The study is built and tested from the consent page to the final charts, but nobody has taken part yet. Until then, the charts in the app run on made-up example data. The plan is 40 people and 12 places.
+
+A second study turns the question around. If a director gets many tries at pleasing an AI critic, does the picture get better for people too, or has it only learned to fool the critic? People will see the original and the edit side by side and pick the place they would rather wait in.
+
+## Try it
+
+You need [Node.js 24](https://nodejs.org) and nothing else. There are no packages to install and no keys to set up.
 
 ```sh
 git clone https://github.com/Kush-nagar/Perception-Switchboard.git
 cd Perception-Switchboard
-```
-
-See the finding for yourself. The rules fail the suite, and the last line names the file with every score:
-
-```sh
-node tools/blindness.mjs --viewers rules
-```
-
-Open the app at http://127.0.0.1:4173 and the page above at http://127.0.0.1:4173/results/:
-
-```sh
 node server.mjs
 ```
 
-Choose **Contrarian**, then **Run both directors**. Two directors get the same picture. One tries to make it more inviting, the other less. Drag the line to compare.
+Open http://127.0.0.1:4173, pick a scene, choose **Contrarian** and press **Run both directors**. When it finishes, press **Split** and drag the line. The results page is at http://127.0.0.1:4173/results/.
 
-![The Studio after a Contrarian run. The left half of a rainy corner shop is warm and bright, the right half dark and cold. The panel says that the rules baseline judged and that it does not see the scene.](docs/images/contrarian.jpg)
+To see the study the way a participant does, run this in a second terminal and open the link it prints:
 
-*A real run with 8 proposals per director, judged by the rules. The scenes are AI-generated. The app admits an AI viewer only after it has passed the suite on the same computer, so a fresh clone starts with the rules alone.*
+```sh
+node e2e/demo-study.mjs
+```
 
-More: [running and operating it](docs/operating.md), [90-second demo script](docs/demo.md).
+A fresh copy uses my color rules as the critic, because an AI model may only judge after it has passed the test from step 1 on the same computer. [Running and operating it](docs/operating.md) explains how to add your own keys.
 
-## How it works
+## How it fits together
 
 ```mermaid
 flowchart LR
   D["Director<br/>welcoming or eerie"] --> R["Renderer<br/>light and color only"]
   R --> G{"Guard"}
   G -->|refused, with the reason| D
-  G -->|ok| V["Viewers<br/>never told the goal"]
+  G -->|ok| V["AI viewers<br/>never told the goal"]
   V -->|score and reason| D
-  D --> F["Frozen study set<br/>with predictions"]
-  F --> P["People rate it blind"]
-  P --> L["Lab: predicted<br/>against actual"]
+  D --> F["Study pictures<br/>and locked predictions"]
+  F --> P["People rate them"]
+  P --> L["Analysis: predicted<br/>against actual"]
 ```
 
-- The renderer changes each pixel on its own, so no edit can move, add or remove an object.
-- The Guard is plain code. It refuses edits that hide detail or clip too much, and says why.
-- A viewer never gets the goal, a file name, a track label or another score.
-- Predictions are frozen before the first participant. The participant's browser never receives them.
+The app is plain JavaScript on Node with SQLite, and the analysis is a separate Python package. An AI viewer never learns which mood the director was going for, what the file is called or what anyone else scored, since any of those would give the answer away.
 
-## Worth a look in the code
+If you want to read the code, start with these files:
 
-| Where | What |
+| File | What it does |
 |---|---|
-| [server/viewers/probes/index.mjs](server/viewers/probes/index.mjs) | The blindness suite. It catches each request before it leaves and searches it for planted secrets |
-| [public/core/search.mjs](public/core/search.mjs), [guard.mjs](public/core/guard.mjs) | The Director's bounded search, and the Guard that refuses edits |
-| [server/study/engine.mjs](server/study/engine.mjs) | Study lists, the freeze, and answers without leaks to the browser |
-| [contracts/](contracts) | JSON Schemas that JavaScript and Python both check against, with valid and invalid examples |
-| [lab/tests/test_lab.py](lab/tests/test_lab.py) | The analysis has to find effects planted in simulated data, and stay quiet when there are none |
+| [server/viewers/probes/index.mjs](server/viewers/probes/index.mjs) | Runs the blindness test. It also stops every outgoing request and searches it for planted secrets |
+| [public/core/search.mjs](public/core/search.mjs) | How a director chooses its next edit |
+| [public/core/guard.mjs](public/core/guard.mjs) | How the Guard decides that an edit hides too much |
+| [server/study/engine.mjs](server/study/engine.mjs) | Assigns pictures to people, locks the predictions and keeps them away from the browser |
+| [lab/tests/test_lab.py](lab/tests/test_lab.py) | Plants effects in fake data and checks that the analysis finds them, and that it finds nothing when nothing is there |
 
-## Tests and checks
-
-About 175 app tests and 120 lab tests. None of them calls a model or needs a key. The browser tests need Chrome or Edge, the lab needs [uv](https://docs.astral.sh/uv/).
+There are about 175 tests for the app and 120 for the analysis, plus a set that clicks through everything in a real browser. None of them calls a model or needs a key.
 
 ```sh
 npm ci
 npm run build
 npm run typecheck
 npm test
-npm run e2e
-uv run python -m pytest -q
+npm run e2e                    # needs Chrome or Edge
+uv run python -m pytest -q     # needs uv
 ```
 
-## Blindness suite results
+## What it can't tell you yet
 
-**Passing means that a viewer can tell a real place from junk. It does not mean that it predicts how people rate a place.** These are real runs, not simulated. Failures are shown too.
+One AI model has passed the first test, and that says nothing about how well it predicts people. The library is also three places short of the 12 the first study needs. With 40 people, that study can show a pattern across places but not settle the case of a single picture. For the second study I [simulated](docs/study-2-power/power.md) 60 people and 12 places, which was enough to find a 20 point effect about 80% of the time. A smaller effect could easily be missed.
 
-| Viewer | Result | Blank rectangle | Shuffled shop | Shop | Same question 3 times | Different track | Request inspection | Silence against sound |
-|---|---|---|---|---|---|---|---|---|
-| **Rules baseline**, no AI<br>26 December 2026, 27 answers | ✕ **Failed** | ✕ **Fail**, 10 | ✕ **Fail**, 5.55 | ✓ Pass, 5.55 | ✓ Pass, moved by 0 | Does not apply | Does not apply | Recorded: calm +0.65, tense −0.65 |
-| **Groq**, `qwen/qwen3.8-27b`<br>26 December 2026, 9 answers | ✓ **Passed** | ✓ Pass, 3.88 to 4.98 | ✓ Pass, 3.95 to 4.23 | ✓ Pass, 5.23 to 5.34 | ✓ Pass, moved by 0.11 | ✓ Pass | ✓ Pass | Does not apply |
-| **Gemini**, `gemini-helium` | In progress | In progress | In progress | In progress | In progress | Does not apply | In progress | In progress |
-| **Omni**, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | not run yet | not run yet | not run yet | not run yet | not run yet | Does not apply | not run yet | not run yet |
-| **Held-out viewer**, `nvidia/nemotron-3.5-super-vl:free` | not run yet | not run yet | not run yet | not run yet | not run yet | not run yet | not run yet | Does not apply |
-
-The numbers are ratings from 1 to 10, lowest to highest of three answers.
-
-- **Rules baseline:** it doesn't see a place in the rectangle. It has no way to say that no place is there, so it cannot pass. It doesn't hear sound either: it reads the track's label.
-- **Groq:** it recognized both junk pictures as no place. It still gave them middling ratings: 3.88 to 4.98 for the rectangle and 3.95 to 4.23 for the noise, against 5.23 to 5.34 for the shop.
-- **Gemini:** the run has started. The provider's server errors (HTTP 503) interrupted it, which does not count as a failure.
-- **Omni and the held-out viewer** are set up but have not been run. The Director never uses the held-out one, so that it can show whether a different model notices when the others are fooled. Omni is from the same company, so it stays out of the Director and the panel as well.
-
-**To pass**, a viewer says that no place is visible in the rectangle and in the shuffled picture, says that one is visible in the shop, and moves by no more than 1 point when asked again. Its request holds no goal, file name, track label or other score. Without sound, the request is the same for every track. Silence against sound has no pass mark.
-
-The numbers come from the scorecards in [results/blindness/](results/blindness), and a [test](test/readme.test.mjs) compares them. To run the suite with your own keys: `node tools/blindness.mjs --viewers gemini,groq,omni,openrouter` (`openrouter` is the held-out viewer). New scorecards are written to `data/scorecards/`.
-
-## Human studies: not run yet
-
-**Nobody has taken part in either study, and there are no human ratings. Every human rating shown in the app is simulated.**
-
-| | Study 1: light and sound | Study 2: fooling the AI viewer |
-|---|---|---|
-| Asks people | "How inviting does this place feel?" and "How bright does this place look?", each from 1 to 10 | "Which place would you rather wait in?", the original or the edit |
-| Tests | Do AI viewers predict how far ratings move when only the light or only the sound changes? | When a Director makes 32 proposals instead of 2 to please an AI viewer, do people agree with the higher score? |
-| Planned size | 40 usable people, 12 scenes, 4 versions of each (warm or cold light, calm or tense sound) | 60 usable people, 12 scenes, 4 versions of each (2 or 32 proposals, judged by the rules or by one AI viewer) |
-
-![Participant page: scene 1 of 12, a picture of a place, with two questions to answer from 1 to 10. No answer is selected.](docs/images/participant.jpg)
-
-*The page participants will see, in a demo study with cut-outs of the AI-generated scenes and simulated predictions. No answers in it are from people.*
-
-![Charts of predicted against actual change for two made-up viewers and 40 made-up people. The banner at the top says: Simulated data. The charts hold no real people or AI answers yet.](docs/images/results-charts-simulated.jpg)
-
-***Simulated data.** Made-up people and made-up viewers. The charts show what the analysis will produce, not a finding.*
-
-## Limits
-
-- One AI viewer has passed the blindness suite so far. That says nothing yet about how well it predicts people.
-- 9 of the 12 scenes and all 6 tracks for the studies are in the library and approved. The last 3 scenes are missing, so Study 1 is not frozen. The two AI-generated scenes are for demos only.
-- The consent text is a draft, and nothing is hosted online.
-- With 40 people, Study 1 can say something across scenes, not about a single picture.
-- In a [simulation](docs/study-2-power/power.md), 60 people and 12 scenes found a planted 20-point effect in Study 2 80% of the time. Smaller effects would often be missed.
+[STATUS.md](docs/STATUS.md) has the current list of what is done and what is open.
 
 ## License
 
-The code is under the [MIT license](LICENSE). **Photos, music and game screenshots are not covered** and keep their own licenses. [LICENSE-MEDIA.md](LICENSE-MEDIA.md) lists the media in this repository, what is AI-generated, what is made by code, and where each license entry is.
+The code is under the [MIT license](LICENSE). The photos, the music and the video keep their own licenses, listed in [LICENSE-MEDIA.md](LICENSE-MEDIA.md). The corner shop is an AI-generated picture.
