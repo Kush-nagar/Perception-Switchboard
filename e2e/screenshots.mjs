@@ -4,7 +4,7 @@
 //
 // Needs `npm ci` and an installed Chrome or Edge. No key, no network. It starts its own servers on free ports and stores nothing in data/.
 // The two results on the results page that it films are real runs. It stops if a chart with simulated data would be in the picture.
-// docs/images/split.webp and video.jpg come from the demo video, not from here.
+// docs/images/demo.webp is the demo video, not made here.
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {fileURLToPath} from 'node:url';

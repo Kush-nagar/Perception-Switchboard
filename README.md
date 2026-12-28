@@ -2,9 +2,9 @@
 
 If you ask an AI model how inviting a place looks, it will always give you a number. I wanted to know whether it had really looked at the place, and whether people would agree with it.
 
-[![Watch the demo: a corner shop at night, warm on the left half and cold on the right half](docs/images/video.jpg)](docs/demo.mp4)
+![A one minute clip of the project. A blank rectangle scores 10 and a shop 5.55. An AI model has to tell junk pictures from a real place. Two directors make the same shop warmer and colder, step by step. A person rates a place, and the AI's guess is compared with it](docs/images/demo.webp)
 
-*Watch the demo (90 seconds, with sound and captions).*
+*The whole project in one minute. It plays by itself and starts over. [Full size video](docs/demo.mp4)*
 
 The project started with a mistake of my own. The first critic I wrote gave a blank beige rectangle 10 out of 10 for how inviting it looks. It gave the picture of a corner shop 5.55.
 
@@ -28,8 +28,6 @@ Qwen called both junk pictures "no place" and still rated them around 4 out of 1
 ## Step 2: let two directors argue over a picture
 
 In the Studio, two directors start from the same picture. One tries to make the place more welcoming and the other tries to make it eerie. They suggest an edit, a critic scores it, and they use the score to pick the next one.
-
-![Dragging the line between the welcoming and the eerie version of the Glenfinnan Viaduct](docs/images/split.webp)
 
 The directors can only change light and color, one pixel at a time, so a door or a tree can never move or disappear. A separate check, the Guard, rejects edits that hide detail. Every attempt stays in the history with its score and the reason for it, including the rejected ones.
 

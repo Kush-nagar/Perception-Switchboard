@@ -1,6 +1,6 @@
 # Showing the project live
 
-It takes about two minutes and needs no keys and no network. If you'd rather play something, [demo.mp4](demo.mp4) covers the same ground in 90 seconds.
+It takes about two minutes and needs no keys and no network. If you'd rather play something, [demo.mp4](demo.mp4) covers the same ground in about a minute, without sound.
 
 ## Before you start
 
