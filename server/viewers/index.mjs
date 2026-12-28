@@ -15,7 +15,7 @@ import {openStore} from './store.mjs';
 /**
  * Why there is no answer:
  * `failed` the model answered twice with something unusable. Recorded, not asked again.
- * `budget` the daily cap is reached or the provider says to come back much later, or it was still overloaded after all waits. Nothing more is sent.
+ * `budget` the daily cap is reached or the provider says to come back much later, or it was still overloaded or silent after all waits. Nothing more is sent.
  * `setup`  a key is missing, or Ollama is not running.
  * `trouble` the provider or the network failed. Not recorded, so the next run asks again.
  */
@@ -26,6 +26,8 @@ export class ViewerError extends Error{
 
 /** Minutes to wait before a patient viewer sends the same call again after an HTTP 503. */
 const waits503=[1,2,5,10];
+/** The same after a try that got no answer in time. */
+const waitsTimeout=[2,2];
 
 const readConfig=()=>JSON.parse(readFileSync(new URL('config.json',import.meta.url),'utf8')).viewers;
 function check(name,v){
@@ -43,6 +45,7 @@ function check(name,v){
  * The configured viewers by name. Nothing is opened or sent until the first question.
  * maxWait: the longest rate-limit pause to sit out, in ms.
  * patient: for long runs only. After an HTTP 503 the call is sent again after 1, 2, 5 and 10 minutes, and patient gets a line to print before each wait.
+ * After a timeout it is sent again after 2 minutes, 3 tries in all. The provider may have worked on those tries, so each one counts like an answered call.
  * A try that ends in a 503 counts toward the limit per minute, not toward the daily cap or the allowance of a run.
  * @param {{config?:Record<string,any>, env?:Record<string,string|undefined>, request?:typeof fetch, store?:ReturnType<typeof openStore>,
  *  path?:string, sleep?:(ms:number)=>Promise<any>, now?:()=>number, maxWait?:number, patient?:((line:string)=>void)|null}} [options]
@@ -89,7 +92,17 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
   if(adapter.key&&!secret)throw new ViewerError('setup',adapter.key+' is not set');
   const hide=text=>clean(text).slice(0,300);
   const capped=()=>new ViewerError('budget','the daily cap of '+config.per_day+' calls is reached');
-  for(let limited=0,busy=0;;){
+  /** Waits before the same call is sent again. busy: how many tries ended this way. */
+  const waitAgain=async(why,waits,busy,said='')=>{
+   const tries=waits.length+1,minutes=waits[busy-1];
+   if(!minutes)throw new ViewerError('budget',`${why} in all ${tries} tries${said&&' '+said}`);
+   // No use in waiting for a try that may not be sent. book() below looks again after the wait.
+   spend();
+   if(db().left(limits,now())<1)throw capped();
+   patient?.(`${name}: ${why}. Try ${busy+1} of ${tries} in ${minutes} ${minutes===1?'minute':'minutes'}.`);
+   await sleep(minutes*60000);
+  };
+  for(let limited=0,busy=0,silent=0;;){
    spend();
    let booked=now();
    for(let wait;(wait=db().book(limits,booked))!==0;booked=now()){
@@ -110,6 +123,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
     const text=await response.text();
     try{body=JSON.parse(text)}catch{body={error:{message:text}}}
    }catch(e){
+    if(patient&&e?.name==='TimeoutError'){await waitAgain('no answer in time',waitsTimeout,++silent);continue}
     if(adapter.local&&e?.name!=='TimeoutError')throw new ViewerError('setup','no answer from '+adapter.local+'. Is it running?');
     throw new ViewerError('trouble',hide('no connection: '+(e?.cause?.code??e?.name)));
    }
@@ -124,16 +138,7 @@ function createViewer(name,config,{env,request,db,sleep,now,maxWait,patient}){
     // A run that was stopped meanwhile gets nothing back.
     if(allowance&&!allowance.why){allowance.left++;allowance.used--}
    }
-   if(code===503&&patient){
-    const tries=waits503.length+1,minutes=waits503[busy++];
-    if(!minutes)throw new ViewerError('budget',`HTTP 503 in all ${tries} tries ${said}`);
-    // No use in waiting for a try that may not be sent. book() above looks again after the wait.
-    spend();
-    if(db().left(limits,now())<1)throw capped();
-    patient(`${name}: HTTP 503. Try ${busy+1} of ${tries} in ${minutes} ${minutes===1?'minute':'minutes'}.`);
-    await sleep(minutes*60000);
-    continue;
-   }
+   if(code===503&&patient){await waitAgain('HTTP 503',waits503,++busy,said);continue}
    if(code!==429)throw new ViewerError('trouble','HTTP '+code+' '+said);
    const wait=toldWait(headers,body,now());
    db().pause(limits,wait,now());

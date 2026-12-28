@@ -168,6 +168,20 @@ test('a 503 makes one viewer wait while the other goes on, and what is finished 
  assert.match(lines[0],/7 calls to send, going on after 2/);
  assert.equal(calls.filter(n=>n==='groq').length,9);
 });
+test('three timeouts in a row stop the run, and the finished answers stay for the next one',async t=>{
+ const dir=folder(t),lines=[],naps=[],log=x=>lines.push(x);
+ const {load,calls}=provider(s=>{if(s.n===3||s.n>4)throw new DOMException('made up','TimeoutError');return looks()(s)},{sleep:async ms=>{naps.push(ms/60000)}});
+ assert.equal(await main(['--viewers','groq','--out',dir],{load,log}),false);
+ // The third call was answered at the second try, the fourth never.
+ assert.deepEqual([calls.length,naps],[7,[2,2,2]]);
+ assert.ok(lines.includes('groq: no answer in time. Try 3 of 3 in 2 minutes.'));
+ assert.ok(lines.includes('  Stopped: no answer in time in all 3 tries. Run the same command again to go on.'));
+ const [card]=readCards(dir);assert.deepEqual([card.status,card.answers.length,card.answers.filter(a=>a.failed).length],['open',3,0]);
+ lines.length=0;
+ const well=provider(looks());
+ assert.equal(await main(['--viewers','groq','--out',dir],{load:well.load,log}),true);
+ assert.match(lines[0],/6 calls to send, going on after 3/);assert.equal(well.calls.length,6);
+});
 test('the command writes scorecards, a dry run sends nothing',async t=>{
  const dir=folder(t),{load,calls}=provider(looks()),lines=[],log=x=>lines.push(x);
  assert.equal(await main(['--viewers','groq','--out',dir,'--dry-run'],{load,log}),true);

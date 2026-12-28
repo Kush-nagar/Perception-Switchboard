@@ -334,7 +334,7 @@ Study 1 needs 24 images x 3 repeats = 72 calls for each vision-only viewer, and 
 | Study 1, "inviting" and "bright" | 144 | 288 | 432 | 3 | 9 |
 | Study 2, final scores | 60 | none | 60 | 1 | 2 |
 
-Repeated requests come on top: an unusable answer is asked for once more, and that counts. A try that ends in an HTTP 503 counts only toward our limit per minute, not toward our daily cap. The provider may still count it, and then its own limit (HTTP 429) stops the run. The days are for this project alone: other calls on the same account use up the same limit.
+Repeated requests come on top: an unusable answer is asked for once more, and that counts. A try that ends in an HTTP 503 counts only toward our limit per minute, not toward our daily cap. The provider may still count it, and then its own limit (HTTP 429) stops the run. In long runs, a call that gets no answer in time is sent up to 3 times, 2 minutes apart, and every one of these tries counts. The days are for this project alone: other calls on the same account use up the same limit.
 
 ### The two OpenRouter models, as documented
 

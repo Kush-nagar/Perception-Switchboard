@@ -3,7 +3,7 @@
 //   node tools/blindness.mjs --viewers rules,gemini,groq [--out <folder>] [--dry-run]
 //
 // A viewer that sees only pictures needs 9 calls, one that hears 27. A run that stops at a daily cap goes on when you start it again.
-// After an HTTP 503 it waits 1, 2, 5 and 10 minutes for the same call before it stops.
+// After an HTTP 503 it waits 1, 2, 5 and 10 minutes for the same call before it stops, after a timeout twice 2 minutes.
 // "rules" is the rules baseline of the app. It needs no key and has to fail.
 // Model behavior is recorded, not forced: a failed probe is a finding, not an error of this tool.
 import {resolve} from 'node:path';

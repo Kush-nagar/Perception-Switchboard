@@ -222,6 +222,34 @@ test('after a 503 a patient viewer sends the same call again after 1, 2, 5 and 1
  const broken=run([()=>new Response('{}',{status:500})]);await assert.rejects(broken.viewers.groq.ask(call),{kind:'trouble'});assert.deepEqual([broken.calls.length,broken.lines],[1,[]]);
  const quick=setup([down]);await assert.rejects(quick.viewers.groq.ask(call),{kind:'trouble'});assert.deepEqual([quick.calls.length,quick.naps],[1,[]]);
 });
+test('after a timeout a patient viewer sends the same call again after 2 minutes, 3 tries in all, and each one counts',async()=>{
+ const late=()=>{throw new DOMException('made up','TimeoutError')},down=()=>new Response('{}',{status:503});
+ // The answer starts, but never ends.
+ const stuck=()=>new Response(new ReadableStream({pull(c){c.error(new DOMException('made up','TimeoutError'))}}));
+ const run=(steps,more={})=>{const lines=[];return {lines,...setup(steps,{patient:x=>lines.push(x),...more})}},two=2*60000;
+ for(const name of real){
+  const s=run([late,stuck,good]),allowance={left:9,used:0};
+  const slow=run([late]),some={left:9,used:0};
+  await assert.rejects(slow.viewers[name].ask({...call,allowance:some}),{kind:'budget',message:'no answer in time in all 3 tries'});
+  assert.deepEqual([slow.calls.length,slow.naps,some],[3,[two,two],{left:6,used:3}],name);
+  assert.deepEqual(slow.lines,[2,3].map(n=>`${name}: no answer in time. Try ${n} of 3 in 2 minutes.`));
+  assert.equal(new Set(slow.calls.map(c=>c.url+c.init.body)).size,1,'the same question every time');
+  assert.equal(slow.viewers[name].left(),file[name].per_day-3);assert.equal(slow.viewers[name].state(call),null,'not recorded, so the next run asks again');
+  assert.equal((await s.viewers[name].ask({...call,allowance})).mean,6);
+  assert.deepEqual([s.calls.length,s.naps,allowance,s.viewers[name].left()],[3,[two,two],{left:6,used:3},file[name].per_day-3]);
+ }
+ // The two kinds of trouble have their own number of tries, and only the timeouts count.
+ const both=run([late,down,late,down,good]);
+ await both.viewers.groq.ask(call);assert.deepEqual([both.naps.map(ms=>ms/60000),both.viewers.groq.left()],[[2,1,2,2],file.groq.per_day-3]);
+ // No wait for a try that the day or the run no longer allows.
+ const day=run([late],{config:{groq:{...file.groq,per_day:2}}});
+ await assert.rejects(day.viewers.groq.ask(call),{kind:'budget',message:/daily cap of 2/});assert.deepEqual([day.calls.length,day.naps],[2,[two]]);
+ const own=run([late]);
+ await assert.rejects(own.viewers.groq.ask({...call,allowance:{left:1,used:0}}),{kind:'budget',message:/used all its calls/});assert.deepEqual([own.calls.length,own.naps],[1,[]]);
+ // Where somebody is waiting for the answer, and for any other network error, one try is all.
+ const quick=setup([late]);await assert.rejects(quick.viewers.groq.ask(call),{kind:'trouble',message:/TimeoutError/});assert.deepEqual([quick.calls.length,quick.naps],[1,[]]);
+ const cut=run([()=>{throw TypeError('fetch failed')}]);await assert.rejects(cut.viewers.groq.ask(call),{kind:'trouble'});assert.deepEqual([cut.calls.length,cut.lines],[1,[]]);
+});
 test('tools/score.mjs switches the waiting after a 503 on',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'score-503-')),set=join(dir,'set.json'),lines=[];
  t.after(()=>rmSync(dir,{recursive:true,force:true}));
