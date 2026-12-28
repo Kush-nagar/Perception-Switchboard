@@ -12,7 +12,7 @@ Updated 28 December 2026.
 | **Simulated** | All people, ratings and study charts. Also the chances of finding an effect in Study 1 ([plan](PLAN.md#study-1-light-and-sound)) and Study 2 ([simulation](study-2-power/power.md)) |
 | **Open** | Both human studies, 3 of the 12 scenes, the consent text, hosting, and the live runs of Gemini, Omni and the held-out viewer |
 
-The app tests, the lab tests and the browser tests pass. The [README](../README.md#tests-and-checks) has the commands.
+The app tests, the lab tests and the browser tests pass. The [README](../README.md#how-it-fits-together) has the commands.
 
 ## What is built
 

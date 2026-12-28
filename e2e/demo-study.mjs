@@ -1,6 +1,6 @@
 // A study made of DEMO material, for the browser test and for trying the participant pages:
 //   node e2e/demo-study.mjs [silent|pairs]
-// The 12 pictures are cut-outs of the two demo scenes, the sounds are the tracks of the library and the predictions are simulated.
+// The 12 pictures are the photos and demo scenes of the library at half size, the sounds are the tracks of the library and the predictions are simulated.
 // Everything lives in a temporary folder and is deleted at the end. It never opens data/, where real studies are.
 import {once} from 'node:events';
 import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
@@ -19,18 +19,30 @@ import {toRecipe} from '../public/core/recipe.mjs';
 import {render,rendererVersion} from '../public/core/render.mjs';
 
 const width=640,height=360;
+/** Twelve pictures with their credits: the photos of real places first, then the two demo scenes, then one cut-out to make twelve. */
 function pictures(){
- return ['store','coast'].flatMap(name=>{
-  const full=decode(readFileSync(new URL(`scenes/${name}.png`,home)));
-  return Array.from({length:6},(_,i)=>{
-   const left=(i%3)*320,top=i<3?0:360,rgba=new Uint8ClampedArray(width*height*4);
-   for(let y=0;y<height;y++){
-    const from=((top+y)*full.width+left)*4;
-    rgba.set(full.rgba.subarray(from,from+width*4),y*width*4);
-   }
-   return encode({width,height,rgba});
-  });
- });
+ const listed=manifest(home,'scenes'),demo=listed.filter(s=>['store','coast'].includes(s.id)),photos=listed.filter(s=>!demo.includes(s)).slice(0,10);
+ const open=item=>decode(readFileSync(new URL('scenes/'+item.file,home)));
+ const half=full=>{
+  const rgba=new Uint8ClampedArray(width*height*4),row=full.width*4;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++)for(let c=0;c<4;c++){
+   const from=y*2*row+x*8+c;
+   rgba[(y*width+x)*4+c]=(full.rgba[from]+full.rgba[from+4]+full.rgba[from+row]+full.rgba[from+row+4])/4;
+  }
+  return encode({width,height,rgba});
+ };
+ const part=(full,left,top)=>{
+  const rgba=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++){
+   const from=((top+y)*full.width+left)*4;
+   rgba.set(full.rgba.subarray(from,from+width*4),y*width*4);
+  }
+  return encode({width,height,rgba});
+ };
+ const whole=[...photos,...demo].map(item=>({item,data:half(open(item))}));
+ const corners=[[0,0],[640,0],[0,360],[640,360]].flatMap(([left,top])=>demo.map(item=>({item,at:[left,top]})));
+ const rest=corners.slice(0,Math.max(0,12-whole.length)).map(({item,at:[left,top]})=>({item,data:part(open(item),left,top)}));
+ return [...whole.map(w=>({...w,part:false})),...rest.map(r=>({...r,part:true}))].slice(0,12);
 }
 /** Ten scenes, warm or cold, without sound and with one question, like a study made from the Scout's picks. @param {any} bundle */
 export function withoutSound({study,stimuli,conditions,places,media}){
@@ -80,8 +92,11 @@ export async function demoStudy({silent=false,pairs=0,sounds,places=15,port=0}={
   });
   writeFileSync(join(library,kind,'manifest.json'),JSON.stringify({version:1,items}));
  };
- add('scenes','.png',pairs?pictures().slice(0,pairs):pictures(),
-  i=>({source:`"${i<6?'After hours':'Last light'}, part ${i%6+1}" by an AI image generator`}));
+ const shown=pictures().slice(0,pairs||12);
+ add('scenes','.png',shown.map(p=>p.data),i=>{
+  const {item:{id,source,license},part}=shown[i];
+  return ['store','coast'].includes(id)?{source:`"${id==='store'?'After hours':'Last light'}${part?', detail':''}" by an AI image generator`}:{source,license};
+ });
  const tracks=manifest(home,'tracks').toSorted((a,b)=>a.cue<b.cue?-1:a.cue>b.cue?1:0);
  add('tracks',sounds?'.wav':'.mp3',sounds??tracks.map(t=>readFileSync(new URL('tracks/'+t.file,home))),
   i=>({cue:i<3?'calm':'tense',seconds:15,lufs:-23,...sounds?{source:`"Test tone ${i+1}" by the browser test of this project`}:{source:tracks[i].source,license:tracks[i].license}}));

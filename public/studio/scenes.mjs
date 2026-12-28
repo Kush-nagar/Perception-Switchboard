@@ -1,5 +1,5 @@
 // Choosing and importing a scene.
-import {$,all,tell} from '../dom.mjs';
+import {$,all,el,tell} from '../dom.mjs';
 import {offline} from '../storage.mjs';
 import {maskFrom} from '../core/render.mjs';
 import {sceneList,state} from './state.mjs';
@@ -14,6 +14,24 @@ async function maskList(id){
  const item=(await r.json()).items.find(s=>s.id===id);
  return (item?.masks??[]).map(m=>({name:m.name,url:'/library/masks/'+m.file}));
 }
+/** A button for a scene, in front of "Add scene". */
+export function addScene(id,scene){
+ sceneList[id]=scene;
+ const b=el('button',scene.title),img=new Image();
+ b.dataset.scene=id;img.alt='';img.src=scene.url;if(scene.credit)b.title=scene.credit;
+ b.prepend(img);$('upload').before(b);
+}
+/** The photos of the library. The portable file has no library, so it keeps its two scenes. */
+export async function addLibrary(){
+ if(offline)return;
+ try{
+  const r=await fetch('/library/scenes/manifest.json');if(!r.ok)throw Error();
+  for(const {id,file,source,license} of (await r.json()).items)if(!sceneList[id])
+   addScene(id,{title:id.split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' '),url:'/library/scenes/'+file,credit:source+'. '+license});
+  $('number').textContent=place(state.scene);
+ }catch{tell('The photos of the library did not load. The two demo scenes still work.')}
+}
+const place=id=>{const ids=Object.keys(sceneList),two=n=>String(n).padStart(2,'0');return `SCENE ${two(ids.indexOf(id)+1)} / ${two(ids.length)}`};
 /** Cover crop to the canvas, at full size and at preview size. A mask must go through exactly the same steps as its picture. */
 function sample(to,img){
  const scale=Math.max(board.width/img.width,board.height/img.height),w=img.width*scale,h=img.height*scale;
@@ -39,7 +57,7 @@ export async function loadScene(id){
   state.masks={};state.smallMasks={};
   for(const m of masks)[state.masks[m.name],state.smallMasks[m.name]]=sample(blank(),m.img).map(maskFrom);
   forget();
-  $('number').textContent='SCENE '+String(Object.keys(sceneList).indexOf(id)+1).padStart(2,'0')+' / '+String(Object.keys(sceneList).length).padStart(2,'0');
+  $('number').textContent=place(id);
   $('title').textContent=sceneList[id].title;
   for(const b of all('[data-scene]'))b.classList.toggle('picked',b.dataset.scene===id);
   buildRegions(failed);reset();

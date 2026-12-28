@@ -204,7 +204,7 @@ export default async function participant({page:studio,origin}){
   const credits=p.page.locator('#credits');
   await credits.locator('li').nth(17).waitFor();
   assert.deepEqual(await credits.locator('h3').allInnerTexts(),['Pictures','Music']);
-  assert.match(await credits.innerText(),/After hours, part 1 by an AI image generator\. Made for this project[^]*Test tone 1 by/);
+  assert.match(await credits.innerText(),/After hours, detail by an AI image generator\. Made for this project[^]*Test tone 1 by/);
   assert.deepEqual(await p.sounds(),[],'No sound plays with the last questions');
   assert.match(await p.page.locator('.code').first().innerText(),new RegExp(code));
   await p.page.reload();
