@@ -1,6 +1,6 @@
 # Status
 
-Updated 26 December 2026.
+Updated 28 December 2026.
 
 **In short:** the software is built and tested. No human study has run. Every human rating shown in the app is simulated. Nothing is hosted online, and no paid API calls were made.
 
@@ -8,6 +8,7 @@ Updated 26 December 2026.
 |---|---|
 | **Built** | The Studio with two directors, the Guard, the scene library, region light, the AI viewer adapters, the blindness suite, the study tools for Study 1 and Study 2, the participant pages, the analysis lab, the Scout, the Results page, and the hosted version of the study (tested on one computer only) |
 | **Real** | The blindness suite results of the rules baseline (failed, as it should) and of Groq (passed): [results/blindness](../results/blindness/README.md) |
+| **Study media** | 9 of 12 scenes and all 6 tracks are in the library and approved, with [credits](../library/CREDITS.md) |
 | **Simulated** | All people, ratings and study charts. Also the chances of finding an effect in Study 1 ([plan](PLAN.md#study-1-light-and-sound)) and Study 2 ([simulation](study-2-power/power.md)) |
 | **Open** | Both human studies, 3 of the 12 scenes, the consent text, hosting, and the live runs of Gemini, Omni and the held-out viewer |
 

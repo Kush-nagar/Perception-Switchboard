@@ -128,7 +128,7 @@ The numbers come from the scorecards in [results/blindness/](results/blindness),
 ## Limits
 
 - One AI viewer has passed the blindness suite so far. That says nothing yet about how well it predicts people.
-- The studies need 12 approved scenes. 9 are in the library, with the 6 tracks. The two AI-generated scenes are for demos only.
+- 9 of the 12 scenes and all 6 tracks for the studies are in the library and approved. The last 3 scenes are missing, so Study 1 is not frozen. The two AI-generated scenes are for demos only.
 - The consent text is a draft, and nothing is hosted online.
 - With 40 people, Study 1 can say something across scenes, not about a single picture.
 - In a [simulation](docs/study-2-power/power.md), 60 people and 12 scenes found a planted 20-point effect in Study 2 80% of the time. Smaller effects would often be missed.
